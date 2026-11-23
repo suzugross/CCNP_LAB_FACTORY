@@ -1,11 +1,33 @@
 # M13 — モデルで設定する: YANG・NETCONF・RESTCONF
 
-前のページでは、NMS とルータの間の仕事と、モデル・エンコード・プロトコルの層を並べました。このページは、その最初の仕事である
-設定を扱います。モデルが設定をどう表すか、NETCONF が変更を IOS XR のコミットまでどう運ぶか、RESTCONF が IOS XE で同じことを
+このページは、NMS がルータに求める仕事のうち、最初の仕事である設定を扱います。モデルが設定をどう表すか、NETCONF が変更を IOS XR のコミットまでどう運ぶか、RESTCONF が IOS XE で同じことを
 HTTPS でどう行うか、です。ブループリントの 5.9(NETCONF と RESTCONF の設定と確認)と 5.2(REST API で機器を設定する外部の
 スクリプトの解釈)にあたり、5.4(YANG)と 5.1(プログラマブルな API)の要点にも触れます。YANG の続きは付録にあります。
 
-盤面は前のページの XRT-15 です。このページでは、NMS の SRV01(10.0.50.10)が、NMS のセグメントを通して XR01(10.0.50.1)と
+ラボは XRT-15 です。XR01(IOS XRd)と PE2(Catalyst 8000V、IOS XE)がプロバイダー エッジで、コア リンクでつながり、IS-IS を
+動かしています。CE1 は顧客 A で、PE2 を通って送ります。SRV01 はネットワーク管理ステーション(NMS)で、道具と受け手を持つ
+Linux のサーバです。3 台は、ただのスイッチである SW1 を介して、NMS のセグメントでつながっています。
+
+:::topo
+nodes:
+  CE1: {at: [2.7, -1.2], label: "CE1 (顧客 A)"}
+  PE2: {at: [1.4, 0], label: "PE2 (Cat 8000V)"}
+  XR01: {at: [4.0, 0], label: "XR01 (XRd)"}
+  SW1: {at: [2.7, 1.2], label: "SW1"}
+  SRV01: {at: [2.7, 2.3], kind: host, label: "SRV01 (NMS)"}
+links:
+  - [CE1, PE2, "ACCESS-A"]
+  - [CE1, XR01, "BACKUP-A"]
+  - [PE2, XR01, "CORE (IS-IS) 10.0.12.0/24"]
+  - {a: PE2, b: SW1, la: "Gi3 .2", ta: 0.3}
+  - {a: XR01, b: SW1, la: "Gi0/0/0/1 .1", ta: 0.3}
+  - {a: SW1, b: SRV01, label: "NMS 10.0.50.0/24 (.10)"}
+:::
+
+このラボの IOS XR(XRd。XRv 9000 も同じ)では RESTCONF と NetFlow を使えないので、その 2 つの仕事は PE2 で行います。
+ほかはすべて XR01 で行います。
+
+このページでは、NMS の SRV01(10.0.50.10)が、NMS のセグメントを通して XR01(10.0.50.1)と
 PE2(10.0.50.2)を扱います。
 
 ## 1. 何が嬉しいのか
@@ -41,7 +63,7 @@ CLI を操作するプログラムは、人と同じようにコマンドを打�
 
 - **モデル**が、機器で何を設定でき、何を読めるかを、値ごとに名前と型を持つツリーとして表します。モデルを書く言語が YANG です。
 - **プロトコル**が、モデルの形をしたデータを運びます。NETCONF(SSH の上の XML)、RESTCONF(HTTPS の上の JSON か XML)、
-  gNMI(gRPC の上。次のページ)です。
+  gNMI(gRPC の上。ページ「状態を流す」)です。
 - **答えが構造化されています。** 要求は、成功する(`<ok/>`、または HTTP の成功のコード)か、種類とツリーの中の場所を示すエラーで
   失敗するかのどちらかです。NETCONF にはトランザクションもあります。変更の組をためておいて 1 つとして適用でき、自分で元に戻る
   ように指定することもできます。
@@ -52,7 +74,7 @@ CLI を操作するプログラムは、人と同じようにコマンドを打�
 |---|---|---|---|
 | NETCONF | SSH、TCP 830 | XML | XR01(課題 M13-1)。IOS XE にも NETCONF はあるが、このラボでは使わない |
 | RESTCONF | HTTPS、TCP 443 | JSON か XML | PE2 だけ(課題 M13-2)。IOS XR には RESTCONF サーバが無い |
-| gNMI | gRPC(HTTP/2。ふつうは TLS) | JSON(XR01 では JSON_IETF) | XR01(次のページ) |
+| gNMI | gRPC(HTTP/2。ふつうは TLS) | JSON(XR01 では JSON_IETF) | XR01(ページ「状態を流す」) |
 
 NSO のようなコントローラも、ルータに向かっては同じ API を使います(付録)。
 
@@ -101,6 +123,78 @@ SRV01 が NETCONF で Loopback0 の設定を尋ねたとき、XR01 は次のよ�
 
 YANG はデータを説明するもので、データそのものではありません。線の上では、データは XML(NETCONF)か JSON(RESTCONF と
 gNMI。RFC 7951)で運ばれます。同じモデルから、どちらのエンコードも決まります。
+
+#### 線の中身: モデル、エンコード、プロトコル
+
+いちばん多い取り違えは、別々の層にある用語どうしの取り違えです。YANG はプロトコルではなく、NETCONF はデータの書式では
+ありません。設定する道と状態を見る道のデータは、どれも 3 つの層を通ります。
+
+| 層 | 答える問い | 例 |
+|---|---|---|
+| ① モデル | どんなデータがあるか。名前、型、入れ子の形、設定できるものと読むだけのもの | YANG モジュール(ネイティブ、ユニファイド モデル、OpenConfig)。SNMP では MIB |
+| ② エンコード | データをバイトの並びとしてどう書くか | XML、JSON(JSON_IETF)、GPB(protobuf)。SNMP では BER |
+| ③ プロトコルとトランスポート | どんな要求を出せるか、どちらが始めるか、どの接続が運んで守るか | SSH の上の NETCONF、HTTPS の上の RESTCONF、gRPC(TLS 付きの HTTP/2)の上の gNMI、gRPC・TCP・UDP の上のテレメトリのダイヤルアウト、UDP の上の SNMP |
+
+```mermaid
+flowchart TB
+  subgraph L1["① モデル: データが何か"]
+    Y["YANG モジュール<br/>例: openconfig-interfaces:<br/>interface / state / counters / in-octets"]
+    M["MIB<br/>例: IF-MIB の ifHCInOctets"]
+  end
+  subgraph L2["② エンコード: どう書くか"]
+    X["XML"]
+    J["JSON (JSON_IETF)"]
+    G["GPB (protobuf)"]
+    B["BER"]
+  end
+  subgraph L3["③ プロトコルとトランスポート: どう運ぶか"]
+    NC["NETCONF<br/>SSH、TCP 830"]
+    RC["RESTCONF<br/>HTTPS、TCP 443"]
+    GN["gNMI<br/>HTTP/2 の上の gRPC、TLS<br/>XR01 では TCP 57400"]
+    DO["テレメトリの<br/>ダイヤルアウト<br/>gRPC・TCP・UDP<br/>コレクタのポートへ"]
+    SN["SNMP<br/>UDP 161、トラップは UDP 162 へ"]
+  end
+  Y --> X & J & G
+  M --> B
+  X --> NC
+  X --> RC
+  J --> RC
+  J --> GN
+  J --> DO
+  G --> DO
+  B --> SN
+```
+
+1 つのモデルは、いくつもの道で運べます。例として、XR01 の Loopback0 の状態を OpenConfig モデルで、NETCONF と gNMI で
+1 回ずつ読みました。どちらの答えにも、同じリーフ `counters/carrier-transitions` が値 1 で入っています。NETCONF はそれを XML で
+書きます(`<get>` への返事の抜粋)。
+
+```console
+  <interfaces xmlns="http://openconfig.net/yang/interfaces">
+   <interface>
+    <name>Loopback0</name>
+    <state>
+     <name>Loopback0</name>
+...
+     <counters>
+      <carrier-transitions>1</carrier-transitions>
+     </counters>
+```
+
+gNMI は JSON_IETF で書きます(Get への返事の抜粋)。
+
+```console
+        "Path": "openconfig:/interfaces/interface[name=Loopback0]/state",
+        "values": {
+          "interfaces/interface/state": {
+            "admin-status": "UP",
+            "counters": {
+              "carrier-transitions": "1"
+            },
+```
+
+JSON_IETF では、64 ビットのカウンタは文字列で書かれます(`"1"` と引用符付き)。RFC 7951 が 64 ビットの整数をそう書くと
+定めているためです。読むプログラムは、先に数へ直す必要があります。
 
 ### 2.2 IOS XR の 3 つのモデルの系統
 
@@ -504,7 +598,7 @@ XR は、どこから来たコミットも同じ履歴に書きます。Line と
 |---|---|---|
 | SSH の上の CLI | `vty0:node0_RP0_CPU` | `CLI` |
 | NETCONF | `netconf` | `YANG Frame` |
-| gNMI の Set(次のページ) | `ems` | `YANG Frame` |
+| gNMI の Set(ページ「状態を流す」) | `ems` | `YANG Frame` |
 | 取り消された確認つきコミット | `rollback` | `Rollback` |
 | 起動時の初期設定 | `ZTP` | `CLI` |
 
@@ -714,5 +808,5 @@ Software Model-Driven Programmability Behavior with AAA Authorization」(2023 �
 Programmability Configuration Guide(「RESTCONF Protocol」)。いずれも 2026 年 11 月に確認しました。次のものは PoC の盤面と
 XRT-15 での実測です: hello とモデルの数、get-config と edit-config とコミット、コミットの履歴の列、セッションを閉じた後の
 確認つきコミットの取り消しとその間のロック、IOS XR に `restconf` が無いこと、PE2 の起動までの 1 分、特権レベル 1 の 403、
-`ip http authentication local` が要らなかったこと、プロセスの一覧、平文の HTTP が閉じたままであること。
+`ip http authentication local` が要らなかったこと、プロセスの一覧、平文の HTTP が閉じたままであること。2.1 節の Loopback0 の 2 つの答え(NETCONF と、gnmic 0.49.1 での gNMI)も、PoC の盤面と XRT-15 での実測です。64 ビットのカウンタの書き方は RFC 7951 の 6.1 節によります。
 :::

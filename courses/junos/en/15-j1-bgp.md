@@ -38,7 +38,7 @@ As with OSPF, commit and `show bgp summary` print a `requires 'BGP' license` not
 
 ### 2.2 BGP's default policies
 
-Without any policy, JUN02 accepts every route from the ISP and advertises nothing (the output in section 2.1 of the overview page).
+Without any policy, JUN02 accepts every route from the ISP and advertises nothing (the output in [section 2.4 of the policy-statement page](11-j1-policy-statement.html#s2-4)).
 There are two reasons.
 
 - **The default import accepts every route received.** `Default eBGP mode: advertise - accept, receive - accept` in `show bgp summary`
@@ -202,7 +202,7 @@ Paths: (1 available, best #1, table default)
 
 ### 3.2 Marking received routes: inserting a term into a policy
 
-In section 2.2 of the overview page, the policy that marks routes was put in front in the chain. You can do the same by inserting a term
+In [section 2.4 of the policy-statement page](11-j1-policy-statement.html#s2-4), the policy that marks routes was put in front in the chain. You can do the same by inserting a term
 into one policy. Into JUN02's FILTER-IN, add a term that gives 192.0.2.0/24 a local preference of 120 and community 65000:200, in front of
 the term that accepts.
 

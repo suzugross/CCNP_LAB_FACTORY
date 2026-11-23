@@ -1,6 +1,6 @@
 # M14 — Delivering one stream to many: IGMP and PIM sparse mode
 
-The previous page laid out the whole unit. This page starts with the plainest case: one TV channel, sent by one
+The previous page listed the three problems of this unit. This page starts with the first, the plainest case: one TV channel, sent by one
 head-end and watched by many set-top boxes. The boxes tell their routers what they want with IGMP, and the routers
 build a tree for the channel with PIM sparse mode, through a meeting point called the rendezvous point (RP).
 
@@ -394,7 +394,7 @@ Failure Counts: RPF / TTL / Empty Olist / Encap RL / Other
 ```
 
 ③ Registers are meant only for the start. P1 also joins the source tree: it sends an (S,G) Join towards SRC1, through
-PE1; (S,G) means this source and this group. ④ When the packets reach P1 natively, down that tree, P1 sends PE1 a
+PE1; (S,G) means this source and this group. A tree with its root at the source is called a source tree, or a shortest-path tree. ④ When the packets reach P1 natively, down that tree, P1 sends PE1 a
 Register-Stop, and PE1 stops wrapping them. If the RP has no receivers for the group when a Register arrives, it
 answers with a Register-Stop straight away.
 

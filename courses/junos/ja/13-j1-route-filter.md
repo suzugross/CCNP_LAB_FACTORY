@@ -151,7 +151,7 @@ accept になります。AND なら、BOGONS に当たらない 192.0.2.0/24 は
 並びの `prefix-list-filter … orlonger` を並べると、198.51.100.128/25 は拒まれました。マッチ タイプの無い `prefix-list` も同じ並びに入ります。
 
 Juniper の文書は、route-filter と prefix-list などを組み合わせると「OR か最長一致で評価する」とだけ書き、どちらになるかは
-書いていません。試すと最長一致でした。2.2 節の AND と読み違えやすいので、この単元では、拒む範囲と受け入れる範囲を別々の term に書きます。
+書いていません。試すと最長一致でした。[policy-statement のページの 2.2 節](11-j1-policy-statement.html#s2-2)の AND と読み違えやすいので、この単元では、拒む範囲と受け入れる範囲を別々の term に書きます。
 
 ### 2.6 IOS・IOS XR と並べる
 

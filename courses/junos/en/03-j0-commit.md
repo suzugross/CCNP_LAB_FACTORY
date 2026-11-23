@@ -8,10 +8,15 @@ A change of several lines on IOS goes live one line at a time. Halfway through r
 A pasted block can be accepted in part. And when a change cuts off your own access, the only way back is a reload you
 scheduled in advance.
 
+A change of five lines passes through four half-finished states on its way, and the network sees each of them. If you paste a
+block and line three is rejected, lines four and five still go in. If the change cuts you off, you wait for `reload in` to bring
+the router back, with everything else that a reload brings. To undo a change, you type the reverse of each line, from memory or
+from a saved copy.
+
 ### 1.2 What you did before
 
 On IOS: type carefully, schedule `reload in 10` before anything risky, and keep a copy of the configuration to return to with
-`configure replace`. On IOS XR (M1 of the IOS XR track): stage the change in a target configuration, look at it, commit it as a
+`archive` and `configure replace`. On IOS XR (M1 of the IOS XR track): stage the change in a target configuration, look at it, commit it as a
 whole, and use `commit confirmed` for a change that might cut you off.
 
 ### 1.3 The Junos answer
@@ -67,6 +72,17 @@ et-0/0/0.0              up    up   inet     10.0.14.1/30
 If the check fails, nothing is committed and the candidate stays as it was, for you to correct.
 
 ### 2.2 The 50 saved configurations
+
+After the commit, `show system commit` lists who committed what, newest first. The numbers on the left are the rollback numbers:
+
+```console
+admin@jun01> show system commit
+0   2026-11-14 10:57:11 UTC by admin via cli
+    J0 PoC: addresses
+1   2026-11-14 09:53:56 UTC by root via other
+```
+
+Entry 1 is the configuration the router started with. Entry 0 is the active configuration.
 
 Each commit pushes the previous active configuration down a list. The router keeps the 50 most recent: number 0 is the active
 configuration, 1 to 49 are the ones before it. `show system commit` lists them with who committed and how:

@@ -1,8 +1,37 @@
 # J2 — firewall filter: term とアクション
 
+ラボは JNT-03 です。JUN01 と JUN02 は Junos のルータ(vJunos-Evolved)で、J1 を解き終えた状態から始まります。firewall filter は何もありません。FRR1 は ISP の役のルータ、NET1 は ISP の先にいるインターネットの端末の役です。SRV1 はサーバの役で、TCP の 80 番と 443 番で Web を、22 番で SSH を待っています。NET1 は 8080 番で Web を待っています。
+
+:::topo
+nodes:
+  SRV1: {at: [0, 0], kind: host, label: "SRV1 (サーバ)"}
+  JUN01: {at: [2.2, 0], label: "JUN01 (Junos)"}
+  JUN02: {at: [4.4, 0], label: "JUN02 (Junos)"}
+  FRR1: {at: [6.6, 0], label: "FRR1 (ISP・AS 64500)"}
+  NET1: {at: [8.8, 0], kind: host, label: "NET1 (インターネット)"}
+links:
+  - {a: SRV1, b: JUN01, la: "eth1 .10", lb: "et-0/0/1 .1", label: "172.16.10.0/24"}
+  - {a: JUN01, b: JUN02, la: "et-0/0/0 .1", lb: "et-0/0/0 .2", label: "10.0.12.0/30"}
+  - {a: JUN02, b: FRR1, la: "et-0/0/1 .1", lb: "eth1 .2", label: "10.0.23.0/30 eBGP"}
+  - {a: FRR1, b: NET1, la: "eth2 .1", lb: "eth1 .2", label: "192.0.2.0/30"}
+frames:
+  - {label: "AS 65000 (OSPF area 0)", nodes: [JUN01, JUN02]}
+:::
+
 ## 1. なぜ term に分けて書くのか
 
 ### 1.1 困りごと: 1 つのインターフェースで、通信ごとに扱いを変えたい
+
+J1 で経路を整えたので、NET1 から社内のどこへでも届くようになりました。届きすぎています。初めの盤面で NET1 から TCP でつないでみると、サーバの Web だけでなく、サーバの SSH にも、JUN01 と JUN02 の SSH にもつながります。
+
+| NET1 から | 宛先 | 結果 |
+|---|---|---|
+| 198.51.100.10 | SRV1 の Web(172.16.20.1 の 80 番) | つながる |
+| 198.51.100.10 | SRV1 の SSH(172.16.20.1 の 22 番) | つながる |
+| 198.51.100.10 | JUN01 の SSH(172.16.10.1 の 22 番) | つながる |
+| 198.51.100.10 | JUN02 の SSH(10.0.23.1 の 22 番) | つながる |
+
+外から入ってよい通信を選ぶ仕組みと、ルータ自身を守る仕組みが要ります。
 
 JUN01 のサーバのネットワークへ出るインターフェースでは、Web は通したい、ping も通したい、それ以外は止めたい、止めた数も知りたい、と
 扱いが通信ごとに違います。1 つのインターフェースに、条件と扱いの組をいくつも並べる書き方が要ります。
@@ -96,7 +125,65 @@ firewall {
 J1 のポリシーのように、プロトコルの既定に委ねられることはありません。
 
 暗黙の discard で捨てたパケットは、どのカウンタにも数えられません。数えたいときは、最後に `from` の無い term を置き、
-`count` と `discard` を書きます。前のページの例の `term LAST` がそれです。
+`count` と `discard` を書きます。次の例の `term LAST` がそれです。
+
+#### 1 つのパケットを追う
+
+JUN01 のサーバのネットワークへ出る向きに、フィルタ TO-SERVERS を当てた例です。NET1 から SRV1 の 443 番へ来たパケットを追います。図の番号にカーソルを置く(スマホは押す)と、そのブロックの設定が小窓に出て、下の設定例の行に色が付きます。
+
+:::walk
+legend: 線の上は IP パケット。フィルタの term は上から順に調べ、終端アクション(accept・discard など)が出たところで終わる。
+rows:
+  - {node: NET1, say: ["~198.51.100.10 から SRV1 の Web へ TCP の SYN を送る"]}
+  - {wire: "[[TCP 198.51.100.10 → 172.16.20.1:443]] _SYN"}
+  - {node: JUN02, say: ["~フィルタは無い。ルーティング テーブルを引いて JUN01 へ送る"]}
+  - panel: JUN01
+    sub: サーバのネットワークへ出るインターフェース
+    items:
+      - ref: 1
+        head: "**et-0/0/1 の出力** `filter output TO-SERVERS`"
+        say: ["ルーティング テーブルを引いた結果、et-0/0/1 から出す。出る前に TO-SERVERS を通す"]
+      - ref: 2
+        head: "**TO-SERVERS** term を上から"
+        match:
+          - ["term ICMP  from protocol icmp", false, "当たらない(TCP)"]
+          - ["term WEB  from destination-address 172.16.20.0/24・protocol tcp・destination-port http", false, "当たらない(443 番は http でない)"]
+          - ["term LAST  (from なし)", true, "当たる → `count TO-SERVERS-DROP`・`discard`"]
+      - {say: ["~パケットは捨てられ、NET1 には何も返らない(3 秒待って timeout)"]}
+  - {aside: "80 番なら", say: ["②の WEB に当たる → `count WEB-IN`・`accept` → SRV1 へ届く"]}
+  - {aside: "③の LAST を書かないと", say: ["~どの term にも当たらないまま終わる → 末尾の暗黙の discard。結果は同じだが、数えられない"]}
+:::
+
+:::config JUN01 — サーバのネットワークへ出る通信を絞る(出力フィルタ)
+set firewall family inet filter TO-SERVERS term ICMP from protocol icmp                       ## ② ICMP はすべて通す
+set firewall family inet filter TO-SERVERS term ICMP then accept                              ## ② 
+set firewall family inet filter TO-SERVERS term WEB from destination-address 172.16.20.0/24   ## ② サーバのネットワークの
+set firewall family inet filter TO-SERVERS term WEB from protocol tcp                         ## ② TCP の
+set firewall family inet filter TO-SERVERS term WEB from destination-port http                ## ② 80 番だけ(違う種類の条件は AND)
+set firewall family inet filter TO-SERVERS term WEB then count WEB-IN                         ## ② 数えてから
+set firewall family inet filter TO-SERVERS term WEB then accept                               ## ② 通す
+set firewall family inet filter TO-SERVERS term LAST then count TO-SERVERS-DROP               ## ③ 残りすべてを数えて
+set firewall family inet filter TO-SERVERS term LAST then discard                             ## ③ 黙って捨てる
+set interfaces et-0/0/1 unit 0 family inet filter output TO-SERVERS                           ## ① et-0/0/1 から出るパケットに当てる
+:::
+
+結果の例: 80 番はつながり、443 番は 3 秒待って timeout になります。ping は通ります。
+
+```console
+net1:/# probe 172.16.20.1 80 -s 198.51.100.10
+open  tcp 172.16.20.1:80 from 198.51.100.10  0.00s
+net1:/# probe 172.16.20.1 443 -s 198.51.100.10
+timeout  tcp 172.16.20.1:443 from 198.51.100.10  3.00s
+
+admin@jun01> show firewall filter TO-SERVERS
+Filter: TO-SERVERS
+Counters:
+Name                                                                            Bytes              Packets
+TO-SERVERS-DROP                                                                   480                    8
+WEB-IN                                                                            320                    6
+```
+
+`probe` は、この盤面の SRV1・NET1 で使える道具です。TCP でつないでみて、どう返ってきたかを 1 語で出します。`timeout` は途中で黙って捨てられたこと、`refused` は相手の機器までは届いたことを表します(2.5 節)。
 
 ### 2.5 discard と reject
 
@@ -157,7 +244,7 @@ set firewall family inet filter TO-SERVERS term LAST then discard
 firewall filter は、1 つずつのパケットをその中身だけで判断します。つないだ相手を覚えておくことはしません(ステートレス)。
 ですから、中から外へ始めた TCP の戻りのパケットも、戻ってくる向きのフィルタで、改めて判断されます。
 
-前のページの TO-SERVERS は、SRV1 へ出る向きに当ててあります。SRV1 から NET1 の Web(8080 番)へつなぐと、行きの SYN は
+2.4 節の TO-SERVERS は、SRV1 へ出る向きに当ててあります。SRV1 から NET1 の Web(8080 番)へつなぐと、行きの SYN は
 フィルタの無い向きなので通りますが、戻りの SYN と ACK は TO-SERVERS に当たり、どの term にも当たらずに捨てられます。
 
 TCP の戻りのパケットには、必ず ACK のビットが立っています。`tcp-established` は ACK か RST の立ったパケットに当たるので、
@@ -195,6 +282,23 @@ admin@jun01> show interfaces et-0/0/1.0 extensive | match ilter
       Output Filters: TO-SERVERS
 ```
 
+#### フィルタが効く場所
+
+```mermaid
+flowchart LR
+  IN["パケットが入る<br>et-0/0/1"] --> IF_IN{{"入力フィルタ<br>(input)"}}
+  IF_IN --> RT["ルーティング テーブルを引く"]
+  RT -- "ほかへ送る(中継)" --> IF_OUT{{"出力フィルタ<br>(output)"}}
+  IF_OUT --> OUT["パケットが出る<br>et-0/0/0"]
+  RT -- "自分宛て" --> LO{{"lo0 の入力フィルタ"}}
+  LO --> RE["RE<br>(BGP・OSPF・SSH など)"]
+  RE -- "RE が送る" --> IF_OUT
+```
+
+インターフェースに入ったパケットは、まずそのインターフェースの入力フィルタを通ります。ルーティング テーブルを引いて中継するなら、出ていくインターフェースの出力フィルタを通ります。自分宛てなら、lo0 の入力フィルタを通って RE に届きます。
+
+ですから、RE 行きのパケットは、入ってきたインターフェースの入力フィルタと lo0 フィルタの**両方**を通ります。中継するパケットは lo0 フィルタを通りません。RE が送るパケットも、出ていくインターフェースの出力フィルタを通ります。
+
 出力フィルタは、ルータ自身(RE)が送るパケットにも効きます。この盤面では、TO-SERVERS を当てた後、SRV1 から JUN01 への SSH が
 つながらなくなりました。JUN01 が SRV1 へ返す SYN と ACK が、et-0/0/1 から出るときに TO-SERVERS で捨てられたためです。
 戻りの term(EST)を足すと、つながるようになりました。
@@ -219,7 +323,7 @@ WEB-IN                                                                          
 
 ### 3.1 サーバのネットワークへ出る通信を絞り、戻りの通信を通す
 
-前のページの TO-SERVERS に、戻りの term を入れた形です。
+2.4 節の TO-SERVERS に、戻りの term を入れた形です。
 
 :::config JUN01 — サーバのネットワークへ出る通信を絞る(戻りの通信も通す)
 set firewall family inet filter TO-SERVERS term ICMP from protocol icmp                       ## ICMP はすべて通す
@@ -261,7 +365,6 @@ set interfaces et-0/0/1 unit 0 family inet filter output TO-SERVERS             
 :::note
 出典: Juniper Networks『Routing Policies, Firewall Filters, and Traffic Policers User Guide』(2026-06-23)の
 「Firewall Filter Match Conditions for IPv4 Traffic」(ポートの条件は protocol と組にする・`tcp-established` は
-`tcp-flags "(ack | rst)"` の別名で TCP かどうかは確かめない)、終端アクションと動作の修飾、term に動作が無いときの暗黙の accept、
-PTX の動作の表(`reject` の既定は administratively prohibited)。IOS XR の ACL は IOS XR トラック M2 による。
+`tcp-flags "(ack | rst)"` の別名で TCP かどうかは確かめない)、終端アクションと動作の修飾、term に動作が無いときの暗黙の accept、stateless firewall filter の構成要素と評価の順(末尾は暗黙の discard)、インターフェースと lo0 への当て方の節、PTX の動作の表(`reject` の既定は administratively prohibited)。IOS XR の ACL は IOS XR トラック M2 による。
 出力は containerlab の vJunos-Evolved(Junos OS Evolved 26.2R1.7)で取ったものです。
 :::

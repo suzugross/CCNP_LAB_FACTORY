@@ -111,6 +111,15 @@ Class class-default
 待たせる分、遅延が増えます。1000 バイトの ping は、ふだん 2 ms のところ、平均 63 ms・最大 82 ms かかりました。100 kbps で
 1000 バイトを送り出すのに 80 ms かかるので、キューの中で 1 個分待った計算です(2.7 節)。
 
+ポリサもシェーパも、トークン バケットで速さを測ります(2.1 節)。違いは、超えた分の扱いです。
+
+| | ポリサ | シェーパ |
+|---|---|---|
+| 超えた分 | その場で、マーキングし直して通すか捨てる | キューで待たせ、後で送る |
+| キュー | 使わない | 使う |
+| 遅延 | 増えない | 増える |
+| 置く場所 | 入力にも出力にも置ける。入力= 信頼境界(顧客を契約の速さに収める)、出力= 優先キューの上限・出口に集まった総量の制限 | ふつうは出力(キューが要るため)。遅い回線の手前で、相手が受け取れる速さを超えて送らない |
+
 ### 2.4 キューと優先: LLQ
 
 出口に、クラスごとのキューを作ります。**優先キュー**(IOS の LLQ、XR の `priority level 1`)に入ったパケットは、ほかの
@@ -121,7 +130,15 @@ Class class-default
 ほかのクラスには、出口の残りを分け合う割合を決めます(`bandwidth remaining`)。決めなかったクラスは、残りを等しく
 分けます。
 
+パケットが、出口が送り出せる速さ以下で来ている間は、どのパケットも着いたらすぐに出ていきます。キューは空のままで、`priority` も `bandwidth remaining` も何も変えません。追い越す相手がいないからです。キューが働くのは、出口が混んだときだけです。
+
+CE2 からサイト 1 へ、1000 バイトのパケットを約 25 秒間、送れるだけ速く送り、その途中で 100 バイトの ping を送ってみます(EF でマーキングしたものを 50 発、マーキングなしを 10 発)。XR01 の CE1 への出口(1 Gbps のポート)にポリシーが無いとき、ping はすべて 1〜3 ms で戻りました。出口が混まなかったので何も待たず、優先キューがあってもすることはありませんでした。
+
 ### 2.5 階層型 QoS
+
+1 Gbps のポートの先に 2 Mbps の契約があると、ポートそのものはまず混みません。パケットが溜まるのはもっと先の、顧客のアクセス回線の装置で、その装置はどれが急ぐパケットかを知らずに捨てます。1 Gbps のポートに優先キューを作っても、追い越す相手はまずいません。
+
+そこで、親のポリシーで出口を 2 Mbps にシェーピングします。超えた分は、ルータ自身のキューで待つようになり、ルータが選べるようになります。その 2 Mbps の中の順番を、子のポリシーが決めます。
 
 「顧客ごとに 2 Mbps にシェーピングし、その 2 Mbps の中で音声を優先する」には、2 段のポリシーが要ります。
 
@@ -133,6 +150,26 @@ Class class-default
 
 親が「量」を、子が「順番」を決めます。1 本のポートに何人もの顧客をサブインターフェイスで収容するときは、サブインターフェイス
 ごとに親を当てて、顧客ごとの契約の速さを作ります。
+
+2.4 節と同じ試験を、3.2 節のポリシー(親= 100 kbps、子= 音声を優先キューに入れて上限 32 kbps、残りを長さ 20 個のキューに入れる)で行いました。今度は出口が混みました。残りのキューは 12533 個を受け取り、242 個を送り出し、12291 個を末尾で捨てました。音声のクラスは、末尾で 1 つも捨てられていません。失った 3 個は、上限の 32 kbps を超えた分で、ポリサが捨てたものです。
+
+```console
+RP/0/RP0/CPU0:XR01#show policy-map interface GigabitEthernet0/0/0/1 output
+...
+  Policy CE-OUT-CHILD Class VOICE
+      Matched             :                  50/5900                 0
+      Transmitted         :                  47/5546                 0
+      Total Dropped       :                   3/354                  0
+...
+      Policed(exceed)     :                   3/354                  0
+...
+      Taildropped(packets/bytes)           : 0/0
+  Policy CE-OUT-CHILD Class class-default
+      Matched             :               12533/12749594             0
+      Transmitted         :                 242/237356               0
+      Total Dropped       :               12291/12512238             0
+      Taildropped(packets/bytes)           : 12291/12512238
+```
 
 ### 2.6 輻輳回避: WRED
 
@@ -215,6 +252,69 @@ Child Policer Violate: DROP
 ```
 
 `TrTCM` は 2 レート 3 カラーを表します。`set dscp 12` は AF12 の 10 進の値です。
+
+#### 入力のポリシーの全体: 分類して、マーキングして、測る
+
+XR01 のサイト 1 からの入力で、パケットを音声・大量のデータ・その他に分類し、コアのための EXP を付け、大量のデータを測ります。ここでは何も待ちません。
+
+図は、大量のデータ(AF11)のパケット 1 つが、この入力のポリシーを通る順です。番号は設定例の注記の番号と同じで、①が分類する、②がマーキングして測る、です。図の番号にカーソルを置くと(スマホでは押すと)、その仕事の設定が出ます。
+
+:::walk
+legend: 線の上のパケットは左が外側。tc がラベルの EXP。橙は書き換わったマーキング。
+rows:
+  - {node: CE1, kind: host, say: ["~サイト 1 から、大量のデータ(AF11)を送る"]}
+  - {wire: "[[IP AF11]]"}
+  - panel: XR01
+    sub: サイト 1 からの入口(Gi0/0/0/1 の入力)
+    items:
+      - ref: 1
+        head: "**分類する** `service-policy input CE-IN`"
+        say: ["クラスを上から調べ、最初に当たったクラスに入る"]
+        match:
+          - ["class VOICE  match dscp ef", false, 当たらない]
+          - ["class BULK   match dscp af11", true, "当たる → BULK の動作へ"]
+      - ref: 2
+        head: "**マーキングして、測る** class BULK の動作"
+        then:
+          - "`set mpls experimental imposition 2`  コアが読む EXP を 2 に。DSCP は AF11 のまま"
+          - "`police rate 64 kbps`  収まる分は通し、超えた分はその場で捨てる。待たせない"
+      - say: ["~経路を引き、ラベルを 2 枚積んで P1 へ送る。ここは QoS ではない"]
+  - {wire: "[[!16 tc 2]] [[!24 tc 2]] [[IP AF11]] ^EXP は 2、DSCP は AF11 のまま"}
+  - {node: P1, say: ["~コアは EXP だけを読む"]}
+  - aside: "ほかのパケットなら"
+    say:
+      - "~EF(音声): ①で VOICE に当たる → ②で EXP 5 → [[=16 tc 5]] [[=23 tc 5]] [[IP EF]]"
+      - "~マーキングなし: どのクラスにも当たらず class-default に入る → ②で EXP 0"
+:::
+
+:::config XR01 — サイト 1 から来るパケットを分類し、EXP を付け、大量のデータを測る
+class-map match-any VOICE                     ## ① 分類する: 音声のクラスに入る条件
+ match dscp ef
+ end-class-map
+!
+class-map match-any BULK                      ## ① 分類する: 大量のデータのクラス
+ match dscp af11
+ end-class-map
+!
+policy-map CE-IN
+ class VOICE                                  ## クラスは上から調べ、最初に当たったものに入る
+  set mpls experimental imposition 5          ## ② マーキング: コアが読む EXP
+ !
+ class BULK
+  set mpls experimental imposition 2          ## ② マーキング
+  police rate 64 kbps                         ## ② 測る: 64 kbps まで
+   conform-action transmit                    ## 収まる分: その場で通す
+   exceed-action drop                         ## 超えた分: その場で捨てる(待たせない)
+  !
+ !
+ class class-default                          ## ① 上のどのクラスにも当たらなかったもの全部
+  set mpls experimental imposition 0
+ !
+ end-policy-map
+!
+interface GigabitEthernet0/0/0/1              ## CE1 へのポート
+ service-policy input CE-IN                   ## 入力に当てる
+:::
 
 ### 3.2 シェーピングと優先(階層)
 
@@ -348,6 +448,32 @@ policy-map POLICE-DATA
 | 数を消す | `clear qos counters interface <IF> input`・`output` |
 | 相手が受け取ったマーキング | 相手の機器の入力に、数えるだけのポリシー(このラボの CE1・CE2 の `COUNT-DSCP`) |
 
+`show qos interface` は、ポリシーが装置にどう入ったかを示します。3.2 節の出力のポリシーでは次のとおりです。
+
+```console
+RP/0/RP0/CPU0:XR01#show qos interface GigabitEthernet0/0/0/1 output
+...
+Level: 0 Policy: CE-OUT Class: class-default
+...
+Shape Info: rate 100 kbps, burst 1250 bytes,
+QueueID: N/A
+----------------------------------------------------------------------
+Level: 1 Policy: CE-OUT-CHILD Class: VOICE
+...
+QueueID: 32 (Priority 1)
+...
+Level: 1 Policy: CE-OUT-CHILD Class: class-default
+...
+QueueID: 33 (Priority Normal)
+Queue Limit: 5 kbytes (20 packets)
+```
+
+- `Level: 0` が親、`Level: 1` が子です。
+- 親には速さ(`Shape Info`)と `QueueID: N/A` が出ます。親は自分のキューを持たず、子のキューの送り出す速さを決めるだけです。
+- ここでは、子のクラスがそれぞれ自分の `QueueID` を持ちます。`Priority 1` が優先キュー、`Priority Normal` がふつうのキューで、この出口にはキューが 2 つあります。
+- マーキングするだけでキューの動作の無い子のクラスは `QueueID: 33 (class-default)` になります。自分のキューを持たず、`class-default` のキューで待ちます。
+- 入力のポリシー(`show qos interface GigabitEthernet0/0/0/1 input`)では、どのクラスも同じ `QueueID: 25 (Port Default)` でした。ポートの既定のキューで、クラス自身のキューではありません。
+
 :::try
 ポリサの 3 色を、送った側と受けた側の両方で数えます。課題 M12-2 を終えた後に行います(設定は変えません)。
 
@@ -376,5 +502,5 @@ policy-map POLICE-DATA
 `queue-limit`、`random-detect` とキューの要件、階層のポリシーの決まり)。IOS XRv 9000 の Installation and Configuration Guide
 (スマート ライセンスの章・データ プレーンの章)と IOS XR 25.1.1 のリリース ノート。いずれも 2026 年 11 月に確認。次の項目は、PoC の
 盤面(XRT-14 と同じ形)での実測によるものです。ポリサの色ごとの数と相手の CE の数の一致、既定のバースト、シェーパの送り出した量と
-遅れ、キューの深さ、WRED の数、無ライセンスでの通過量、カウンタの遅れ。
+遅れ、キューの深さ、WRED の数、無ライセンスでの通過量、カウンタの遅れ、2.4 節と 2.5 節の ping と数、3.5 節の `show qos interface` の出力。
 :::

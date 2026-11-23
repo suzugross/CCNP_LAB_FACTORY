@@ -3,11 +3,56 @@
 The previous page laid out the parts of QoS inside one router. This page is about the first two jobs, sorting and
 marking: where the marks are set, how the MPLS core carries them on the labels, and how the customer's marks are kept
 apart from the provider's. It covers 4.5.a of the blueprint (classification and marking) and the QoS architecture of
-1.4. The board is XRT-14, shown on the previous page.
+1.4.
+
+The lab is XRT-14. XR01 and PE2 are the provider edges (PEs), on either side of P1. XR01 is also the border with the
+Internet. P1 is a core router without BGP, and RR1 is the route reflector. RR1 hangs off P1 and is on no customer's
+path.
+
+:::topo
+nodes:
+  CE1: {at: [0, 0], label: "CE1 (A site 1)"}
+  CUST1: {at: [0, 1.2], label: "CUST1"}
+  INET: {at: [1.6, 2.2], label: "INET (Internet)"}
+  XR01: {at: [1.6, 0.6], label: "XR01 (PE)"}
+  RR1: {at: [3.2, -0.6], label: "RR1 (RR)"}
+  P1: {at: [3.2, 0.6], label: "P1 (P)"}
+  PE2: {at: [4.8, 0.6], label: "PE2 (PE)"}
+  CE2: {at: [6.4, 0], label: "CE2 (A site 2)"}
+  CUST2: {at: [6.4, 1.2], label: "CUST2"}
+links:
+  - [CE1, XR01, "VRF A"]
+  - [CUST1, XR01, "global"]
+  - [INET, XR01, "global"]
+  - [XR01, P1, "CORE-1"]
+  - [P1, PE2, "CORE-2"]
+  - [P1, RR1, "RR-LINK"]
+  - [PE2, CE2, "VRF A"]
+  - [PE2, CUST2, "global"]
+frames:
+  - {label: "AS 65000 (IS-IS CORE, LDP)", nodes: [XR01, P1, PE2, RR1]}
+:::
+
+Customer A has two sites, joined by an L3VPN (VRF A). Site 1 has phones and PCs; site 2 has a voice server and the
+business systems. CUST1 and CUST2 are customers who bought Internet access, and INET plays the Internet (page
+*Protecting the data plane*).
 
 ## 1. What it is good for
 
 ### 1.1 The problem: urgent and patient packets share one core
+
+A router sends packets out of an interface one at a time, at the speed of that interface or of the contract behind
+it. When packets for one exit arrive faster than it can send them (from a fast port to a slow one, or from many ports
+to one), the packets that cannot go yet have to wait somewhere. When there is no room left to wait, some of them are
+dropped.
+
+In this lab, the exit from XR01 to site 1 is such a place. The port runs at 1 Gbps, but the contract behind it is
+slower. Voice for the phones at site 1 and bulk data for its PCs leave through the same exit.
+
+With no QoS policy, an exit normally has a single line (FIFO: first in, first out). Packets leave in the order they arrived,
+and when the line is full, new arrivals are dropped at its tail. It is simple and fair in its way, but it cannot tell
+voice from a backup: a voice packet that arrives behind fifty bulk packets waits for all fifty, and is dropped just
+like them when the line is full.
 
 The voice of customer A's phones does not cope well with delay or jitter. If voice packets wait an extra 100 ms, the
 conversation breaks up; if a few percent are lost, the voice drops out. The same links also carry large amounts of
@@ -29,6 +74,17 @@ There were two ways.
   would keep state for hundreds of thousands of flows, which does not scale to a provider's core (appendix).
 
 ### 1.3 The DiffServ answer
+
+QoS splits what the router does with a packet into separate jobs.
+
+- **Sort** the packets into groups (classes).
+- **Mark** each group with a sign that the next router, or the router's own exit, can read.
+- **Measure** a group's rate and deal with the excess at once (policer).
+- **Queue** each group in its own line at the exit.
+- **Send**: choose which line goes next (scheduler), and hold the exit to a set rate (shaper).
+
+Each job has its own command, and they all sit side by side in the same policy, which is why the parts are easy to
+mix up. Section 3.1 follows the order in which a packet meets them.
 
 DiffServ (Differentiated Services) decides the treatment by **marking the packets** instead of remembering flows
 (RFC 2475).
@@ -262,6 +318,35 @@ The marking actions are:
 `qos-group` is the router's internal mark for carrying what was read on input through to the output. An egress PE
 needs it when it reads the EXP on its core-facing input and uses it on its customer-facing output (section 3.3). The
 ASR 9000 guide states that it is set only on input and matched only on output.
+
+#### The order inside one router
+
+Inside one router, a packet meets these parts in the following order.
+
+1. **Sort (input)**: the input policy checks its classes from the top, and the packet joins the first class whose
+   conditions it meets. A packet that meets none joins `class-default`. A class is only a name for a group; on its own
+   it does nothing to the packet.
+2. **Mark and measure (input)**: the actions of that class run. A mark is written into the packet (DSCP, EXP) or
+   attached inside the router (qos-group). A policer measures the rate and passes, re-marks or drops each packet at
+   once; it never holds one.
+3. **Sort again (output)**: first, the router looks up the route and chooses the exit interface. This part is not QoS.
+   The output policy has classes of its own. It cannot see which input class the packet was
+   in; it sees only the marks: the DSCP and EXP in the packet, and the qos-group the input attached.
+4. **Queue (output)**: each class that the output policy gives a queuing action (`priority`,
+   `bandwidth remaining`, `queue-limit` and others) has its own queue, and the packet waits in its class's queue.
+5. **Send (output)**: the scheduler picks the queue that sends next: the priority queue whenever it holds a packet, the others by their
+   shares. A shaper holds the whole exit to a set rate.
+
+The packet then goes onto the wire carrying its marks. The next router starts again at step 1, this time sorting by
+those marks.
+
+A class is a way of sorting; a queue is a line at the exit. Sorting happens in both directions, but a class becomes a
+queue only where the policy gives it a queuing action. In this lab, the input policies only mark and measure, and the
+actions that build queues are written in the output policy. The exit is where packets pile up.
+
+A router's input policy and output policy each have their own classes, and the two sets are not linked. The only
+things that cross from one to the other are the marks: the DSCP and EXP in the packet, and the qos-group inside the
+router (section 3.3).
 
 ### 3.2 The ingress PE: classify and set the EXP
 

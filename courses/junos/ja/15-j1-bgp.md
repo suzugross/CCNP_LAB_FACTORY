@@ -36,7 +36,7 @@ commit と `show bgp summary` では、OSPF と同じく `requires 'BGP' license
 
 ### 2.2 BGP のデフォルト ポリシー
 
-ポリシーが無ければ、JUN02 は ISP の経路をすべて受け入れ、何も広告しません(見取り図のページの 2.1 節の出力)。
+ポリシーが無ければ、JUN02 は ISP の経路をすべて受け入れ、何も広告しません([policy-statement のページの 2.4 節](11-j1-policy-statement.html#s2-4)の出力)。
 理由は 2 つです。
 
 - **既定の import は、受け取った経路をすべて受け入れる。**`show bgp summary` の `Default eBGP mode: advertise - accept, receive - accept`
@@ -198,7 +198,7 @@ Paths: (1 available, best #1, table default)
 
 ### 3.2 受け取る経路にタグを付ける: ポリシーの中に term を差し込む
 
-見取り図のページの 2.2 節では、タグを付けるポリシーをポリシー チェーンの前に置きました。同じことは、1 つのポリシーの中に term を差し込んでも
+[policy-statement のページの 2.4 節](11-j1-policy-statement.html#s2-4)では、タグを付けるポリシーをポリシー チェーンの前に置きました。同じことは、1 つのポリシーの中に term を差し込んでも
 できます。JUN02 の FILTER-IN に、192.0.2.0/24 に local-preference 120 と community 65000:200 を付ける term を、受け入れる term の
 前に足します。
 

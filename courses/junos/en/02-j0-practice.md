@@ -45,7 +45,7 @@ Give JUN01 and JUN02 the addresses in the table on their links and on lo0, and m
 Each router must answer a ping from its neighbour on every link.
 
 ### Task J0-2  Run OSPF across all three
-<p class="tolab"><a href="/_learn?id=JNT-01&amp;step=j0t2">Open in the lab workspace</a> — Read: <a href="01-j0-config-tree.html#s2-5">2.5 Interfaces: the physical port, the logical unit, the family</a> · <a href="01-j0-config-tree.html#s3-2">3.2 From IOS to Junos</a> · <a href="00-j0-map.html#s3">3. What it looks like</a></p>
+<p class="tolab"><a href="/_learn?id=JNT-01&amp;step=j0t2">Open in the lab workspace</a> — Read: <a href="01-j0-config-tree.html#s2-5">2.5 Interfaces: the physical port, the logical unit, the family</a> · <a href="01-j0-config-tree.html#s3-2">3.2 From IOS to Junos</a></p>
 
 
 Run OSPF in area 0 on JUN01 and JUN02, on the links between the three routers and on the loopbacks.

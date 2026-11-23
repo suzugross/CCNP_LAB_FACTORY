@@ -115,6 +115,16 @@ Class class-default
 Waiting adds delay. A 1000-byte ping that normally takes 2 ms took 63 ms on average and 82 ms at most. Sending
 1000 bytes at 100 kbps takes 80 ms, so the ping waited for about one packet in the queue (section 2.7).
 
+Policers and shapers both measure the rate with a token bucket (section 2.1). They differ in what they do with the
+excess.
+
+| | Policer | Shaper |
+|---|---|---|
+| The excess | Passed with a new mark, or dropped, at once | Waits in a queue and is sent later |
+| Queue | Not used | Used |
+| Delay | Not added | Added |
+| Where | Input or output. Input: at the trust boundary (to hold a customer to the contract). Output: to cap the priority queue, or to limit the total that gathers at an exit | Usually the output, since it needs a queue: before a slower link, to send no faster than the far side accepts |
+
 ### 2.4 Queues and priority: LLQ
 
 Build a queue per class at the exit. Packets in the **priority queue** (LLQ in IOS, `priority level 1` in XR) are sent
@@ -125,7 +135,23 @@ queue used up the exit, no other queue could send at all. So a priority queue al
 The other classes are given shares of what is left of the exit (`bandwidth remaining`). Classes without a share split
 what is left equally.
 
+While packets arrive no faster than the exit can send them, each one leaves as soon as it arrives. The queues stay
+empty, and `priority` and `bandwidth remaining` change nothing: there is no one to overtake. Queuing only acts when
+the exit is busy.
+
+Suppose CE2 sends site 1 a stream of 1000-byte packets as fast as it can for about 25 seconds, and in the middle of
+it sends 100-byte pings: 50 marked EF and 10 unmarked. With no policy on XR01's exit to CE1 (a 1 Gbps port), every
+ping comes back, in 1 to 3 ms. The exit is never busy, so nothing waits, and a priority queue would have nothing to
+do.
+
 ### 2.5 Hierarchical QoS
+
+When a 1 Gbps port has a 2 Mbps contract behind it, the port itself is hardly ever busy. Packets pile up further on,
+in the customer's access equipment, which drops them without knowing which ones are urgent. A priority queue on the
+1 Gbps port would almost never have anyone to overtake.
+
+So a parent policy shapes the exit to 2 Mbps. The excess now waits in the router's own queues, where the router gets
+to choose, and a child policy decides the order within those 2 Mbps.
 
 "Shape each customer to 2 Mbps, and within those 2 Mbps send voice first" takes a policy in two tiers.
 
@@ -137,6 +163,29 @@ what is left equally.
 
 The parent decides the amount and the child decides the order. When one port carries many customers on sub-interfaces,
 put a parent on each sub-interface to give each customer its contracted rate.
+
+The test of section 2.4 was repeated with the policy of section 3.2: a parent at 100 kbps, and a child with voice in
+the priority queue (capped at 32 kbps) and the rest in a queue of 20 packets. Now the exit was busy. The queue for the
+rest received 12533 packets, sent 242 and dropped 12291 at its tail. The voice class lost nothing at a tail; the 3
+packets it lost were over its 32 kbps cap and were dropped by its policer.
+
+```console
+RP/0/RP0/CPU0:XR01#show policy-map interface GigabitEthernet0/0/0/1 output
+...
+  Policy CE-OUT-CHILD Class VOICE
+      Matched             :                  50/5900                 0
+      Transmitted         :                  47/5546                 0
+      Total Dropped       :                   3/354                  0
+...
+      Policed(exceed)     :                   3/354                  0
+...
+      Taildropped(packets/bytes)           : 0/0
+  Policy CE-OUT-CHILD Class class-default
+      Matched             :               12533/12749594             0
+      Transmitted         :                 242/237356               0
+      Total Dropped       :               12291/12512238             0
+      Taildropped(packets/bytes)           : 12291/12512238
+```
 
 ### 2.6 Congestion avoidance: WRED
 
@@ -222,6 +271,72 @@ Child Policer Violate: DROP
 ```
 
 `TrTCM` marks two rates and three colours. `set dscp 12` is AF12 in decimal.
+
+#### The whole input policy: sort, mark and measure
+
+The input on XR01 from site 1 sorts the packets into voice, bulk data and the rest, marks the EXP for the core, and
+polices the bulk data. Nothing waits here.
+
+The figure follows one bulk-data (AF11) packet through this input policy. The numbers are the same as in the notes of
+the configuration: ① is sorting, ② is marking and measuring. Rest the pointer on a number (or tap it on a phone) to see
+the configuration for that job.
+
+:::walk
+legend: "Packets on the wire: outer label first; tc is a label's EXP. Orange: a mark that was changed."
+rows:
+  - {node: CE1, kind: host, say: ["~Site 1 sends bulk data (AF11)"]}
+  - {wire: "[[IP AF11]]"}
+  - panel: XR01
+    sub: input from site 1 (Gi0/0/0/1)
+    items:
+      - ref: 1
+        head: "**Sort** `service-policy input CE-IN`"
+        say: ["Classes are checked from the top; the packet joins the first that matches"]
+        match:
+          - ["class VOICE  match dscp ef", false, no match]
+          - ["class BULK   match dscp af11", true, "match → BULK's actions"]
+      - ref: 2
+        head: "**Mark and measure** the actions of class BULK"
+        then:
+          - "`set mpls experimental imposition 2`  EXP 2 for the core; DSCP stays AF11"
+          - "`police rate 64 kbps`  passes what fits, drops the rest at once (no wait)"
+      - say: ["~Looks up the route, pushes two labels and sends it to P1. This is not QoS"]
+  - {wire: "[[!16 tc 2]] [[!24 tc 2]] [[IP AF11]] ^EXP 2; the DSCP is still AF11"}
+  - {node: P1, say: ["~The core reads only the EXP"]}
+  - aside: "Other packets"
+    say:
+      - "~EF (voice): VOICE matches in ① → EXP 5 in ② → [[=16 tc 5]] [[=23 tc 5]] [[IP EF]]"
+      - "~Unmarked: no class matches, so it joins class-default → EXP 0 in ②"
+:::
+
+:::config XR01 — sort what site 1 sends, mark the EXP, police the bulk data
+class-map match-any VOICE                     ## ① sort: the conditions for the voice group
+ match dscp ef
+ end-class-map
+!
+class-map match-any BULK                      ## ① sort: the bulk group
+ match dscp af11
+ end-class-map
+!
+policy-map CE-IN
+ class VOICE                                  ## classes are checked from the top; the first match wins
+  set mpls experimental imposition 5          ## ② mark: the EXP the core reads
+ !
+ class BULK
+  set mpls experimental imposition 2          ## ② mark
+  police rate 64 kbps                         ## ② measure: up to 64 kbps
+   conform-action transmit                    ## within the rate: pass at once
+   exceed-action drop                         ## beyond it: drop at once (nothing waits)
+  !
+ !
+ class class-default                          ## ① everything that matched no class above
+  set mpls experimental imposition 0
+ !
+ end-policy-map
+!
+interface GigabitEthernet0/0/0/1              ## the port towards CE1
+ service-policy input CE-IN                   ## apply it to the input
+:::
 
 ### 3.2 Shaping and priority (hierarchical)
 
@@ -360,6 +475,36 @@ default bursts (bc and be, in bytes).
 | Clearing the counts | `clear qos counters interface <IF> input`, `output` |
 | The marks the other end received | A counting-only policy on the other device's input (`COUNT-DSCP` on CE1 and CE2 in this lab) |
 
+`show qos interface` shows how the policy was programmed. With the output policy of section 3.2:
+
+```console
+RP/0/RP0/CPU0:XR01#show qos interface GigabitEthernet0/0/0/1 output
+...
+Level: 0 Policy: CE-OUT Class: class-default
+...
+Shape Info: rate 100 kbps, burst 1250 bytes,
+QueueID: N/A
+----------------------------------------------------------------------
+Level: 1 Policy: CE-OUT-CHILD Class: VOICE
+...
+QueueID: 32 (Priority 1)
+...
+Level: 1 Policy: CE-OUT-CHILD Class: class-default
+...
+QueueID: 33 (Priority Normal)
+Queue Limit: 5 kbytes (20 packets)
+```
+
+- `Level: 0` is the parent, and `Level: 1` the child.
+- The parent shows its pace (`Shape Info`) and `QueueID: N/A`: it has no queue of its own and only sets the pace for
+  the child's queues.
+- Each child class here has its own `QueueID`. `Priority 1` is the priority queue and `Priority Normal` an ordinary one:
+  two lines at this exit.
+- A child class that only marks, with no queuing action, shows `QueueID: 33 (class-default)`: it has no
+  line of its own and waits in the line of `class-default`.
+- For the input policy (`show qos interface GigabitEthernet0/0/0/1 input`), every class showed the same
+  `QueueID: 25 (Port Default)`: the port's default line, not a line of its own.
+
 :::try
 Count the three colours of a policer on both the sending and the receiving side. Do it after Task M12-2 (it changes no
 configuration).
@@ -391,5 +536,6 @@ requirement, the rules for hierarchical policies). The IOS XRv 9000 Installation
 Licensing and data-plane chapters) and the IOS XR 25.1.1 release notes. All checked in November 2026. The following come
 from measurements on the PoC board (the same shape as XRT-14): the per-colour counts of the policers and their agreement
 with the other CE, the default bursts, the amount and delay through the shaper, the depth of the queue, the WRED counts,
-the throughput without a licence, and the counter lag.
+the throughput without a licence, the counter lag, the pings and counts of sections 2.4 and 2.5, and the
+`show qos interface` output of section 3.5.
 :::

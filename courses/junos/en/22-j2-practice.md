@@ -54,7 +54,7 @@ These tasks follow unit J2. Control the traffic that passes through JUN02, and t
 with Junos firewall filters.
 
 ### Task J2-1  Narrow the entrance from the ISP
-<p class="tolab"><a href="/_learn?id=JNT-03&amp;step=j2t1">Open in the lab workspace</a> — Read: <a href="20-j2-map.html#s2-2">2.2 Following one packet</a> · <a href="21-j2-filter.html#s2-2">2.2 from: match conditions</a> · <a href="21-j2-filter.html#s2-3">2.3 then: actions</a> · <a href="21-j2-filter.html#s2-4">2.4 The implicit discard at the end</a> · <a href="21-j2-filter.html#s2-5">2.5 discard and reject</a> · <a href="21-j2-filter.html#s2-8">2.8 Applying a filter to an interface</a></p>
+<p class="tolab"><a href="/_learn?id=JNT-03&amp;step=j2t1">Open in the lab workspace</a> — Read: <a href="21-j2-filter.html#s2-2">2.2 from: match conditions</a> · <a href="21-j2-filter.html#s2-3">2.3 then: actions</a> · <a href="21-j2-filter.html#s2-4">2.4 The implicit discard at the end</a> · <a href="21-j2-filter.html#s2-5">2.5 discard and reject</a> · <a href="21-j2-filter.html#s2-8">2.8 Applying a filter to an interface</a></p>
 
 
 Of the traffic that JUN02 receives on its ISP-facing interface (et-0/0/1), JUN02 must let only the following through.

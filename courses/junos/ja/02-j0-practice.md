@@ -44,7 +44,7 @@ FRR1 は eth1 で OSPF を area 0 で動かし、192.168.0.3/32 を広告して�
 各ルータは、すべてのリンクで隣の機器からの ping に応答すること。
 
 ### 課題 J0-2  3 台で OSPF を動かす
-<p class="tolab"><a href="/_learn?id=JNT-01&amp;step=j0t2">ワークスペースで開く</a> — 読み物: <a href="01-j0-config-tree.html#s2-5">2.5 インターフェース: 物理ポート、論理ユニット、ファミリー</a> · <a href="01-j0-config-tree.html#s3-2">3.2 IOS から Junos へ</a> · <a href="00-j0-map.html#s3">3. どう見えるか</a></p>
+<p class="tolab"><a href="/_learn?id=JNT-01&amp;step=j0t2">ワークスペースで開く</a> — 読み物: <a href="01-j0-config-tree.html#s2-5">2.5 インターフェース: 物理ポート、論理ユニット、ファミリー</a> · <a href="01-j0-config-tree.html#s3-2">3.2 IOS から Junos へ</a></p>
 
 
 JUN01 と JUN02 で、3 台の間のリンクとループバックに OSPF を area 0 で動かしてください。

@@ -1,5 +1,21 @@
 # J1 — policy-statement: term と評価の順
 
+ラボは JNT-02 です。JUN01 と JUN02 は Junos のルータ(vJunos-Evolved)で、J0 の範囲(アドレス・OSPF・スタティック ルート)と、JUN02 と FRR1 の間の BGP セッションが組んであります。ポリシーは何もありません。FRR1 は ISP の役の FRRouting のルータで、あなたは変更できません。SRV1 はサーバの役で、後ろにサーバのネットワーク 172.16.20.0/24 を持ちます。
+
+:::topo
+nodes:
+  SRV1: {at: [0, 0], kind: host, label: "SRV1 (サーバ)"}
+  JUN01: {at: [2.2, 0], label: "JUN01 (Junos)"}
+  JUN02: {at: [4.4, 0], label: "JUN02 (Junos)"}
+  FRR1: {at: [6.6, 0], label: "FRR1 (ISP・AS 64500)"}
+links:
+  - {a: SRV1, b: JUN01, la: "eth1 .10", lb: "et-0/0/1 .1", label: "172.16.10.0/24"}
+  - {a: JUN01, b: JUN02, la: "et-0/0/0 .1", lb: "et-0/0/0 .2", label: "10.0.12.0/30"}
+  - {a: JUN02, b: FRR1, la: "et-0/0/1 .1", lb: "eth1 .2", label: "10.0.23.0/30 eBGP"}
+frames:
+  - {label: "AS 65000 (OSPF area 0)", nodes: [JUN01, JUN02]}
+:::
+
 ## 1. なぜ term に分けて書くのか
 
 ### 1.1 困りごと: 1 つの出口で、経路ごとに扱いを変えたい
@@ -9,18 +25,43 @@ JUN01 が OSPF へ出したいものを並べると、direct のネットワー�
 
 ### 1.2 それ以前の手
 
+IOS では、出入りを選ぶ道具がプロトコルと向きによって違います。OSPF へ入れるなら `redistribute` に route-map を付け、BGP ネイバーから受け取る経路なら `neighbor … route-map … in` や `prefix-list`、`distribute-list` を使います。
+
 IOS では、出どころごとに `redistribute connected route-map …` と `redistribute static route-map …` を書き分けます。
 route-map の中は、シーケンス番号の順に `match` と `set` を書き、`permit` か `deny` で決めます。どのシーケンスにも当たらなければ
 暗黙の deny です。
 
 IOS XR の RPL では、`if` … `elseif` … `else` を上から書き、`pass`・`done`・`drop` で決めます。終わりまでに受け入れも
-書き換えもされなかった経路は捨てられます。
+書き換えもされなかった経路は捨てられます。RPL は IOS XR トラックの M5 で見たとおりアタッチ ポイントに当て、ポリシーの無い eBGP ネイバーとは何も交換しません。
 
 ### 1.3 Junos の答え
 
-Junos では、名前を付けた **term** を並べます。各 term は「当たる条件(`from`)」と「当たった時のアクション(`then`)」の組です。
+Junos は、どのプロトコルにも同じ仕組みを使います。
+
+- ポリシーは `policy-options` の下に `policy-statement` として 1 度書きます。
+- それをプロトコルに **import**(プロトコル → ルーティング テーブル)か **export**(ルーティング テーブル → プロトコル)として当てます。
+- どのプロトコルにも**デフォルト ポリシー**があり、自分のポリシーが決めなかった経路を最後に引き受けます。
+
+最後の点が IOS・IOS XR との大きな違いです。自分のポリシーのどこにも当たらなかった経路は、そこで捨てられるとは限りません。そのプロトコルのデフォルト ポリシーに渡ります。
+
+ポリシーの中には、名前を付けた **term** を並べます。各 term は「当たる条件(`from`)」と「当たった時のアクション(`then`)」の組です。
 出どころ(`protocol direct`・`protocol static`)も条件の 1 つなので、1 つのポリシーで direct のネットワークもスタティック ルートも扱えます。
 term は上から順に調べ、`accept` か `reject` が出たところで止まります。
+
+#### ポリシーが効く 2 つの場所
+
+```mermaid
+flowchart LR
+  NB1["ネイバー<br>(BGP・OSPF など)"] -- "受け取った経路" --> IMP{{"import<br>ポリシー"}}
+  IMP --> RT["ルーティング テーブル inet.0"]
+  OWN["自分の経路<br>direct・static・aggregate"] --> RT
+  RT --> EXP{{"export<br>ポリシー"}}
+  EXP -- "広告する経路" --> NB2["ネイバー"]
+```
+
+**import** は、プロトコルが受け取った経路をルーティング テーブルに入れる前に効きます。**export** は、ルーティング テーブルの経路をプロトコルが広告する前に効きます。ですから、export で選べるのはルーティング テーブルにある経路です。OSPF への export は、スタティック ルートでも BGP の経路でも、ルーティング テーブルにあるものから選べます。
+
+OSPF と IS-IS はリンク ステートのプロトコルなので、受け取った LSA そのものを import で止めることはできません。OSPF の import ポリシーが選べるのはルーティング テーブルに入れる外部経路だけです。この単元では import は BGP で使います。
 
 ## 2. 仕組み
 
@@ -134,6 +175,8 @@ Extern   172.16.99.0      192.168.0.1      0x80000001    10  0x22 0x2404  36
 
 ### 2.4 評価の順: term → 次のポリシー → デフォルト ポリシー
 
+ポリシーは import や export に**並べて**当てることができます。並べたものを**ポリシー チェーン**と呼びます。
+
 1 つの経路は、次の順に調べられます。
 
 ```mermaid
@@ -155,6 +198,107 @@ Juniper の言い方では「accept か reject のアクションが実行され
 
 `next policy` は、残りの term を飛ばして次のポリシーへ進めます。`next term` は次の term へ進めますが、これは何も書かない時の
 振る舞いと同じなので、明示したい時に使います。
+
+#### デフォルト ポリシーの中身
+
+J0 の表に、この単元で使う向きを足して並べます。
+
+| プロトコル | 既定の import | 既定の export |
+|---|---|---|
+| OSPF | OSPF の経路をすべて受け入れる | すべて拒む(自分のインターフェースと学んだ経路は、export でなくフラッディングで伝わる) |
+| BGP | ネイバーから受け取った経路をすべて受け入れる | 使っている BGP の経路を広告する。受け取ったネイバーと同じ AS の eBGP ネイバーへは返さない。iBGP の決まりも守る |
+
+この表のとおり、ポリシーが無い状態の JUN02 は ISP の 10 本の経路をすべて受け入れ、ISP へは何も広告していません。
+
+```console
+admin@jun02> show bgp summary
+Threading mode: BGP I/O
+Default eBGP mode: advertise - accept, receive - accept
+Groups: 1 Peers: 1 Down peers: 0
+Table          Tot Paths  Act Paths Suppressed    History Damp State    Pending
+inet.0
+                      10         10          0          0          0          0
+Peer                     AS      InPkt     OutPkt    OutQ   Flaps Last Up/Dwn State|#Active/Received/Accepted/Damped...
+10.0.23.2             64500         46         46       0       0       19:40 Establ
+  inet.0: 10/10/10/0
+
+admin@jun02> show route advertising-protocol bgp 10.0.23.2
+
+admin@jun02>
+```
+
+ピアの下の `inet.0: 10/10/10/0` は、使っている・受け取った・受け入れた・抑えた経路の数です。広告は空です。
+
+#### 1 つの経路を追う: import のポリシー チェーン
+
+ISP から来る 198.51.100.128/25 が、JUN02 の import `[ TAG-198 FILTER-IN ]` をどう通るかを追います。route-filter の細かい書き方は次のページで扱います。図の番号にカーソルを置く(スマホは押す)と、そのブロックの設定が小窓に出て、下の設定例の行に色が付きます。
+
+:::walk
+legend: 線の上は BGP で届く経路。ポリシーは左から順に評価し、accept か reject が出たところで終わる。
+rows:
+  - {node: FRR1, say: ["~ISP が UPDATE で経路を送る"]}
+  - {wire: "[[経路 198.51.100.128/25]] _AS パス 64500"}
+  - panel: JUN02
+    sub: ISP との境界
+    items:
+      - ref: 1
+        head: "**group ISP の import** `import [ TAG-198 FILTER-IN ]`"
+        say: ["並べた順に評価する。まず TAG-198"]
+      - ref: 2
+        head: "**TAG-198** 198.51.100.0/24 にタグを付ける"
+        match:
+          - ["term t  from route-filter 198.51.100.0/24 exact", false, "当たらない(/25 は /24 そのものではない)"]
+        then: ["→ どの term にも当たらないまま TAG-198 が終わる → 次のポリシー FILTER-IN へ"]
+      - ref: 3
+        head: "**FILTER-IN** 受け入れるものを絞る"
+        match:
+          - ["term PRIVATE  from route-filter 10.0.0.0/8 orlonger …", false, 当たらない]
+          - ["term LEN  from route-filter 0.0.0.0/0 prefix-length-range /16-/24", false, "当たらない(長さ /25)"]
+          - ["term REST  (from なし) then reject", true, "当たる → `reject`"]
+      - {say: ["~ルーティング テーブルには残るが使われない(hidden・Rejected by import policy)"]}
+  - {aside: "198.51.100.0/24 なら", say: ["②に当たる → local-preference 150・community 65000:200 を付ける。accept は書いていないので評価は続く → ③の LEN で `accept`"]}
+  - {aside: "③の REST を書かないと", say: ["~FILTER-IN の終わりまで当たらない → ポリシー チェーンの終わり → BGP の既定(受け入れ) → /25 が使われる"]}
+:::
+
+:::config JUN02 — 受け取る経路にタグを付けてから絞る(import のポリシー チェーン)
+set policy-options community CUST members 65000:200                                  ## ② 付ける community に名前を付ける
+set policy-options policy-statement TAG-198 term t from route-filter 198.51.100.0/24 exact   ## ② 198.51.100.0/24 そのものだけ
+set policy-options policy-statement TAG-198 term t then local-preference 150          ## ② 属性を変えるだけ。accept は書かない
+set policy-options policy-statement TAG-198 term t then community add CUST            ## ② 
+set policy-options policy-statement FILTER-IN term PRIVATE from route-filter 10.0.0.0/8 orlonger     ## ③ プライベート アドレスの 2 つの範囲
+set policy-options policy-statement FILTER-IN term PRIVATE from route-filter 192.168.0.0/16 orlonger ## ③ 
+set policy-options policy-statement FILTER-IN term PRIVATE then reject                ## ③ 当たったら拒んで評価を終える
+set policy-options policy-statement FILTER-IN term LEN from route-filter 0.0.0.0/0 prefix-length-range /16-/24 ## ③ 長さが /16 から /24
+set policy-options policy-statement FILTER-IN term LEN then accept                    ## ③ 当たったら受け入れて評価を終える
+set policy-options policy-statement FILTER-IN term REST then reject                   ## ③ 残りすべてを拒む。無ければ BGP の既定(受け入れ)へ
+set protocols bgp group ISP import [ TAG-198 FILTER-IN ]                              ## ① 並べた順に評価する
+:::
+
+結果の例: 受け入れたのは 4 本で、残りの 6 本は hidden です。
+
+```console
+admin@jun02> show route receive-protocol bgp 10.0.23.2 table inet.0
+
+inet.0: 19 destinations, 19 routes (13 active, 0 holddown, 6 hidden)
+  Prefix                  Nexthop              MED     Lclpref    AS path
+* 172.31.0.0/16           10.0.23.2            0                  64500 I
+* 192.0.2.0/24            10.0.23.2            0                  64500 I
+* 198.51.100.0/24         10.0.23.2            0                  64500 I
+* 203.0.113.0/24          10.0.23.2            0                  64500 I
+
+admin@jun02> show route receive-protocol bgp 10.0.23.2 hidden table inet.0
+
+inet.0: 19 destinations, 19 routes (13 active, 0 holddown, 6 hidden)
+  Prefix                  Nexthop              MED     Lclpref    AS path
+  0.0.0.0/0               10.0.23.2            0                  64500 I
+  10.200.0.0/16           10.0.23.2            0                  64500 I
+  100.64.0.0/10           10.0.23.2            0                  64500 I
+  192.168.50.0/24         10.0.23.2            0                  64500 I
+  198.18.0.0/15           10.0.23.2            0                  64500 I
+  198.51.100.128/25       10.0.23.2            0                  64500 I
+```
+
+デフォルト ルート(/0)は LEN の長さの範囲に入らないので、REST に拒まれました。172.31.0.0/16 はプライベート アドレスですが、PRIVATE に 172.16.0.0/12 を書いていないので受け入れられています。ポリシーは書いたとおりにしか働きません。
 
 ### 2.5 term の順と insert
 
@@ -365,6 +509,6 @@ Extern   172.16.20.0      192.168.0.1      0x80000001     9  0x22 0xfec6  36
 出典: Juniper Networks『Routing Policies, Firewall Filters, and Traffic Policers User Guide』(2026-06-23)のポリシーの構造・
 term・終端アクションと流れの制御・連鎖の評価の節、「Testing a Routing Policy」(test policy は常に accept を既定として使う)。
 『OSPF User Guide』(2026-06-18)の import と export の節(既定の export は拒む・export で from を省くと思わぬ結果になる・
-既定は type 2 の外部 metric)。IOS XR の振る舞いは IOS XR トラック M5 による。出力は containerlab の vJunos-Evolved
+既定は type 2 の外部 metric)。既定の import と export の表は『Routing Policies, Firewall Filters, and Traffic Policers User Guide』の「Default Routing Policies」、連鎖が accept か reject で終わることは『OSPF User Guide』の import と export の節、ポリシーの無い eBGP の既定(受け取りも広告も許す)と、受け取った経路を同じ AS の eBGP の隣へ返さない決まりは『BGP User Guide』(2026-07-09)による。IOS XR の振る舞いは IOS XR トラック M5 による。出力は containerlab の vJunos-Evolved
 (Junos OS Evolved 26.2R1.7)で取ったものです。
 :::

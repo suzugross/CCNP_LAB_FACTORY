@@ -34,7 +34,7 @@ SRV1 eth1 ──── et-0/0/1 JUN01 et-0/0/0 ──── et-0/0/0 JUN02 et-0/
 These tasks follow unit J1. Control which routes go in and out with Junos routing policy.
 
 ### Task J1-3  Accept fewer routes from the ISP
-<p class="tolab"><a href="/_learn?id=JNT-02&amp;step=j1t3">Open in the lab workspace</a> — Read: <a href="13-j1-route-filter.html#s2-2">2.2 Match types</a> · <a href="13-j1-route-filter.html#s2-3">2.3 Several route filters in one term: the longest match decides</a> · <a href="11-j1-policy-statement.html#s2-4">2.4 The order of evaluation: terms → the next policy → the default policy</a> · <a href="10-j1-map.html#s2-1">2.1 The two places where policies act, and the default policies</a> · <a href="13-j1-route-filter.html#s3-1">3.1 Accept only the ISP's own network and the default route</a></p>
+<p class="tolab"><a href="/_learn?id=JNT-02&amp;step=j1t3">Open in the lab workspace</a> — Read: <a href="13-j1-route-filter.html#s2-2">2.2 Match types</a> · <a href="13-j1-route-filter.html#s2-3">2.3 Several route filters in one term: the longest match decides</a> · <a href="11-j1-policy-statement.html#s2-4">2.4 The order of evaluation: terms → the next policy → the default policy</a> · <a href="11-j1-policy-statement.html#s1-3">1.3 The Junos answer</a> · <a href="13-j1-route-filter.html#s3-1">3.1 Accept only the ISP's own network and the default route</a></p>
 
 
 Of the routes that it receives from the ISP, JUN02 must accept only these:

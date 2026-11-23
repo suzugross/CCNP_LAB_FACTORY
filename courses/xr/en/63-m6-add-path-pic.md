@@ -1,6 +1,6 @@
 # M6 supplement — Handing out a backup path: ADD-PATH and PIC
 
-The previous page laid out the parts of BGP operations. This page takes the two of them that shorten the outage when
+This page deals with the first problem, using the two features that shorten the outage when
 the primary exit fails: ADD-PATH hands out a backup path in advance, and PIC (Prefix Independent Convergence) puts that
 backup into the forwarding table.
 

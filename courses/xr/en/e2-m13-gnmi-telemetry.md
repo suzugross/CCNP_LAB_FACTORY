@@ -1,6 +1,6 @@
 # M13 — Streaming state: gNMI, telemetry and TLS
 
-The previous page changed the router's configuration through data models. This page goes the other way: it gets the
+The page "Configuring through models" changed the router's configuration through data models. This page goes the other way: it gets the
 router's state out, as a stream. The router reads its own counters at a set interval and pushes them to a collector,
 or a collector subscribes to them with gNMI. Both run over gRPC and are protected with TLS. It covers 5.7 of the
 blueprint (configuring dial-in and dial-out with gRPC and gNMI, TCP, TLS and mutual TLS certificates). The board is

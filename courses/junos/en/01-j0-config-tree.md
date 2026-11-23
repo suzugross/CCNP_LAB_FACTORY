@@ -25,6 +25,12 @@ protocols, system settings) is a branch of the same tree, so you find and write 
 
 ### 2.1 Where you stand in the tree
 
+You edit a **candidate configuration**, a working copy. Nothing reaches the router until you **commit** it.
+
+You log in to **operational mode** (the `>` prompt), where you look at the router. `configure` takes you to **configuration mode**
+(the `#` prompt), where you change the candidate. A commit turns the candidate into the **active configuration**, and the previous
+active configuration becomes rollback 1.
+
 `configure` takes you to the top of the tree. The line above the prompt, `[edit]`, says where you are. `edit` moves you down,
 `up` one level up, `top` back to the top, and `exit` out of configuration mode:
 
@@ -234,7 +240,32 @@ And a port without it takes no VLAN ID, as the example in section 2.2 showed.
 
 The last two lines show another habit: Junos OSPF has no `network` statement. You name the interfaces (the units) that run it.
 
+The whole of what J0-1 and J0-2 ask of JUN01 fits in a few lines. Shown here in the `set` form that Junos prints with
+`show configuration | display set`:
+
+:::config fold JUN01 — addresses and OSPF
+set interfaces et-0/0/0 unit 0 family inet address 10.0.12.1/30   ## the link address, on logical unit 0 of et-0/0/0
+set interfaces lo0 unit 0 family inet address 192.168.0.1/32       ## the loopback, also on a unit
+set protocols ospf area 0.0.0.0 interface et-0/0/0.0               ## OSPF names the unit, not the physical interface
+set protocols ospf area 0.0.0.0 interface lo0.0 passive            ## advertise the loopback, form no adjacency on it
+:::
+
 ## Practice
+
+The lab is JNT-01. JUN01 and JUN02 are Junos routers (vJunos-Evolved) that start empty. FRR1 is an FRRouting router that is
+already configured: it plays a router from another vendor that you cannot change, with a server network behind it.
+
+:::topo
+nodes:
+  JUN01: {at: [0, 0], label: "JUN01 (Junos)"}
+  JUN02: {at: [2.4, 0], label: "JUN02 (Junos)"}
+  FRR1: {at: [4.8, 0], label: "FRR1 (FRRouting)"}
+  SRV: {at: [4.8, 1.2], kind: host, label: "servers 198.51.100.0/24"}
+links:
+  - {a: JUN01, b: JUN02, la: "et-0/0/0 .1", lb: "et-0/0/0 .2", label: "10.0.12.0/30"}
+  - {a: JUN02, b: FRR1, la: "et-0/0/1 .1", lb: "eth1 .2", label: "10.0.23.0/30"}
+  - {a: FRR1, b: SRV, label: "behind FRR1"}
+:::
 
 Go to lab **JNT-01** and do tasks J0-1 and J0-2.
 

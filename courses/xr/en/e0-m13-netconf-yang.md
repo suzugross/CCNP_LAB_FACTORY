@@ -1,12 +1,34 @@
 # M13 — Configuring through models: YANG, NETCONF and RESTCONF
 
-The previous page laid out the jobs between an NMS and a router, and the layers of model, encoding and protocol. This
-page is about the first job, configuring: how a model describes the configuration, how NETCONF carries a change into
+This page is about the first of the jobs an NMS has for a router, configuring: how a model describes the configuration, how NETCONF carries a change into
 IOS XR's commit, and how RESTCONF does the same over HTTPS on IOS XE. It covers 5.9 of the blueprint (configure and
 verify NETCONF and RESTCONF) and 5.2 (interpret an external script that configures a device through a REST API), with
 the essentials of 5.4 (YANG) and 5.1 (programmable APIs). More about YANG is in the appendix.
 
-The board is XRT-15, shown on the previous page. On this page SRV01 (10.0.50.10), the NMS, works on XR01 (10.0.50.1)
+The lab is XRT-15. XR01 (IOS XRd) and PE2 (Catalyst 8000V, IOS XE) are provider edges, joined by the core link and
+running IS-IS. CE1 is customer A, and sends through PE2. SRV01 is the network management station (NMS): a Linux server
+with the tools and the receivers. The three meet on the NMS segment through SW1, a plain switch.
+
+:::topo
+nodes:
+  CE1: {at: [2.7, -1.2], label: "CE1 (customer A)"}
+  PE2: {at: [1.4, 0], label: "PE2 (Cat 8000V)"}
+  XR01: {at: [4.0, 0], label: "XR01 (XRd)"}
+  SW1: {at: [2.7, 1.2], label: "SW1"}
+  SRV01: {at: [2.7, 2.3], kind: host, label: "SRV01 (NMS)"}
+links:
+  - [CE1, PE2, "ACCESS-A"]
+  - [CE1, XR01, "BACKUP-A"]
+  - [PE2, XR01, "CORE (IS-IS) 10.0.12.0/24"]
+  - {a: PE2, b: SW1, la: "Gi3 .2", ta: 0.3}
+  - {a: XR01, b: SW1, la: "Gi0/0/0/1 .1", ta: 0.3}
+  - {a: SW1, b: SRV01, label: "NMS 10.0.50.0/24 (.10)"}
+:::
+
+On IOS XR in this lab (XRd, and XRv 9000 as well), RESTCONF and NetFlow are not available, so those two jobs are done on
+PE2. Everything else is done on XR01.
+
+On this page SRV01 (10.0.50.10), the NMS, works on XR01 (10.0.50.1)
 and PE2 (10.0.50.2) across the NMS segment.
 
 ## 1. What it is good for
@@ -44,7 +66,7 @@ Model-driven management splits the job into three parts.
 - **A model** describes what can be configured on a device and what can be read from it, as a tree with a name and a
   type for every value. The language for models is YANG.
 - **A protocol** carries data shaped by the model: NETCONF (XML over SSH), RESTCONF (JSON or XML over HTTPS) or gNMI
-  (over gRPC; the next page).
+  (over gRPC; the page "Streaming state").
 - **The answers are structured.** A request either succeeds (`<ok/>`, or an HTTP success code) or fails with an error that
   names its kind and the place in the tree. NETCONF adds transactions: a set of changes is staged and applied as one, and
   can be set to take itself back.
@@ -55,7 +77,7 @@ These are the router's programmable APIs (5.1). Each OS offers a different set:
 |---|---|---|---|
 | NETCONF | SSH, TCP 830 | XML | XR01 (Task M13-1). IOS XE has NETCONF too; it is not used in this lab |
 | RESTCONF | HTTPS, TCP 443 | JSON or XML | PE2 only (Task M13-2). IOS XR has no RESTCONF server |
-| gNMI | gRPC (HTTP/2, usually TLS) | JSON (JSON_IETF on XR01) | XR01 (the next page) |
+| gNMI | gRPC (HTTP/2, usually TLS) | JSON (JSON_IETF on XR01) | XR01 (the page "Streaming state") |
 
 Controllers such as NSO use the same APIs towards the routers (appendix).
 
@@ -105,6 +127,78 @@ recognise the elements.
 
 YANG describes the data; it is not the data. On the wire the data travels as XML (NETCONF) or JSON (RESTCONF and gNMI;
 RFC 7951). The same model gives both encodings.
+
+#### What travels on a line: the model, the encoding, the protocol
+
+The most common confusion is between words that sit on different layers. YANG is not a protocol, and NETCONF is not a
+data format. Every piece of data on the configure and watch roads passes through three layers.
+
+| Layer | The question it answers | Examples |
+|---|---|---|
+| ① Model | What data exists: names, types, nesting; what can be configured and what can only be read | YANG modules (native, unified, OpenConfig). For SNMP, the MIB |
+| ② Encoding | How the data is written as bytes | XML; JSON (JSON_IETF); GPB (protobuf). For SNMP, BER |
+| ③ Protocol and transport | Which requests can be made, who starts, and which connection carries and protects them | NETCONF over SSH; RESTCONF over HTTPS; gNMI over gRPC (HTTP/2 with TLS); telemetry dial-out over gRPC, TCP or UDP; SNMP over UDP |
+
+```mermaid
+flowchart TB
+  subgraph L1["① Model: what the data is"]
+    Y["YANG module<br/>e.g. openconfig-interfaces:<br/>interface / state / counters / in-octets"]
+    M["MIB<br/>e.g. IF-MIB ifHCInOctets"]
+  end
+  subgraph L2["② Encoding: how it is written"]
+    X["XML"]
+    J["JSON (JSON_IETF)"]
+    G["GPB (protobuf)"]
+    B["BER"]
+  end
+  subgraph L3["③ Protocol and transport: how it travels"]
+    NC["NETCONF<br/>SSH, TCP 830"]
+    RC["RESTCONF<br/>HTTPS, TCP 443"]
+    GN["gNMI<br/>gRPC on HTTP/2, TLS<br/>TCP 57400 on XR01"]
+    DO["Telemetry dial-out<br/>gRPC, TCP or UDP<br/>to the collector's port"]
+    SN["SNMP<br/>UDP 161, traps to UDP 162"]
+  end
+  Y --> X & J & G
+  M --> B
+  X --> NC
+  X --> RC
+  J --> RC
+  J --> GN
+  J --> DO
+  G --> DO
+  B --> SN
+```
+
+One model can travel by several roads. As an example, the state of XR01's Loopback0 in the OpenConfig model was read
+once with NETCONF and once with gNMI. Both answers carry the same leaf, `counters/carrier-transitions`, with the
+value 1. NETCONF writes it in XML (an excerpt of the reply to `<get>`):
+
+```console
+  <interfaces xmlns="http://openconfig.net/yang/interfaces">
+   <interface>
+    <name>Loopback0</name>
+    <state>
+     <name>Loopback0</name>
+...
+     <counters>
+      <carrier-transitions>1</carrier-transitions>
+     </counters>
+```
+
+gNMI writes it in JSON_IETF (an excerpt of the reply to Get):
+
+```console
+        "Path": "openconfig:/interfaces/interface[name=Loopback0]/state",
+        "values": {
+          "interfaces/interface/state": {
+            "admin-status": "UP",
+            "counters": {
+              "carrier-transitions": "1"
+            },
+```
+
+In JSON_IETF, a 64-bit counter is written as a string (`"1"`, in quotes), as RFC 7951 prescribes for 64-bit integers.
+A program that reads it has to turn it into a number first.
 
 ### 2.2 Three families of models on IOS XR
 
@@ -513,7 +607,7 @@ XR writes every commit into the same history, whatever it came through. The Line
 |---|---|---|
 | The CLI over SSH | `vty0:node0_RP0_CPU` | `CLI` |
 | NETCONF | `netconf` | `YANG Frame` |
-| gNMI Set (the next page) | `ems` | `YANG Frame` |
+| gNMI Set (the page "Streaming state") | `ems` | `YANG Frame` |
 | A confirmed commit taken back | `rollback` | `Rollback` |
 | The initial configuration at boot | `ZTP` | `CLI` |
 
@@ -728,5 +822,5 @@ Behavior with AAA Authorization" (September 2023), and the Programmability Confi
 XRT-15: the hello and the model counts, get-config and edit-config with commit, the commit history columns, the
 confirmed commit taken back after the session closed and the lock it held, `restconf` missing on IOS XR, and on PE2 the
 minute of start-up, the 403 for privilege 1, `ip http authentication local` not being needed, the process list and plain
-HTTP staying closed.
+HTTP staying closed. The two answers for Loopback0 in section 2.1 (NETCONF, and gNMI with gnmic 0.49.1) were also measured on the PoC board and on XRT-15. How a 64-bit counter is written follows section 6.1 of RFC 7951.
 :::

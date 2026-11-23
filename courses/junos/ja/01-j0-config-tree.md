@@ -24,6 +24,10 @@ Junos の設定は、ステートメントの 1 つの**ツリー**です。ど�
 
 ### 2.1 ツリーの中の今いる場所
 
+編集するのは**候補設定**(candidate configuration)という作業用の写しです。**commit** するまでルータには何も届きません。
+
+ログインすると**運用モード**(`>` のプロンプト)にいて、ここでルータの様子を見ます。`configure` で**設定モード**(`#` のプロンプト)に入り、候補設定を変えます。commit すると候補設定が**アクティブな設定**(active configuration)になり、それまで動いていた設定は rollback 1 になります。
+
 `configure` でツリーの最上位に入ります。プロンプトの上の `[edit]` の行が、今いる場所を示します。`edit` で下へ、`up` で 1 段上へ、
 `top` で最上位へ移り、`exit` で設定モードを出ます。
 
@@ -231,7 +235,30 @@ error: configuration check-out failed: (validation hook evaluation failed)
 最後の 2 行は、もう 1 つの習慣を示しています。Junos の OSPF に `network` 文はありません。OSPF を動かすインターフェース
 (ユニット)を指定します。
 
+J0-1 と J0-2 で JUN01 に求めることは、数行に収まります。`show configuration | display set` で Junos が出す `set` の形で示します。
+
+:::config fold JUN01 — アドレスと OSPF
+set interfaces et-0/0/0 unit 0 family inet address 10.0.12.1/30   ## リンクのアドレス。et-0/0/0 の論理ユニット 0 に付ける
+set interfaces lo0 unit 0 family inet address 192.168.0.1/32       ## ループバックも、ユニットに付ける
+set protocols ospf area 0.0.0.0 interface et-0/0/0.0               ## OSPF が指定するのはユニット。物理インターフェースではない
+set protocols ospf area 0.0.0.0 interface lo0.0 passive            ## ループバックを広告し、隣接は作らない
+:::
+
 ## 実践
+
+ラボは JNT-01 です。JUN01 と JUN02 は、空の状態で始まる Junos のルータ(vJunos-Evolved)です。FRR1 は設定済みの FRRouting のルータで、あなたが変更できない他社のルータの役です。後ろにサーバのネットワークがあります。
+
+:::topo
+nodes:
+  JUN01: {at: [0, 0], label: "JUN01 (Junos)"}
+  JUN02: {at: [2.4, 0], label: "JUN02 (Junos)"}
+  FRR1: {at: [4.8, 0], label: "FRR1 (FRRouting)"}
+  SRV: {at: [4.8, 1.2], kind: host, label: "サーバ 198.51.100.0/24"}
+links:
+  - {a: JUN01, b: JUN02, la: "et-0/0/0 .1", lb: "et-0/0/0 .2", label: "10.0.12.0/30"}
+  - {a: JUN02, b: FRR1, la: "et-0/0/1 .1", lb: "eth1 .2", label: "10.0.23.0/30"}
+  - {a: FRR1, b: SRV, label: "FRR1 の後ろ"}
+:::
 
 ラボ **JNT-01** に移り、課題 J0-1 と J0-2 に取り組みます。
 

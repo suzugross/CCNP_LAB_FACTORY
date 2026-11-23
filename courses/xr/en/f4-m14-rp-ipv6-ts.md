@@ -1,6 +1,6 @@
 # M14 — Finding the RP, IPv6, and troubleshooting
 
-The first page of this unit configured the RP by hand: one `rp-address` line on every router. This page lets the
+The page on IGMP and PIM sparse mode configured the RP by hand: one `rp-address` line on every router. This page lets the
 routers find the RP by themselves, first with the bootstrap router (BSR) mechanism and then with Auto-RP.
 
 It then moves the same PIM sparse mode to IPv6 (PIMv6 and MLD), and ends with a way to look for faults: follow the tree
@@ -11,7 +11,7 @@ PIM sparse mode depends on. The board is XRT-16, as on the previous pages.
 
 ### 1.1 The problem: the RP's address on every router, by hand
 
-On the first page, P1's Loopback0 became the RP through one line, `rp-address 10.255.0.11`, on each of the five
+On the IGMP and PIM sparse mode page, P1's Loopback0 became the RP through one line, `rp-address 10.255.0.11`, on each of the five
 routers. Every router has to agree on that address. A router that maps a group to another address sends its Join
 toward that other address, and the router above it, which maps the group to P1, keeps no state for that Join
 (section 3.4). The configuration is accepted, and the channel simply does not arrive.
@@ -22,7 +22,7 @@ new sources' Registers have nowhere to go. The configuration is consistent, and 
 
 ### 1.2 What came before: static RPs
 
-- **One static RP for all groups**: `rp-address` without a list, as on the first page. The simplest form, and every
+- **One static RP for all groups**: `rp-address` without a list, as on the IGMP and PIM sparse mode page. The simplest form, and every
   router must carry the same line.
 - **Static RPs per range**: `rp-address <address> <access list>`, one list per RP, as for the BIDIR RP on the previous
   page. More lines, all kept the same on every router.
@@ -277,7 +277,7 @@ The checks of XRT-16 pick a random group within the range of each task for the s
 
 ### 3.1 BSR
 
-The example replaces the static RP of the first page by BSR. `rp-address 10.255.0.11` is removed from all five routers
+The example replaces the static RP of the IGMP and PIM sparse mode page by BSR. `rp-address 10.255.0.11` is removed from all five routers
 (the BIDIR RP of the previous page stays). P1 becomes a candidate RP and PE1 a candidate BSR, both with the default
 priorities. Later, PE3 becomes a second candidate RP, with priority 50.
 

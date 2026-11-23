@@ -156,7 +156,7 @@ rejected. A plain `prefix-list`, which has no match type, joins the same list.
 
 Juniper's documentation says only that a combination of route filters, prefix lists and the like is "evaluated according to a logical
 OR operation or a longest-route match lookup", without saying which applies. Tried, it was the longest match. Because it is easy to
-misread as the AND of section 2.2, this unit writes the ranges to reject and the ranges to accept in separate terms.
+misread as the AND of [section 2.2 of the policy-statement page](11-j1-policy-statement.html#s2-2), this unit writes the ranges to reject and the ranges to accept in separate terms.
 
 ### 2.6 Side by side with IOS and IOS XR
 
