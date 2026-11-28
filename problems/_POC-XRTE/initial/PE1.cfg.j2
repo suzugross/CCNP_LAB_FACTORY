@@ -1,0 +1,49 @@
+!! _POC-XRTE PE1(IOS XR)= 土台は IS-IS だけ。RSVP-TE は PoC の段で足す。
+interface Loopback0
+ ipv4 address 10.255.0.1 255.255.255.255
+!
+interface {{ links[3] }}
+ description to P1
+ ipv4 address 10.0.13.1 255.255.255.0
+ no shutdown
+!
+interface {{ links[4] }}
+ description to P3
+ ipv4 address 10.0.15.1 255.255.255.0
+ no shutdown
+!
+interface {{ links[5] }}
+ description to CE1
+ ipv4 address 172.16.1.254 255.255.255.0
+ no shutdown
+!
+router isis CORE
+ is-type level-2-only
+ net 49.0001.0100.0000.0001.00
+ log adjacency changes
+ address-family ipv4 unicast
+  metric-style wide
+ !
+ interface Loopback0
+  passive
+  address-family ipv4 unicast
+  !
+ !
+ interface {{ links[3] }}
+  point-to-point
+  address-family ipv4 unicast
+   metric 10
+  !
+ !
+ interface {{ links[4] }}
+  point-to-point
+  address-family ipv4 unicast
+   metric 20
+  !
+ !
+ interface {{ links[5] }}
+  passive
+  address-family ipv4 unicast
+  !
+ !
+!

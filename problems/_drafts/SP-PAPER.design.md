@@ -267,3 +267,40 @@ A. additive　B. allow-imported-vpn　C. advertise-as-vpn　D. stop　E. change 
 
 **正解 ①A ②C ③B ④D**。E は誤り(export のポリシーは RT を変えられる。① がその例)。
 根拠= `poc/xr/l3vpn-*.log`(XRT-09 の PoC)とコマンド リファレンス。
+
+## 4. MPLS・SR の紙面 `spcore`(2026-11-23・BL-257 の紙面の第 1 弾)
+
+ユーザ判断(2026-11-23)= 稼働中のラボ(XRT-17)を撤去せず、CML に触れない形で紙面を増やす。最初の題材は MPLS・SR(SPCOR 3.1・3.3)。
+
+器= `topologies/gen_paper_spcore.py`(`gen_paper_mcq` の KB ファミリ・shape `spcore`)。問題文は日本語で生成し、出題時に英訳する。
+
+| kind | 枠 | SPCOR | 問うこと | 場面 | 実機の根拠 | 文書の根拠 |
+|---|---|---|---|---|---|---|
+| `ldp_sync` | 思考 | 3.1.a | 同期が無いと黒穴になる・あると最大メトリックで避ける | 2 | `ldp-e.log` | RFC 5443・IS-IS CR(XR-TRACK §20.5) |
+| `ldp_protect` | 瞬発 | 3.1.b | Incomplete / Ready / Protecting の読み | 3 | `ldp-f.log`・`ldp-f3.log` | IOS XE CG・RFC 5036 §3.5.2(§20.5) |
+| `ldp_transport` | 瞬発 | 3.1.c | ハローは届くが転送アドレスへの経路が無い | 1 | `expM8-walk1.log` | MPLS CR(§20.5) |
+| `umpls_stack` | 思考 | 3.1.d | 領域をまたぐ 4 区間のラベル | 4 | `umpls-d3b/d3c/d4.log`(traceroute で 2 区間を実測・残りは表から) | RFC 8277・§21.2 の資料 |
+| `sid_label` | 瞬発 | 3.3.a | SRGB+インデックス | 3 | `sr-b.log`・`sr-e3.log`・`sr-fg.log` | RFC 8660・SR CG(§23.5) |
+| `sr_prefer` | 瞬発 | 3.3.b | 併存の既定と `sr-prefer` | 2 | `sr-c.log` | RFC 8661 §6.1・TechNote 215215(§23.5) |
+| `tilfa_stack` | 思考 | 3.3.d | P ノードのみ・素の LFA・隣接 SID の修復 | 3 | `sr-e3.log`・`sr-e7b.log` | RFC 9855・SR CG(§23.5) |
+| `srte_stack` | 思考 | 3.3.c | 色で乗る経路・乗らない経路のラベル | 2 | `sr-fg.log`(traceroute で実測) | RFC 9256・SR CG(§23.5) |
+| `rsvp_flow` | 瞬発 | 3.2.b | Path と Resv の向き、ERO・LABEL_REQUEST・LABEL、ラベルを割り当てる側、PathErr の向き | 5 | `expTE-t1/t3/pr.log` | RFC 3209・2205(XR-TRACK §33.1) |
+| `te_cspf` | 思考 | 3.2.a | metric・予約済みの帯域・色から CSPF が選ぶ道(または道が無い) | 8 | `expTE-b1/pr/af/af2/af3/mt/diag/diag2.log` | RFC 3209・5305、XR の MPLS CR(§33.1) |
+| `te_steer` | 瞬発 | 3.2 | autoroute・静的経路・FA(IS-IS)の違い、FA を片側だけにした時 | 4 | `expTE-t2/fa/fa2-isis.log`・`expXRT18-solved.log` | XR の CR/CG・XE の FA(§33.1) |
+| `te_prio` | 瞬発 | 3.2.b | setup/hold(0 が最高・setup の数値を hold より小さくできない)、押しのけ、優先度ごとの未予約帯域 | 5 | `expTE-sh_pri/pr/t2.log` | RFC 3209・XR CR・IOS CR(§33.1) |
+| `frr_stack` | 思考 | 3.2.c | 故障中に PLR の先の区間を運ばれるラベル(リンク保護・ノード保護) | 6 | `expTE-frr4/frr5/verify.log`・`expXRT18-solved.log`(traceroute で実測) | RFC 4090・XR CG・XE の FRR(§33.1) |
+| `frr_role` | 瞬発 | 3.2.c | fast-reroute database と tunnels protection の読み(NHOP・NNHOP・Ready・Active・local repair) | 5 | `expTE-frr1/frr2/frr4/frr5.log`・`expXRT18-solved.log` | RFC 4090・XR CG(§33.1) |
+
+- **図**: 記録の行を行番号で機械的に写す(手で打たない)。selftest が同じ行が同じ順で記録に在るかを照合し、場面ごとの正解の根拠(`proof`)も記録の中で確かめる。
+- **正誤に使わない論点**: VRF import での色付け(公式は match だけ・26.1.1 は set が通る)・SID の衝突の決まり方(XR と IOL で異なる)・保護の既定時間(文書の間で異なる)。
+- **未作問(次の候補)**: 3.1.e MPLS OAM・1.5.d LDP の認証とラベルの絞り込み・3.3.e PCE・3.3.f Flex-Algo・3.3.g SRv6・3.3.b の BGP と OSPF の SR。P1(穴埋め)。
+- **確認済み**: selftest 400 件 NG 0(図の照合 25/25・根拠の照合 23)。作業用ディレクトリで全 8 kind と `speed`・`mixed` の `--only-kinds 'spcore/*'` を生成し、解説ページで生成の情報が消えることを確認。CML は生成の前後で XRT-17 だけが稼働。
+- **初回パックの確認(2026-11-23・`PACK-20261123`・8 kind を 1 問ずつ)**: 英語版 8/8 が機械照合 OK・全ページ HTTP 200。採点は複製した作業用ディレクトリで通した(7/8 の解答で正誤判定・report.html・生成情報の除去を確認。本物の記録は変更なし)。実ブラウザでの図の描画と言語切替は未確認。
+- **この確認で直した欠陥**: ①文章の肢で正解だけが長く具体的だった → 誤りの肢を同じ粒度に書き直し、selftest に長さの検査を追加(単一選択= 正解 ≤ 最短の誤答 × 1.25・すべて選べ= 最長 ≤ 最短 × 1.6)。②`sr-prefer` の問題が「前の状態から」と別の問題を前提にしていた → 単独で読める文に修正。
+- **採点後に直した解説(2026-11-23・`srte_stack` の場面 `te_a`)**: 肢の理由に「16013 が PHP で外れた印が CEF の `ImplNull`」と書いていたのを削除。SR ポリシーに乗った経路の `labels imposed {ImplNull <VPN ラベル>}` は PHP の印ではない。根拠= Segment Routing Configuration Guide for Cisco ASR 9000, IOS XR 7.9.x「Configure SR-TE Policies」の例で、同じ BSID 24036 に CEF `{ImplNull 24012}` とポリシーの転送 `Outgoing Label: 16009`・`Label Stack { 16009, 16008 }` が載る(先頭の SID が線に載っていても `ImplNull`)。Cisco 8000 の 24.x の同じ節も同じ形。`ImplNull` の定義は読んだ範囲の文書に無く、26.1.1 の実機では未確認なので、この表示の意味は正誤にも解説にも使わない。線上のラベルの根拠は traceroute(`poc/xr/sr-fg.log` の `Labels 16012/22`)。TI-LFA の `ImpNull` は実機の表示が P ノードのラベルとして示すもので、別の話として残す。
+- **M15 の追加(2026-11-23・単元 U-M15・SPCOR 3.2)**: 上の表の 6 kind・33 場面(`spcore` 全体で 14 kind・53 場面)。盤面は XRT-18 と同じ 6 台(記録= XR-TRACK §33)。
+  - **M15 で正誤に使わない論点**: CSPF の同点の決め方の順序・FRR の切り替え時間(ms)・帯域の広告のしきい値の一覧・IOS XE で autoroute と FA を併記した時の動作・DS-TE・RDM の分離・OSPF の FA(文書の記述が揺れる= §33.2 #4)・§33.3 #4 と #8 の原因が未確定の事象。P1→P2 を除くと 60 の道が 4 本同点になるので、その盤面では「どの道か」を問わず重みだけを問う。
+  - **selftest に足した検査**: CSPF を盤面から計算し直す(`_check_cspf`。道を問う場面は最短が 1 本に決まること、重みを問う場面は同点のどの道も除いたリンクを通らないこと)。問題側の文に `leak_lint` の語が無いこと(`_check_leak_words`)。
+  - **確認済み**: selftest 640 件 NG 0(図の照合 60/60・根拠の照合 75・CSPF の照合 8)。既存 8 kind は変更前の生成器と 2,000 件の出力を比べて差分なし。作業用ディレクトリで 6 kind を `gen_paper_mcq` から生成し、`spcore`・`speed`・`mixed` の経路と生成情報の除去を確認。33 場面の設問・肢・理由を通読。
+  - **通読と生成で直した欠陥**: ①問題側の「故障」が `leak_lint` に当たり生成が止まった → 「障害」へ替え、selftest で検査。②OSPF の FA の場面は文書の記述が揺れる論点なので外した。③TE metric の 2 場面を「新しく張るとき」に限定(既存のトンネルが動く時機= §33.3 #8 に触れない)。④押しのけの問に「帯域が足りない場面」と明記。⑤宛先の書かれていない設問を、トンネルに載ったパケットの問いに直した。⑥正解の肢だけが長い 5 場面をそろえた。
+  - **未確認**: パックでの図の描画と英訳の機械照合(パックを作っていない)。setup/hold の境界は `3 5`・`5 3`・`3 3`・`7 7` だけを実測し、ほかの組み合わせと LABEL_REQUEST・ResvErr の向きは文書(RFC 3209・2205)が根拠。

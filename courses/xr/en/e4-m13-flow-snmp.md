@@ -604,6 +604,8 @@ The trap receiver on SRV01 in this lab (snmptrapd-lab) is configured the same wa
 with `informs` instead of `traps` on the host line. From IOS XR 25.4.x, DES and 3DES are no longer supported for privacy;
 use AES.
 
+:::drill xr-m13-8 xr-m13-9
+
 ### 3.4 Checking it
 
 | What to look at | Command |
@@ -766,6 +768,8 @@ user: nms-trap      security model: v3 auth
   is in use`), and a monitor's record cannot be replaced by typing a new one
   (`% Flow Monitor: Failed to set record: Already there is an existing record configured`). Remove `record` from the monitor
   first. `export-protocol` cannot be changed while the exporter is in use.
+
+:::drill xr-m13-10
 
 ## Practice
 

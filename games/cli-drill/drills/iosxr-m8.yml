@@ -1,0 +1,348 @@
+# IOS XR の素振り台の練習: XR トラック M8(MPLS と LDP)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-07 の XR01 の初めの設定(学習ラボのテンプレートから cli_drill.py が描く。LDP は transport-address が
+# Loopback1 を指したひな形だけ)。相手の RT01〜RT03(IOL)はこの盤面に無いので、LDP のネイバーとセッションは上がらない。
+# 確かめは、相手がいなくても XR01 だけで読める表示(LDP の IF・パラメータ・ラベルの割り当て・同期の待ち時間)で行う。
+# 値(キー・ACL の名前・待ち時間・継続時間)は学習ラボの課題(M8-1〜5)と読み物の例からずらしてある。
+# 確かめ方(want/forbid/cmd/show)は iosxr-m15.yml と同じ。
+
+unit: { ja: M8, en: M8 }
+title: { ja: MPLS と LDP, en: MPLS and LDP }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-07, node: XR01 }
+topology: { problem: XRT-07 }
+
+x-ldp-if: &ldp-if
+  label: LDP-IF
+  lines: |-
+    mpls ldp
+     interface GigabitEthernet0/0/0/0
+     interface GigabitEthernet0/0/0/1
+
+sections:
+  - id: m8a
+    title: { ja: LDP ネイバー, en: LDP neighbours }
+    page: 80-m8-mpls-ldp
+    drills:
+      - id: xr-m8-1
+        title: { ja: コア リンクで LDP を動かす, en: Run LDP on the core links }
+        device: XR01
+        task:
+          ja: |-
+            XR01 の 2 本のコア リンク、PRIMARY(GigabitEthernet0/0/0/0)と BACKUP(GigabitEthernet0/0/0/1)で LDP を動かします。
+            インターフェイスを `mpls ldp` の下に並べる形で commit してください。
+            その後、MPLS が動いているインターフェイスの一覧を表示し、どちらも LDP が Yes になっていることを確かめてください。
+          en: |-
+            Run LDP on the two core links of XR01, PRIMARY (GigabitEthernet0/0/0/0) and BACKUP (GigabitEthernet0/0/0/1).
+            List the interfaces under `mpls ldp`, and commit.
+            Then display the interfaces that run MPLS, and check that LDP shows Yes for both.
+        want:
+          - mpls ldp interface GigabitEthernet0/0/0/0
+          - mpls ldp interface GigabitEthernet0/0/0/1
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+int\w*'
+            say: { ja: MPLS のインターフェイスを表示した, en: You displayed the MPLS interfaces }
+            sayNg: { ja: MPLS のインターフェイスの一覧(show mpls interfaces)を表示していない, en: You did not display the MPLS interfaces (show mpls interfaces) }
+        show:
+          - cmd: show mpls interfaces
+            match: 'GigabitEthernet0/0/0/0\s+Yes[\s\S]*GigabitEthernet0/0/0/1\s+Yes'
+            say: { ja: 2 本のコア リンクで LDP が Yes, en: LDP shows Yes on both core links }
+            sayNg: { ja: LDP が Yes になっていないコア リンクがある, en: LDP does not show Yes on one of the core links }
+        answer: |-
+          configure
+          mpls ldp
+           interface GigabitEthernet0/0/0/0
+           interface GigabitEthernet0/0/0/1
+           commit
+           end
+          show mpls interfaces
+
+      - id: xr-m8-2
+        title: { ja: IS-IS のインターフェイスで LDP を動かす, en: Run LDP on the IS-IS interfaces }
+        device: XR01
+        task:
+          ja: |-
+            インターフェイスを `mpls ldp` の下に並べる代わりに、IS-IS(CORE)が動いているすべてのインターフェイスで LDP が
+            動くようにして commit してください。その後、LDP のインターフェイスを短い形で表示し、IS-IS から有効になったことを
+            確かめてください。
+          en: |-
+            Instead of listing the interfaces under `mpls ldp`, have LDP run on every interface where IS-IS (CORE) runs, and commit.
+            Then display the LDP interfaces in the brief form, and check that they were enabled from IS-IS.
+        want:
+          - router isis CORE address-family ipv4 unicast mpls ldp auto-config
+        forbid:
+          - mpls ldp interface **
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+ldp\s+int\w*\s+br\w*'
+            say: { ja: LDP のインターフェイスを短い形で表示した, en: You displayed the LDP interfaces in the brief form }
+            sayNg: { ja: LDP のインターフェイス(show mpls ldp interface brief)を表示していない, en: You did not display the LDP interfaces (show mpls ldp interface brief) }
+        show:
+          - cmd: show mpls ldp interface brief
+            # 列= Interface・VRF Name・Config・Enabled・IGP-Auto-Cfg(XRd 26.1.1)。IS-IS から有効= Config N・IGP-Auto-Cfg 1
+            match: 'Gi0/0/0/0\s+default\s+N\s+Y\s+1\s'
+            say: { ja: PRIMARY が IS-IS から LDP のインターフェイスになっている(Config N・IGP-Auto-Cfg 1), en: PRIMARY is an LDP interface enabled from IS-IS (Config N; IGP-Auto-Cfg 1) }
+            sayNg: { ja: PRIMARY が IS-IS から LDP のインターフェイスになっていない, en: PRIMARY is not an LDP interface enabled from IS-IS }
+        answer: |-
+          configure
+          router isis CORE
+           address-family ipv4 unicast
+            mpls ldp auto-config
+            commit
+            end
+          show mpls ldp interface brief
+
+      - id: xr-m8-3
+        title: { ja: LDP ID とトランスポート アドレス, en: The LDP ID and the transport address }
+        device: XR01
+        setupCommits: [*ldp-if]
+        task:
+          ja: |-
+            XR01 の LDP のトランスポート アドレスは、IS-IS に載せていない Loopback1(10.255.255.1)を指しています。
+            LDP ID を Loopback0 のアドレス(10.255.0.1)に固定し、トランスポート アドレスが LDP ID に従うようにして commit してください。
+            その後、LDP のパラメータを表示し、トランスポート アドレスを確かめてください。
+          en: |-
+            The LDP transport address of XR01 points at Loopback1 (10.255.255.1), which is not in IS-IS.
+            Fix the LDP ID to the address of Loopback0 (10.255.0.1), have the transport address follow the LDP ID, and commit.
+            Then display the LDP parameters, and check the transport address.
+        want:
+          - mpls ldp router-id 10.255.0.1
+        forbid:
+          - mpls ldp address-family ipv4 discovery transport-address 10.255.255.1
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+ldp\s+param\w*'
+            say: { ja: LDP のパラメータを表示した, en: You displayed the LDP parameters }
+            sayNg: { ja: LDP のパラメータ(show mpls ldp parameters)を表示していない, en: You did not display the LDP parameters (show mpls ldp parameters) }
+        show:
+          - cmd: show mpls ldp parameters
+            match: 'Transport address:\s+IPv4: 10\.255\.0\.1\s'
+            say: { ja: トランスポート アドレスが 10.255.0.1, en: The transport address is 10.255.0.1 }
+            sayNg: { ja: トランスポート アドレスが 10.255.0.1 になっていない, en: The transport address is not 10.255.0.1 }
+        answer: |-
+          configure
+          mpls ldp
+           router-id 10.255.0.1
+           address-family ipv4
+            no discovery transport-address 10.255.255.1
+            commit
+            end
+          show mpls ldp parameters
+
+  - id: m8b
+    title: { ja: ラベル配布の保護, en: Protecting label distribution }
+    page: 80-m8-mpls-ldp
+    drills:
+      - id: xr-m8-4
+        title: { ja: 1 つのネイバーとのセッションに MD5, en: MD5 on the session with one neighbour }
+        device: XR01
+        setupCommits: [*ldp-if]
+        task:
+          ja: |-
+            RT03(LDP ID 10.255.0.13:0)との LDP セッションを、キー `Rt03-Md5-4711` の TCP MD5 で守るようにして commit してください。
+            ほかのネイバーにはキーを使いません。その後、`mpls ldp` の設定を表示し、キーがどの形で残っているかを確かめてください。
+          en: |-
+            Protect the LDP session with RT03 (LDP ID 10.255.0.13:0) with TCP MD5 using the key `Rt03-Md5-4711`, and commit.
+            Do not use a key for the other neighbours. Then display the configuration of `mpls ldp`, and check the form the key is kept in.
+        want:
+          - mpls ldp neighbor 10.255.0.13:0 password encrypted *
+        forbid:
+          - mpls ldp neighbor password **
+        cmd:
+          - line: '^\s*(do\s+)?show\s+run\w*(-config)?\s+mpls\s+ldp'
+            say: { ja: mpls ldp の設定を表示した, en: You displayed the configuration of mpls ldp }
+            sayNg: { ja: mpls ldp の設定(show running-config mpls ldp)を表示していない, en: You did not display the configuration of mpls ldp (show running-config mpls ldp) }
+        answer: |-
+          configure
+          mpls ldp
+           neighbor 10.255.0.13:0 password clear Rt03-Md5-4711
+           commit
+           end
+          show running-config mpls ldp
+
+      - id: xr-m8-5
+        title: { ja: 既定のキーと、1 つの例外, en: A default key and one exception }
+        device: XR01
+        setupCommits: [*ldp-if]
+        task:
+          ja: |-
+            XR01 のすべての LDP ネイバーに、既定のキー `CoreDefault-55` を使います。ただし、認証を使わない RT01(LDP ID
+            10.255.0.11:0)だけはキーを使わないようにして commit してください。
+          en: |-
+            Use the default key `CoreDefault-55` for every LDP neighbour of XR01. Exclude RT01 (LDP ID 10.255.0.11:0), which does not use
+            authentication, from the key, and commit.
+        want:
+          - mpls ldp neighbor password encrypted *
+          - mpls ldp neighbor 10.255.0.11:0 password disable
+        answer: |-
+          configure
+          mpls ldp
+           neighbor password clear CoreDefault-55
+           neighbor 10.255.0.11:0 password disable
+           commit
+           end
+
+      - id: xr-m8-6
+        title: { ja: ACL が通すプレフィックスにだけラベル, en: Labels only for the prefixes an ACL permits }
+        device: XR01
+        setupCommits: [*ldp-if]
+        task:
+          ja: |-
+            XR01 がローカル ラベルを割り当てるのを、PE の Loopback0(XR01 の 10.255.0.1/32 と RT02 の 10.255.0.12/32)だけにします。
+            この 2 つのホストを通すアクセス リスト PE-LOOPS を作り、それで割り当てを絞って commit してください。
+            その後、LDP のバインディングを短い形で表示してください(絞る前に割り当てたローカル ラベルは、commit してすぐには消えず、
+            数分残ります)。
+          en: |-
+            Have XR01 allocate local labels only for the Loopback0 of the PEs (10.255.0.1/32 of XR01 and 10.255.0.12/32 of RT02).
+            Create the access list PE-LOOPS that permits these two hosts, limit the allocation with it, and commit.
+            Then display the LDP bindings in the brief form (the local labels allocated before the limit do not go away right after
+            the commit; they stay for a few minutes).
+        want:
+          - ipv4 access-list PE-LOOPS * permit ipv4 host 10.255.0.1 any
+          - ipv4 access-list PE-LOOPS * permit ipv4 host 10.255.0.12 any
+          - mpls ldp address-family ipv4 label local allocate for PE-LOOPS
+        forbid:
+          - mpls ldp address-family ipv4 label local allocate for host-routes
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+ldp\s+bind\w*\s+br\w*'
+            say: { ja: LDP のバインディングを短い形で表示した, en: You displayed the LDP bindings in the brief form }
+            sayNg: { ja: LDP のバインディング(show mpls ldp bindings brief)を表示していない, en: You did not display the LDP bindings (show mpls ldp bindings brief) }
+        answer: |-
+          configure
+          ipv4 access-list PE-LOOPS
+           10 permit ipv4 host 10.255.0.1 any
+           20 permit ipv4 host 10.255.0.12 any
+           root
+          mpls ldp
+           address-family ipv4
+            label
+             local
+              allocate for PE-LOOPS
+              commit
+              end
+          show mpls ldp bindings brief
+
+  - id: m8c
+    title: { ja: LDP と IS-IS の同期, en: LDP and IS-IS synchronization }
+    page: 80-m8-mpls-ldp
+    drills:
+      - id: xr-m8-7
+        title: { ja: 同期と、戻ったあとの待ち, en: Synchronization and the wait after recovery }
+        device: XR01
+        setupCommits: [*ldp-if]
+        task:
+          ja: |-
+            XR01 の 2 本のコア リンクで、LDP の準備ができていない間は IS-IS がそのリンクを最大のメトリックで広告するようにします。
+            LDP の準備が再びできてから、リンクを使い始めるまで 20 秒待つようにして commit してください。
+            その後、LDP の IGP 同期の状態を表示し、待ち時間を確かめてください。
+          en: |-
+            On the two core links of XR01, have IS-IS advertise the link with the maximum metric while LDP is not ready on it.
+            Have XR01 wait 20 seconds after LDP is ready again before it uses the link, and commit.
+            Then display the IGP synchronization state of LDP, and check the delay.
+        want:
+          - router isis CORE interface GigabitEthernet0/0/0/0 address-family ipv4 unicast mpls ldp sync
+          - router isis CORE interface GigabitEthernet0/0/0/1 address-family ipv4 unicast mpls ldp sync
+          - mpls ldp igp sync delay on-session-up 20
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+ldp\s+igp\s+sync'
+            say: { ja: LDP の IGP 同期の状態を表示した, en: You displayed the IGP synchronization state of LDP }
+            sayNg: { ja: LDP の IGP 同期の状態(show mpls ldp igp sync)を表示していない, en: You did not display the IGP synchronization state (show mpls ldp igp sync) }
+        show:
+          - cmd: show mpls ldp igp sync
+            match: 'Sync delay: 20 sec'
+            say: { ja: 待ち時間が 20 秒, en: The delay is 20 seconds }
+            sayNg: { ja: 待ち時間が 20 秒になっていない, en: The delay is not 20 seconds }
+        answer: |-
+          configure
+          router isis CORE
+           interface GigabitEthernet0/0/0/0
+            address-family ipv4 unicast
+             mpls ldp sync
+             root
+          router isis CORE
+           interface GigabitEthernet0/0/0/1
+            address-family ipv4 unicast
+             mpls ldp sync
+             root
+          mpls ldp
+           igp sync delay on-session-up 20
+           commit
+           end
+          show mpls ldp igp sync
+
+  - id: m8d
+    title: { ja: セッション保護, en: Session protection }
+    page: 80-m8-mpls-ldp
+    drills:
+      - id: xr-m8-8
+        title: { ja: 選んだネイバーだけを保護する, en: Protect only the chosen neighbours }
+        device: XR01
+        setupCommits: [*ldp-if]
+        task:
+          ja: |-
+            RT01 と RT02(LDP ID 10.255.0.11 と 10.255.0.12)とのセッションだけを、セッション保護で保ちます。この 2 つを通す
+            アクセス リスト SP-PEERS を作り、リンクの隣接が終わってから 15 分まで保つようにします。あわせて、XR01 も
+            ネイバーからのターゲット hello に応答するようにして commit してください。
+          en: |-
+            Keep only the sessions with RT01 and RT02 (LDP IDs 10.255.0.11 and 10.255.0.12) with session protection. Create the access list
+            SP-PEERS that permits these two, and keep the sessions for up to 15 minutes after the link adjacency ends. Also have XR01
+            answer targeted hellos from its neighbours, and commit.
+        want:
+          - ipv4 access-list SP-PEERS * permit ipv4 host 10.255.0.11 any
+          - ipv4 access-list SP-PEERS * permit ipv4 host 10.255.0.12 any
+          - mpls ldp session protection for SP-PEERS duration 900
+          - mpls ldp address-family ipv4 discovery targeted-hello accept
+        answer: |-
+          configure
+          ipv4 access-list SP-PEERS
+           10 permit ipv4 host 10.255.0.11 any
+           20 permit ipv4 host 10.255.0.12 any
+           root
+          mpls ldp
+           session protection for SP-PEERS duration 900
+           address-family ipv4
+            discovery targeted-hello accept
+            commit
+            end
+
+  - id: m8e
+    title: { ja: MPLS OAM, en: MPLS OAM }
+    page: 80-m8-mpls-ldp
+    drills:
+      - id: xr-m8-9
+        title: { ja: OAM と explicit null, en: OAM and explicit null }
+        device: XR01
+        setupCommits: [*ldp-if]
+        task:
+          ja: |-
+            XR01 で MPLS OAM を動かし、LSP ping と traceroute を始めることも応答することもできるようにします。
+            あわせて、XR01 自身のプレフィックスについて、ネイバーにラベルを外させず explicit null を求めるようにして commit してください。
+            その後、LDP のパラメータを表示し、自分のプレフィックスに求める null ラベルの種類を確かめてください。
+          en: |-
+            Run MPLS OAM on XR01, so that it can both start LSP ping and traceroute and answer them.
+            Also have XR01 ask for explicit null for its own prefixes instead of having its neighbours pop the label, and commit.
+            Then display the LDP parameters, and check which null label it asks for on its own prefixes.
+        want:
+          - mpls oam
+          - mpls ldp address-family ipv4 label local advertise explicit-null
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+ldp\s+param\w*'
+            say: { ja: LDP のパラメータを表示した, en: You displayed the LDP parameters }
+            sayNg: { ja: LDP のパラメータ(show mpls ldp parameters)を表示していない, en: You did not display the LDP parameters (show mpls ldp parameters) }
+        show:
+          - cmd: show mpls ldp parameters
+            match: 'Null Label:\s+IPv4: Explicit'
+            wait: 30
+            say: { ja: 自分のプレフィックスに explicit null を求めている, en: It asks for explicit null on its own prefixes }
+            sayNg: { ja: 自分のプレフィックスに explicit null を求めていない(Null Label が Implicit のまま), en: It does not ask for explicit null on its own prefixes (Null Label is still Implicit) }
+        answer: |-
+          configure
+          mpls oam
+          mpls ldp
+           address-family ipv4
+            label
+             local
+              advertise
+               explicit-null
+               commit
+               end
+          show mpls ldp parameters

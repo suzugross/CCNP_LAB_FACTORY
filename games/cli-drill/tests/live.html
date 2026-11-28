@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>live drill check</title>
+<!-- BL-289: 実機の素振りの試験(topologies/xr_drill_live.py e2e が使う)。実機から取った判定の材料(states.json)を、
+     素振り台と同じ iosxr.js の checkDrill に渡して、答えの例で全部の項目が満たされるかを確かめる。 -->
+<script src="iosxr.js"></script>
+<pre id="selftest"></pre>
+<script>
+(async () => {
+  const out = [];
+  let ng = 0;
+  try {
+    const B = await (await fetch('bundle.json')).json();
+    const S = await (await fetch('states.json')).json();
+    const drills = {};
+    for (const u of B.units) for (const s of u.sections) for (const d of s.drills) drills[d.id] = d;
+    for (const [id, st] of Object.entries(S)) {
+      const d = drills[id.split('#')[0]];     // <ID>#<番号>= 別の答え(e2e --alt・BL-291)
+      const live = XrSim.liveAdapter(st, 'ja');
+      const r = XrSim.checkDrill(live, d);
+      for (const it of r.items) { out.push(`${it.ok ? 'OK' : 'NG'} ${id} ${it.s}`); if (!it.ok) ng++; }
+    }
+  } catch (e) { out.push('NG ' + e); ng++; }
+  out.push('NG ' + ng);
+  document.getElementById('selftest').textContent = out.join('\n');
+})();
+</script>

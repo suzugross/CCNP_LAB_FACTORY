@@ -116,6 +116,8 @@ Instead of listing the interfaces, `mpls ldp auto-config` under `router isis COR
 runs LDP on every IS-IS interface. `show mpls ldp interface brief` then shows the interfaces with a 1 in the
 `IGP-Auto-Cfg` column and `N` under `Config`.
 
+:::drill xr-m8-1 xr-m8-2
+
 ### 2.3 The LDP ID and the transport address
 
 IOS XR chooses the LDP ID in this order: `router-id` under `mpls ldp`, then the router ID of the system. The router ID
@@ -142,6 +144,8 @@ RP/0/RP0/CPU0:XR01#show mpls ldp parameters
 
 The LDP ID looks right; only the transport address points at a loopback that IS-IS does not carry. The usual rule is
 one loopback for both, advertised in the IGP as a /32.
+
+:::drill xr-m8-3
 
 ## 3. Protecting label distribution
 
@@ -181,6 +185,8 @@ An example result: at the commit the session with RT01 went down, and XR01 logge
 because its own key overrides the default. Customer A's traffic stopped until the line was removed.
 :::
 
+:::drill xr-m8-4 xr-m8-5
+
 ### 3.2 Which prefixes get labels
 
 By default LDP binds a local label to every prefix in the routing table that BGP did not install: the loopbacks, the
@@ -215,6 +221,8 @@ Prefix              Local      Advertised  Remote Bindings
 The remote bindings for the link networks stay: they come from RT01 and RT03, which still allocate labels for them.
 The local labels that XR01 no longer advertises leave its forwarding table a few minutes later. On IOS the same
 limit is `allocate global host-routes` under `mpls ldp label`.
+
+:::drill xr-m8-6
 
 ## 4. LDP and IS-IS synchronization
 
@@ -300,6 +308,8 @@ Each router decides only for its own direction of the link. XR01's synchronizati
 RT01's keeps RT01's. On IOS, `mpls ldp sync` under `router isis` enables it on every interface that runs LDP. RT01
 has it, so while XR01 has no LDP at all, RT01 already advertises its link to XR01 with 16777214.
 
+:::drill xr-m8-7
+
 ## 5. Session protection
 
 ### 5.1 Targeted hellos keep the session
@@ -344,6 +354,8 @@ RP/0/RP0/CPU0:XR01#show mpls ldp neighbor 10.255.0.11:0 detail
 
 Toward RT03, which does not accept targeted hellos, the state stays `Incomplete`, and `show mpls ldp discovery` shows
 the targeted hellos as `xmit` only.
+
+:::drill xr-m8-8
 
 ### 5.2 Protection and synchronization together
 
@@ -450,6 +462,8 @@ time-exceeded message on along the path, and the egress routes it back. With PHP
 to pop it, and no answer came back; with label 0 to swap, RT01's answer reached RT02 through XR01. RT01 itself has no
 route to customer A.
 :::
+
+:::drill xr-m8-9
 
 ### 6.3 Labels and MTU
 

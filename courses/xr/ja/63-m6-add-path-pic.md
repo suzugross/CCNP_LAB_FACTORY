@@ -499,6 +499,8 @@ RP/0/RP0/CPU0:PE3#clear bgp 10.255.0.21
 RP/0/RP0/CPU0:PE1#clear bgp 10.255.0.21
 ```
 
+:::drill xr-m6x-1
+
 ### 3.2 PIC の設定例
 
 PE1 には、予備を入れるポリシーを selection で付けます。selection は能力を変えないので、張り直しは要りません。コミットすると、
@@ -544,6 +546,8 @@ IOS XE では、送る経路を数とキーワードで選び、選んだ中か�
 | 送る経路を選ぶ | ルート ポリシーの `set path-selection …` を `additional-paths selection route-policy` で付ける | `bgp additional-paths select best 2`(ほかに `group-best`・`all`) |
 | 近隣へ出す | selection のポリシーで決まる | `neighbor <近隣> advertise additional-paths best 2` |
 | 予備を RIB と CEF に入れる | `set path-selection backup 1 install` | `bgp additional-paths install` |
+
+:::drill xr-m6x-2
 
 ### 3.3 出力の読み方
 

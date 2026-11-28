@@ -1,0 +1,512 @@
+# IOS XR の素振り台の練習: XR トラック M9(L3VPN)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-09 の XR01(PE)と XR02(VPNv4 のルート リフレクタ)の初めの設定(学習ラボのテンプレートから cli_drill.py が描く)。
+# お題ごとに打つ機器 1 台だけを素振り用ラボに置く。学習ラボで XR01 と XR02 は直結していない(RT03 の先)ので、BGP のセッションは
+# 張れない。CE・RT01〜03・SVC・INET も盤面に無い。確かめは設定と、相手がいなくても出る表示(show vrf・show bgp vrf の経路の
+# 拡張コミュニティなど)で行う。
+# 値は学習ラボの課題(M9-1〜4= 顧客 A・B・SVC・INET)と読み物の設定例からずらしてある: 新しい顧客 C(VRF CUST-C・RD 10.255.0.1:103・
+# RT 65000:103・CEC1= 172.16.31.2・AS 65301)を、学習ラボでは使っていない GigabitEthernet0/0/0/6 に収容する。共有サービスは監視用の
+# VRF NMS(RD 10.255.0.1:901・RT 65000:998)。新しい PE3(10.255.0.14)。盤面に SVC がいないので、NMS のスタティック ルートは Null0 へ。
+# 確かめ方(want/forbid/cmd/show)は iosxr-m15.yml と同じ。
+
+unit: { ja: M9, en: M9 }
+title: { ja: L3VPN, en: L3VPN }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-09, node: XR01 }
+  XR02: { problem: XRT-09, node: XR02 }
+topology: { problem: XRT-09 }
+
+# 前置きの塊(YAML のアンカー)
+x-vrf-c: &vrf-c
+  label: VRF-C
+  lines: |-
+    vrf CUST-C
+     address-family ipv4 unicast
+      import route-target
+       65000:103
+       65000:900
+      !
+      export route-target
+       65000:103
+      !
+     !
+    !
+    interface GigabitEthernet0/0/0/6
+     vrf CUST-C
+     ipv4 address 172.16.31.1 255.255.255.0
+x-bgp-base: &bgp-base
+  label: BGP-BASE
+  lines: |-
+    router bgp 65000
+     bgp router-id 10.255.0.1
+     address-family ipv4 unicast
+     !
+     address-family vpnv4 unicast
+     !
+     neighbor 10.255.0.21
+      remote-as 65000
+      update-source Loopback0
+      address-family vpnv4 unicast
+x-bgp-c: &bgp-c
+  label: BGP-VRF-C
+  lines: |-
+    router bgp 65000
+     vrf CUST-C
+      rd 10.255.0.1:103
+      address-family ipv4 unicast
+x-ce-c: &ce-c
+  label: CE-C
+  lines: |-
+    route-policy ALLOW-ALL
+      pass
+    end-policy
+    !
+    router bgp 65000
+     vrf CUST-C
+      neighbor 172.16.31.2
+       remote-as 65301
+       address-family ipv4 unicast
+        route-policy ALLOW-ALL in
+        route-policy ALLOW-ALL out
+
+sections:
+  - id: m9a
+    title: { ja: L3VPN の仕組み(VRF・RD・RT・VPNv4), en: "How L3VPN works (VRF, RD, RT, VPNv4)" }
+    page: 90-m9-l3vpn
+    drills:
+      - id: xr-m9-1
+        title: { ja: 顧客の VRF を作ってインターフェイスを入れる, en: Create a customer VRF and put an interface in it }
+        device: XR01
+        task:
+          ja: |-
+            XR01 に、新しい顧客 C の VRF CUST-C を作ります。CUST-C の経路にはルート ターゲット 65000:103 を付けて出し、
+            65000:103 と、共有サービスの 65000:900 の付いた経路をインポートします。
+            学習ラボでは使っていない GigabitEthernet0/0/0/6 を CUST-C に入れ、172.16.31.1/24 を付けて commit してください。
+            その後、VRF のルート ターゲットとインターフェイスを詳しく表示して確かめてください。
+          en: |-
+            On XR01, create the VRF CUST-C for the new customer C. Have CUST-C send its routes with the route target 65000:103, and
+            import the routes that carry 65000:103 or 65000:900 (the shared services).
+            Put GigabitEthernet0/0/0/6, which the learning lab does not use, in CUST-C, give it 172.16.31.1/24, and commit.
+            Then display the route targets and the interfaces of the VRF in detail, and check them.
+        want:
+          - vrf CUST-C address-family ipv4 unicast import route-target 65000:103
+          - vrf CUST-C address-family ipv4 unicast import route-target 65000:900
+          - vrf CUST-C address-family ipv4 unicast export route-target 65000:103
+          - interface GigabitEthernet0/0/0/6 vrf CUST-C
+          - interface GigabitEthernet0/0/0/6 ipv4 address 172.16.31.1 255.255.255.0
+        forbid:
+          - vrf CUST-C address-family ipv4 unicast export route-target 65000:900
+        cmd:
+          - line: '^\s*(do\s+)?show\s+vrf\s+CUST-C\s+det\w*'
+            say: { ja: VRF CUST-C を詳しく表示した, en: You displayed VRF CUST-C in detail }
+            sayNg: { ja: VRF の詳細(show vrf CUST-C detail)を表示していない, en: You did not display the VRF in detail (show vrf CUST-C detail) }
+        show:
+          - cmd: show vrf CUST-C detail
+            match: 'Interfaces:\s+GigabitEthernet0/0/0/6'
+            say: { ja: CUST-C に GigabitEthernet0/0/0/6 が入っている, en: GigabitEthernet0/0/0/6 is in CUST-C }
+            sayNg: { ja: CUST-C にインターフェイスが入っていない, en: No interface is in CUST-C }
+        answer: |-
+          configure
+          vrf CUST-C
+           address-family ipv4 unicast
+            import route-target
+             65000:103
+             65000:900
+             exit
+            export route-target
+             65000:103
+             root
+          interface GigabitEthernet0/0/0/6
+           vrf CUST-C
+           ipv4 address 172.16.31.1 255.255.255.0
+           commit
+           end
+          show vrf CUST-C detail
+
+      - id: xr-m9-2
+        title: { ja: VPNv4 と RD(コミットの順序の検査), en: VPNv4 and the RD (the commit checks the order) }
+        device: XR01
+        setupCommits: [*vrf-c]
+        task:
+          ja: |-
+            XR01 の BGP(AS 65000・ルータ ID 10.255.0.1)で、ルート リフレクタ XR02(10.255.0.21)とだけ、Loopback0 からの
+            iBGP で VPN の経路(VPNv4)を交換するようにします。VRF CUST-C には RD 10.255.0.1:103 を付け、IPv4 ユニキャストの
+            アドレス ファミリーを有効にして commit してください。commit が順序の検査で止まったら、何が足りないかをメッセージから
+            読んでください。その後、VRF の詳細に RD が出ることを確かめてください。
+          en: |-
+            In the BGP of XR01 (AS 65000, router ID 10.255.0.1), exchange VPN routes (VPNv4) only with the route reflector XR02
+            (10.255.0.21), over iBGP from Loopback0. Give VRF CUST-C the RD 10.255.0.1:103, enable its IPv4 unicast address family,
+            and commit. If the commit stops at the order check, read from the message what is missing.
+            Then check that the RD appears in the detail of the VRF.
+        want:
+          - router bgp 65000 bgp router-id 10.255.0.1
+          - router bgp 65000 address-family vpnv4 unicast
+          - router bgp 65000 neighbor 10.255.0.21 remote-as 65000
+          - router bgp 65000 neighbor 10.255.0.21 update-source Loopback0
+          - router bgp 65000 neighbor 10.255.0.21 address-family vpnv4 unicast
+          - router bgp 65000 vrf CUST-C rd 10.255.0.1:103
+          - router bgp 65000 vrf CUST-C address-family ipv4 unicast
+        forbid:
+          - router bgp 65000 neighbor 10.255.0.21 address-family ipv4 unicast
+        show:
+          - cmd: show vrf CUST-C detail
+            match: 'VRF CUST-C; RD 10\.255\.0\.1:103'
+            say: { ja: CUST-C に RD 10.255.0.1:103 が付いている, en: CUST-C has the RD 10.255.0.1:103 }
+            sayNg: { ja: CUST-C に RD が付いていない, en: CUST-C has no RD }
+        answer: |-
+          configure
+          router bgp 65000
+           bgp router-id 10.255.0.1
+           address-family vpnv4 unicast
+            exit
+           neighbor 10.255.0.21
+            remote-as 65000
+            update-source Loopback0
+            address-family vpnv4 unicast
+             root
+          router bgp 65000
+           vrf CUST-C
+            rd 10.255.0.1:103
+            address-family ipv4 unicast
+             commit
+             end
+          show vrf CUST-C detail
+
+      - id: xr-m9-3
+        title: { ja: CE との eBGP に両方向のポリシー, en: Policies in both directions on the eBGP to the CE }
+        device: XR01
+        setupCommits: [*vrf-c, *bgp-base, *bgp-c]
+        task:
+          ja: |-
+            VRF CUST-C の中で、顧客 C のサイト 1 の CEC1(172.16.31.2・AS 65301)と eBGP を張ります。すべての経路を通すポリシー
+            ALLOW-ALL を作り、入と出の両方に付けて commit してください。その後、このネイバーの詳細を表示し、両方向のポリシーが
+            付いていることを確かめてください(CEC1 はこの盤面にいないので、セッションは上がりません)。
+          en: |-
+            In VRF CUST-C, run eBGP with CEC1 of customer C site 1 (172.16.31.2, AS 65301). Create the policy ALLOW-ALL that passes
+            every route, attach it both inbound and outbound, and commit. Then display the detail of this neighbor and check that
+            it has a policy in both directions (CEC1 is not on this board, so the session does not come up).
+        want:
+          - route-policy ALLOW-ALL pass
+          - router bgp 65000 vrf CUST-C neighbor 172.16.31.2 remote-as 65301
+          - router bgp 65000 vrf CUST-C neighbor 172.16.31.2 address-family ipv4 unicast route-policy ALLOW-ALL in
+          - router bgp 65000 vrf CUST-C neighbor 172.16.31.2 address-family ipv4 unicast route-policy ALLOW-ALL out
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+vrf\s+CUST-C\s+nei\w*\s+172\.16\.31\.2'
+            say: { ja: CEC1 のネイバーの詳細を表示した, en: You displayed the detail of the CEC1 neighbor }
+            sayNg: { ja: ネイバーの詳細(show bgp vrf CUST-C neighbors 172.16.31.2)を表示していない, en: You did not display the neighbor detail (show bgp vrf CUST-C neighbors 172.16.31.2) }
+        show:
+          - cmd: show bgp vrf CUST-C neighbors 172.16.31.2
+            match: 'Policy for incoming advertisements is ALLOW-ALL'
+            say: { ja: 入のポリシーが ALLOW-ALL, en: The inbound policy is ALLOW-ALL }
+            sayNg: { ja: 入のポリシーが ALLOW-ALL になっていない, en: The inbound policy is not ALLOW-ALL }
+          - cmd: show bgp vrf CUST-C neighbors 172.16.31.2
+            match: 'Policy for outgoing advertisements is ALLOW-ALL'
+            say: { ja: 出のポリシーが ALLOW-ALL, en: The outbound policy is ALLOW-ALL }
+            sayNg: { ja: 出のポリシーが ALLOW-ALL になっていない, en: The outbound policy is not ALLOW-ALL }
+        answer: |-
+          configure
+          route-policy ALLOW-ALL
+            pass
+          end-policy
+          router bgp 65000
+           vrf CUST-C
+            neighbor 172.16.31.2
+             remote-as 65301
+             address-family ipv4 unicast
+              route-policy ALLOW-ALL in
+              route-policy ALLOW-ALL out
+              commit
+              end
+          show bgp vrf CUST-C neighbors 172.16.31.2
+
+  - id: m9b
+    title: { ja: ルート リフレクタと同じ AS のサイト, en: The route reflector and sites with the same AS }
+    page: 92-m9-rr-same-as
+    drills:
+      - id: xr-m9-4
+        title: { ja: 新しい PE を VPNv4 のクライアントにする, en: Make a new PE a VPNv4 client }
+        device: XR02
+        task:
+          ja: |-
+            新しい PE3(10.255.0.14)を、XR02 の VPNv4 のルート リフレクタのクライアントにします。AS 65000 の iBGP を XR02 の
+            Loopback0 から張り、クライアントにするのは VPN の経路のアドレス ファミリーにして commit してください。
+            その後、このネイバーの VPNv4 の詳細を表示し、クライアントになっていることを確かめてください。
+          en: |-
+            Make the new PE3 (10.255.0.14) a client of XR02 as the VPNv4 route reflector. Run AS 65000 iBGP from Loopback0 of XR02,
+            make it a client in the address family of VPN routes, and commit.
+            Then display the VPNv4 detail of this neighbor and check that it is a client.
+        want:
+          - router bgp 65000 neighbor 10.255.0.14 remote-as 65000
+          - router bgp 65000 neighbor 10.255.0.14 update-source Loopback0
+          - router bgp 65000 neighbor 10.255.0.14 address-family vpnv4 unicast route-reflector-client
+        forbid:
+          - router bgp 65000 neighbor 10.255.0.14 address-family ipv4 unicast route-reflector-client
+        show:
+          - cmd: show bgp vpnv4 unicast neighbors 10.255.0.14
+            match: 'For Address Family: VPNv4 Unicast\r?\n(?:[ \t].*\r?\n)*?[ \t]+Route-Reflector Client'
+            wait: 20
+            say: { ja: PE3 が VPNv4 のクライアントになっている, en: PE3 is a VPNv4 client }
+            sayNg: { ja: PE3 が VPNv4 のクライアントになっていない, en: PE3 is not a VPNv4 client }
+        answer: |-
+          configure
+          router bgp 65000
+           neighbor 10.255.0.14
+            remote-as 65000
+            update-source Loopback0
+            address-family vpnv4 unicast
+             route-reflector-client
+             commit
+             end
+          show bgp vpnv4 unicast neighbors 10.255.0.14
+
+      - id: xr-m9-5
+        title: { ja: 同じ AS のサイトへ送る(as-override と site-of-origin), en: Sending to a site with the same AS (as-override and site-of-origin) }
+        device: XR01
+        setupCommits: [*vrf-c, *bgp-base, *bgp-c, *ce-c]
+        task:
+          ja: |-
+            顧客 C は、2 つのサイトで同じ AS 65301 を使います。サイト 1 の CEC1(172.16.31.2)へ送る経路では、AS パスの中の
+            65301 をプロバイダーの AS に置き換えるようにします。また、サイト 1 はこの先 2 台の PE につなぐ予定なので、
+            CEC1 から受けた経路に site-of-origin 65301:1 を付けて commit してください。
+          en: |-
+            Customer C uses the same AS 65301 at both of its sites. For the routes sent to CEC1 (172.16.31.2) at site 1, replace 65301
+            in the AS path with the provider AS. Site 1 is going to be connected to two PEs, so also mark the routes received from
+            CEC1 with the site-of-origin 65301:1, and commit.
+        want:
+          - router bgp 65000 vrf CUST-C neighbor 172.16.31.2 address-family ipv4 unicast as-override
+          - router bgp 65000 vrf CUST-C neighbor 172.16.31.2 address-family ipv4 unicast site-of-origin 65301:1
+        forbid:
+          - router bgp 65000 vrf CUST-C neighbor 172.16.31.2 address-family ipv4 unicast allowas-in **
+        show:
+          - cmd: show bgp vrf CUST-C neighbors 172.16.31.2
+            match: 'AS override is set'
+            say: { ja: CEC1 へ送る経路で AS を置き換える(AS override is set), en: The AS is replaced in the routes sent to CEC1 (AS override is set) }
+            sayNg: { ja: CEC1 のネイバーに AS の置き換えが効いていない, en: AS override is not in effect for the CEC1 neighbor }
+        answer: |-
+          configure
+          router bgp 65000
+           vrf CUST-C
+            neighbor 172.16.31.2
+             address-family ipv4 unicast
+              as-override
+              site-of-origin 65301:1
+              commit
+              end
+
+  - id: m9c
+    title: { ja: 共有サービスとインターネット, en: Shared services and the Internet }
+    page: 94-m9-shared-internet
+    drills:
+      - id: xr-m9-6
+        title: { ja: 1 つの経路にだけ RT を足す(共有サービス), en: Add a route target to one route only (shared services) }
+        device: XR01
+        setupCommits: [*bgp-base]
+        task:
+          ja: |-
+            XR01 に、監視サーバのための共有サービスの VRF NMS を作ります。NMS は顧客 A(65000:101)と顧客 B(65000:102)の経路を
+            インポートし、自分のすべての経路に 65000:998 を付けて出します。10.98.1.0/24 にだけは、顧客の VRF がインポートする
+            65000:900 も足します(65000:998 は残します)。足すのはエクスポートのポリシー NMS-EXPORT で行います。
+            NMS の経路 10.98.1.0/24 と 10.98.2.0/24 はスタティック ルートで持ち(この盤面にはサーバがいないので Null0 へ)、
+            BGP の VRF NMS(RD 10.255.0.1:901)に再配送して commit してください。
+            その後、BGP の VRF NMS の 10.98.1.0/24 を表示し、付いたルート ターゲットを確かめてください。
+          en: |-
+            On XR01, create the shared-services VRF NMS for the monitoring servers. NMS imports the routes of customer A (65000:101)
+            and customer B (65000:102), and sends all its own routes with 65000:998. Only 10.98.1.0/24 also gets 65000:900, which the
+            customer VRFs import (keep 65000:998 on it). Add it with the export policy NMS-EXPORT.
+            Hold the NMS routes 10.98.1.0/24 and 10.98.2.0/24 as static routes (there are no servers on this board, so point them to
+            Null0), redistribute them into VRF NMS of BGP (RD 10.255.0.1:901), and commit.
+            Then display 10.98.1.0/24 in VRF NMS of BGP, and check the route targets it carries.
+        want:
+          # 選び方と足す RT は名前付きのセットで書いてもよい(どちらに付いたかは show で確かめる・BL-291)
+          - route-policy NMS-EXPORT if destination in ** then set extcommunity rt ** additive
+          - [route-policy NMS-EXPORT pass, route-policy NMS-EXPORT else pass]
+          - vrf NMS address-family ipv4 unicast import route-target 65000:101
+          - vrf NMS address-family ipv4 unicast import route-target 65000:102
+          - vrf NMS address-family ipv4 unicast export route-target 65000:998
+          - vrf NMS address-family ipv4 unicast export route-policy NMS-EXPORT
+          - router static vrf NMS address-family ipv4 unicast 10.98.1.0/24 Null0
+          - router static vrf NMS address-family ipv4 unicast 10.98.2.0/24 Null0
+          - router bgp 65000 vrf NMS rd 10.255.0.1:901
+          - router bgp 65000 vrf NMS address-family ipv4 unicast redistribute static
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+vrf\s+NMS\s+10\.98\.1\.0/24'
+            say: { ja: VRF NMS の 10.98.1.0/24 を表示した, en: You displayed 10.98.1.0/24 in VRF NMS }
+            sayNg: { ja: VRF NMS の 10.98.1.0/24(show bgp vrf NMS 10.98.1.0/24)を表示していない, en: You did not display 10.98.1.0/24 in VRF NMS (show bgp vrf NMS 10.98.1.0/24) }
+        show:
+          - cmd: show bgp vrf NMS 10.98.1.0/24
+            match: 'Extended community: RT:65000:900 RT:65000:998'
+            wait: 20
+            say: { ja: 10.98.1.0/24 に 65000:900 と 65000:998 の両方が付いている, en: 10.98.1.0/24 carries both 65000:900 and 65000:998 }
+            sayNg: { ja: 10.98.1.0/24 に 2 つのルート ターゲットが付いていない(additive を確かめる), en: 10.98.1.0/24 does not carry both route targets (check additive) }
+          - cmd: show bgp vrf NMS 10.98.2.0/24
+            match: 'Extended community: RT:65000:998\s*$'
+            wait: 20
+            say: { ja: 10.98.2.0/24 には 65000:998 だけが付いている, en: 10.98.2.0/24 carries only 65000:998 }
+            sayNg: { ja: 10.98.2.0/24 のルート ターゲットが 65000:998 だけになっていない, en: 10.98.2.0/24 does not carry 65000:998 alone }
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            configure
+            prefix-set NMS-ONE
+              10.98.1.0/24
+            end-set
+            extcommunity-set rt SHARED-RT
+              65000:900
+            end-set
+            route-policy NMS-EXPORT
+              if destination in NMS-ONE then
+                set extcommunity rt SHARED-RT additive
+              else
+                pass
+              endif
+            end-policy
+            vrf NMS
+             address-family ipv4 unicast
+              import route-target
+               65000:101
+               65000:102
+               exit
+              export route-policy NMS-EXPORT
+              export route-target
+               65000:998
+               root
+            router static
+             vrf NMS
+              address-family ipv4 unicast
+               10.98.1.0/24 Null0
+               10.98.2.0/24 Null0
+               root
+            router bgp 65000
+             vrf NMS
+              rd 10.255.0.1:901
+              address-family ipv4 unicast
+               redistribute static
+               commit
+               end
+            sh bgp vrf NMS 10.98.1.0/24
+        answer: |-
+          configure
+          route-policy NMS-EXPORT
+            if destination in (10.98.1.0/24) then
+              set extcommunity rt (65000:900) additive
+            endif
+            pass
+          end-policy
+          vrf NMS
+           address-family ipv4 unicast
+            import route-target
+             65000:101
+             65000:102
+             exit
+            export route-policy NMS-EXPORT
+            export route-target
+             65000:998
+             root
+          router static
+           vrf NMS
+            address-family ipv4 unicast
+             10.98.1.0/24 Null0
+             10.98.2.0/24 Null0
+             root
+          router bgp 65000
+           vrf NMS
+            rd 10.255.0.1:901
+            address-family ipv4 unicast
+             redistribute static
+             commit
+             end
+          show bgp vrf NMS 10.98.1.0/24
+
+      - id: xr-m9-7
+        title: { ja: VRF とグローバル テーブルの間でリークする, en: Leak between a VRF and the global table }
+        device: XR01
+        setupCommits: [*vrf-c, *bgp-base, *bgp-c]
+        task:
+          ja: |-
+            顧客 C もインターネット接続を購入しました。グローバル テーブルの BGP のデフォルト ルートだけを CUST-C にインポートし、
+            ほかの PE にも VPN の経路として配るようにします(ポリシー C-DEFAULT-ONLY)。また、顧客 C の公開セグメント
+            198.18.31.0/24 だけを CUST-C からグローバル テーブルへエクスポートし、ほかの PE から学んだものもエクスポートの
+            対象にします(ポリシー C-PUBLIC)。commit してください。
+          en: |-
+            Customer C has also bought Internet access. Import only the BGP default route of the global table into CUST-C, and hand it
+            to the other PEs as a VPN route too (policy C-DEFAULT-ONLY). Also export only the public segment of customer C,
+            198.18.31.0/24, from CUST-C to the global table, including what was learned from other PEs (policy C-PUBLIC). Commit it.
+        want:
+          - - route-policy C-DEFAULT-ONLY if destination in (0.0.0.0/0) then pass
+            - all:   # 名前付きの prefix-set で書いてもよい(BL-291)
+                - route-policy C-DEFAULT-ONLY if destination in $PSET0 then pass
+                - prefix-set $PSET0 0.0.0.0/0
+          - - route-policy C-PUBLIC if destination in (198.18.31.0/24) then pass
+            - all:
+                - route-policy C-PUBLIC if destination in $PSET1 then pass
+                - prefix-set $PSET1 198.18.31.0/24
+          - vrf CUST-C address-family ipv4 unicast import from default-vrf route-policy C-DEFAULT-ONLY advertise-as-vpn
+          - vrf CUST-C address-family ipv4 unicast export to default-vrf route-policy C-PUBLIC allow-imported-vpn
+        forbid:
+          - route-policy C-DEFAULT-ONLY pass
+          - route-policy C-PUBLIC pass
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            configure
+            prefix-set DEF
+              0.0.0.0/0
+            end-set
+            prefix-set C-PUB
+              198.18.31.0/24
+            end-set
+            route-policy C-DEFAULT-ONLY
+              if destination in DEF then
+                pass
+              endif
+            end-policy
+            route-policy C-PUBLIC
+              if destination in C-PUB then
+                pass
+              endif
+            end-policy
+            vrf CUST-C
+             address-family ipv4 unicast
+              import from default-vrf route-policy C-DEFAULT-ONLY advertise-as-vpn
+              export to default-vrf route-policy C-PUBLIC allow-imported-vpn
+              commit
+              end
+        answer: |-
+          configure
+          route-policy C-DEFAULT-ONLY
+            if destination in (0.0.0.0/0) then
+              pass
+            endif
+          end-policy
+          route-policy C-PUBLIC
+            if destination in (198.18.31.0/24) then
+              pass
+            endif
+          end-policy
+          vrf CUST-C
+           address-family ipv4 unicast
+            import from default-vrf route-policy C-DEFAULT-ONLY advertise-as-vpn
+            export to default-vrf route-policy C-PUBLIC allow-imported-vpn
+            commit
+            end
+
+      - id: xr-m9-8
+        title: { ja: スタティックで受け渡す, en: Hand over with a static route }
+        device: XR01
+        setupCommits: [*vrf-c]
+        task:
+          ja: |-
+            CUST-C のデフォルト ルートを、BGP のリークではなくスタティック ルートで持たせます。ネクスト ホップは INET の
+            192.0.2.2 で、それはグローバル テーブルで引くようにして commit してください。
+          en: |-
+            Give CUST-C a default route with a static route instead of a BGP leak. The next hop is 192.0.2.2 of INET, and have it
+            looked up in the global table. Commit it.
+        want:
+          - router static vrf CUST-C address-family ipv4 unicast 0.0.0.0/0 vrf default 192.0.2.2
+        answer: |-
+          configure
+          router static
+           vrf CUST-C
+            address-family ipv4 unicast
+             0.0.0.0/0 vrf default 192.0.2.2
+             commit
+             end

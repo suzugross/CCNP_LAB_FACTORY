@@ -297,6 +297,8 @@ Neighbor        Spk    AS MsgRcvd MsgSent       TblVer  InQ OutQ  Up/Down  St/Pf
 172.16.3.1        0 65100     113     170          334    0    0 00:00:37          2
 ```
 
+:::drill xr-m6x-3
+
 ### 3.2 The MD5 configuration
 
 On IOS XR it is `password` under the neighbor, on IOS XE `neighbor … password`, with the same string on both ends. The
@@ -355,6 +357,8 @@ router bgp 65000
  !
 !
 ```
+
+:::drill xr-m6x-4
 
 ### 3.3 The TCP-AO configuration
 
@@ -471,6 +475,8 @@ tcp ao
  !
 !
 ```
+
+:::drill xr-m6x-5
 
 ### 3.4 Reading the output, and pitfalls
 

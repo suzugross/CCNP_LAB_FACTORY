@@ -37,6 +37,8 @@ RP/0/RP0/CPU0:XR01#show bgp neighbor 10.0.11.2 | include "olic|denied|No policy|
 "No policy" counts routes refused because there was no policy at all. "By policy" counts routes that a policy
 dropped. Keep both counters in mind: they tell the two failures apart. iBGP neighbours are not affected.
 
+:::drill xr-m5-1
+
 ## 2. Sets
 
 A set is a named list that a policy can test a route against. It replaces the IOS lists.
@@ -67,6 +69,8 @@ Differences from what you know:
 - An `as-path-set` entry is a regular expression written as `ios-regex '…'`. A `community-set` entry can contain
   wildcards (`65000:*`) and ranges.
 - A set can also be written inline, inside a condition: `destination in (0.0.0.0/0, 0.0.0.0/0 ge 25)`.
+
+:::drill xr-m5-2 xr-m5-3
 
 ## 3. How a policy decides
 
@@ -111,6 +115,8 @@ This is where IOS habits mislead. A route map also ends with an implicit deny, b
 bad" — `if destination in PRIVATE then drop endif` — reads like a complete filter and accepts nothing at all. It needs
 a `pass` after the `endif`.
 
+:::drill xr-m5-4
+
 ## 4. Parameters and apply
 
 A policy can take parameters. They are declared after the name, used with `$`, and given values where the policy is
@@ -130,6 +136,8 @@ applied policy drops stays dropped; a route that it passes continues in the call
 
 `set community` replaces the communities a route carries. With `additive` it adds to them. `delete community in
 <set>` removes the ones that match a set, and leaves the others.
+
+:::drill xr-m5-5 xr-m5-6
 
 ## 5. Attach points and checking
 
@@ -184,6 +192,8 @@ RP/0/RP0/CPU0:XR01#show bgp ipv4 unicast 11.0.0.0/8
 those sent to it. The routes as received, before the inbound policy, are kept only with `soft-reconfiguration inbound`
 on that neighbour; without it, `received routes` answers that inbound soft reconfiguration is not active.
 
+:::drill xr-m5-7
+
 ## 6. Changing a policy
 
 A change to a policy or a set takes effect when you commit it. XR01 runs the routes it already holds through the new
@@ -201,6 +211,8 @@ The commit checks the whole picture, and refuses what cannot work:
 In each case the fix is to make both changes in the same commit: define and attach together, detach and delete
 together, change the definition and the attachments together. `show configuration failed` shows the message after a
 failed commit (M1).
+
+:::drill xr-m5-8
 
 ## 7. From route maps to RPL
 

@@ -1,0 +1,26 @@
+# M15-2: トンネルと autoroute。白紙= トンネルなし → 0 点。
+# 確認は poc/xr/gen_grading_xrt18.py で組んだ(中身を直したら組み直す)。道具= topologies/te_probe.py。
+problem: XRT-18
+total_points: 100
+checks:
+- name: M15-2 tunnel-te10 is up in both directions and reserves 20 Mbps
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 10 detail' --step 'show:PE2:show mpls traffic-eng tunnels 10 detail'
+  raw:
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ tunnels\ 10\ detail\n(?:(?!== )[\s\S])*?Name: tunnel-te10\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?Bandwidth:\s+20000 kbps'
+  - regex: '== SHOW PE2: show\ mpls\ traffic\-eng\ tunnels\ 10\ detail\n(?:(?!== )[\s\S])*?Name: tunnel-te10\s+Destination: 10\.255\.0\.1[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?Bandwidth:\s+20000 kbps'
+  points: 50
+- name: M15-2 Traffic between CE1 and CE2 uses the tunnels, and PE1 does not advertise the tunnel into IS-IS
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show route 172.16.2.0/24' --step 'show:PE2:show route 172.16.1.0/24' --step 'show:CE1:traceroute 172.16.2.1 source 172.16.1.1
+    probe 1 timeout 1' --step 'show:CE2:traceroute 172.16.1.1 source 172.16.2.1 probe 1 timeout 1' --step 'show:P3:show isis database verbose PE1.00-00'
+  raw:
+  - regex: '== SHOW PE1: show\ route\ 172\.16\.2\.0/24\n(?:(?!== )[\s\S])*?via tunnel-te10'
+  - regex: '== SHOW PE2: show\ route\ 172\.16\.1\.0/24\n(?:(?!== )[\s\S])*?via tunnel-te10'
+  - regex: '== SHOW CE1: traceroute\ 172\.16\.2\.1\ source\ 172\.16\.1\.1\ probe\ 1\ timeout\ 1\n(?:(?!== )[\s\S])*?MPLS: Label'
+  - regex: '== SHOW CE2: traceroute\ 172\.16\.1\.1\ source\ 172\.16\.2\.1\ probe\ 1\ timeout\ 1\n(?:(?!== )[\s\S])*?MPLS: Label'
+  - regex: '== SHOW P3: show\ isis\ database\ verbose\ PE1\.00\-00\n(?:(?!== )[\s\S])*?IS-Extended P1\.00'
+  - not_regex: IS-Extended PE2\.00
+  points: 50

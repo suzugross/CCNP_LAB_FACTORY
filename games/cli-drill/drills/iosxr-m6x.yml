@@ -1,0 +1,322 @@
+# IOS XR の素振り台の練習: XR トラック M6 追補(BGP の運用機能・BL-285)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-17 の PE1・PE2・PE3・RR1 の初めの設定(学習ラボのテンプレートから cli_drill.py が描く)。お題ごとに打つ機器 1 台だけを
+# 素振り用ラボに置く(BGP の相手= RR1・CE1・X1・X2 は盤面に無いので、セッションは張れない)。確かめは設定と、相手がいなくても
+# 設定した値が出る show(show bgp neighbor …)で行う。値は学習ラボの課題(M6-5〜M6-10)と読み物の設定例からずらしてある。
+# 確かめ方は iosxr-m0m1.yml・iosxr-m15.yml と同じ。
+
+unit: { ja: M6 追補, en: M6 supplement }
+title: { ja: BGP の運用機能, en: BGP operations }
+os: iosxr
+course: xr
+devices:
+  PE1: { problem: XRT-17, node: PE1 }
+  PE2: { problem: XRT-17, node: PE2 }
+  PE3: { problem: XRT-17, node: PE3 }
+  RR1: { problem: XRT-17, node: RR1 }
+topology: { problem: XRT-17 }
+
+# 前置きの塊(YAML のアンカー)= PE2 が BGP に載せる顧客の経路(集約とダンプニングの表示を実機で見るため。相手がいないので)
+x-cust-routes: &cust-routes
+  label: CUST-ROUTES
+  lines: |-
+    router static
+     address-family ipv4 unicast
+      192.168.1.0/24 Null0
+      192.168.4.0/24 Null0
+      192.168.9.0/24 Null0
+    router bgp 65000
+     address-family ipv4 unicast
+      network 192.168.1.0/24
+      network 192.168.4.0/24
+      network 192.168.9.0/24
+
+sections:
+  - id: m6a
+    title: { ja: 予備の道を配る(追加パスと PIC), en: "Handing out a backup path (ADD-PATH and PIC)" }
+    page: 63-m6-add-path-pic
+    drills:
+      - id: xr-m6x-1
+        title: { ja: RR が最良と予備の 2 本を反射する, en: The RR reflects the best path and a backup }
+        device: RR1
+        task:
+          ja: |-
+            RR1 が、クライアントから予備の経路を受け取り、IPv4 ユニキャストの経路について最良と予備の 2 本を反射するようにします。
+            予備を 1 本計算して広告するポリシー RR-TWO-PATHS を作り、追加パスの送信と受信の能力を告げ、送る経路をそのポリシーで
+            選ぶようにして commit してください。
+          en: |-
+            Have RR1 receive backup paths from its clients and reflect two paths, the best one and a backup, for IPv4 unicast.
+            Create the policy RR-TWO-PATHS that computes one backup path and advertises it, announce the capabilities to send and to
+            receive additional paths, select the paths to send with that policy, and commit.
+        want:
+          - route-policy RR-TWO-PATHS set path-selection backup 1 advertise
+          - router bgp 65000 address-family ipv4 unicast additional-paths send
+          - router bgp 65000 address-family ipv4 unicast additional-paths receive
+          - router bgp 65000 address-family ipv4 unicast additional-paths selection route-policy RR-TWO-PATHS
+        answer: |-
+          configure
+          route-policy RR-TWO-PATHS
+            set path-selection backup 1 advertise
+          end-policy
+          router bgp 65000
+           address-family ipv4 unicast
+            additional-paths send
+            additional-paths receive
+            additional-paths selection route-policy RR-TWO-PATHS
+            commit
+            end
+
+      - id: xr-m6x-2
+        title: { ja: 予備を RIB と CEF に入れておく(PIC), en: Keep the backup in the RIB and CEF (PIC) }
+        device: PE1
+        task:
+          ja: |-
+            PE1 が、IPv4 ユニキャストの経路の予備を 1 本計算し、広告はせずに RIB と CEF に入れておくようにします。
+            ポリシー KEEP-BACKUP を作り、このアドレス ファミリの追加パスの選び方にそのポリシーを使って commit してください。
+          en: |-
+            Have PE1 compute one backup path for IPv4 unicast routes and install it in the RIB and CEF without advertising it.
+            Create the policy KEEP-BACKUP, use it for the additional-path selection of this address family, and commit.
+        want:
+          - route-policy KEEP-BACKUP set path-selection backup 1 install
+          - router bgp 65000 address-family ipv4 unicast additional-paths selection route-policy KEEP-BACKUP
+        forbid:
+          - route-policy KEEP-BACKUP ** advertise **
+        answer: |-
+          configure
+          route-policy KEEP-BACKUP
+            set path-selection backup 1 install
+          end-policy
+          router bgp 65000
+           address-family ipv4 unicast
+            additional-paths selection route-policy KEEP-BACKUP
+            commit
+            end
+
+  - id: m6b
+    title: { ja: セッションを守る(GTSM・MD5・TCP-AO), en: "Protecting the session (GTSM, MD5, TCP-AO)" }
+    page: 65-m6-protect-session
+    drills:
+      - id: xr-m6x-3
+        title: { ja: 1 ホップ先からだけ受け付ける(GTSM), en: Accept only from one hop away (GTSM) }
+        device: PE1
+        task:
+          ja: |-
+            PE1 と CE1(172.16.1.1)の eBGP セッションに GTSM を使い、TTL 255 で届いたパケットだけを受け付けるようにして commit します。
+            その後、CE1 とのネイバーの詳細を表示し、TTL security の行を確かめてください。
+          en: |-
+            Use GTSM on the eBGP session between PE1 and CE1 (172.16.1.1) so that only packets that arrive with TTL 255 are accepted,
+            and commit. Then display the details of the neighbor CE1 and check the TTL security line.
+        want:
+          - router bgp 65000 neighbor 172.16.1.1 ttl-security
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?nei\w*\s+172\.16\.1\.1'
+            say: { ja: CE1 とのネイバーの詳細を表示した, en: You displayed the details of the neighbor CE1 }
+            sayNg: { ja: CE1 とのネイバーの詳細(show bgp neighbor 172.16.1.1)を表示していない, en: You did not display the neighbor details (show bgp neighbor 172.16.1.1) }
+        show:
+          - cmd: show bgp neighbor 172.16.1.1
+            match: 'TTL security is configured'
+            say: { ja: ネイバーの詳細に TTL security is configured が出ている, en: The neighbor details show TTL security is configured }
+            sayNg: { ja: ネイバーの詳細に TTL security is configured が出ていない, en: The neighbor details do not show TTL security is configured }
+        answer: |-
+          configure
+          router bgp 65000
+           neighbor 172.16.1.1
+            ttl-security
+            commit
+            end
+          show bgp neighbor 172.16.1.1
+
+      - id: xr-m6x-4
+        title: { ja: TCP に MD5 のダイジェストを付ける, en: Add an MD5 digest to TCP }
+        device: PE2
+        task:
+          ja: |-
+            PE2 と X1(172.16.2.1)の eBGP セッションの TCP のセグメントに、パスワード X1-PEER-KEY の MD5 のダイジェストを付けて
+            commit します。パスワードは平文で入力してください。その後、running-config に残った形を表示して確かめてください。
+          en: |-
+            Add an MD5 digest with the password X1-PEER-KEY to the TCP segments of the eBGP session between PE2 and X1 (172.16.2.1),
+            and commit. Type the password in clear text. Then display the form that remains in the running configuration, and check it.
+        want:
+          - router bgp 65000 neighbor 172.16.2.1 password encrypted *
+        cmd:
+          - line: '^\s*(do\s+)?show\s+run\w*(-config)?\s+router\s+bgp'
+            say: { ja: BGP の running-config を表示した, en: You displayed the running configuration of BGP }
+            sayNg: { ja: BGP の running-config(show running-config router bgp)を表示していない, en: You did not display the running configuration of BGP (show running-config router bgp) }
+        answer: |-
+          configure
+          router bgp 65000
+           neighbor 172.16.2.1
+            password clear X1-PEER-KEY
+            commit
+            end
+          show running-config router bgp
+
+      - id: xr-m6x-5
+        title: { ja: セッションに TCP-AO を使う, en: Use TCP-AO on a session }
+        device: PE1
+        task:
+          ja: |-
+            PE1 と CE1(172.16.1.1)の eBGP セッションを TCP-AO で守ります。キー チェーン CE1-AO の鍵 9 に、鍵の文字列
+            0123456789ABCDEF0123456789ABCDEF(平文で入力)とアルゴリズム AES-128-CMAC-96 を設定し、受け付ける期間と送る期間は
+            どちらも 2026 年 1 月 1 日 0 時から無期限にします。TCP-AO では鍵 9 の送る KeyID を 19、受ける KeyID を 91 にし、
+            CE1 とのセッションに TCP のオプションも含めて使うようにして commit してください。
+          en: |-
+            Protect the eBGP session between PE1 and CE1 (172.16.1.1) with TCP-AO. In key chain CE1-AO, give key 9 the key string
+            0123456789ABCDEF0123456789ABCDEF (typed in clear text) and the algorithm AES-128-CMAC-96, with both the accept and the send
+            lifetime from 00:00 on 1 January 2026 with no end. In TCP-AO, use send KeyID 19 and receive KeyID 91 for key 9, apply it
+            to the session with CE1 including the TCP options, and commit.
+        want:
+          - key chain CE1-AO key 9 cryptographic-algorithm AES-128-CMAC-96
+          - key chain CE1-AO key 9 key-string password *
+          - key chain CE1-AO key 9 accept-lifetime 00:00:00 january 01 2026 infinite
+          - key chain CE1-AO key 9 send-lifetime 00:00:00 january 01 2026 infinite
+          - tcp ao keychain CE1-AO key 9 SendID 19 ReceiveID 91
+          - router bgp 65000 neighbor 172.16.1.1 ao CE1-AO include-tcp-options enable
+        answer: |-
+          configure
+          key chain CE1-AO
+           key 9
+            key-string clear 0123456789ABCDEF0123456789ABCDEF
+            cryptographic-algorithm AES-128-CMAC-96
+            accept-lifetime 00:00:00 january 01 2026 infinite
+            send-lifetime 00:00:00 january 01 2026 infinite
+            root
+          tcp ao
+           keychain CE1-AO
+            key 9 SendID 19 ReceiveID 91
+            root
+          router bgp 65000
+           neighbor 172.16.1.1
+            ao CE1-AO include-tcp-options enable
+            commit
+            end
+
+  - id: m6c
+    title: { ja: 受け取りすぎない(上限・ダンプニング・集約), en: "Not taking too much (limits, dampening, aggregation)" }
+    page: 67-m6-limit-damp-agg
+    drills:
+      - id: xr-m6x-6
+        title: { ja: 受け付ける経路の数に上限を付ける, en: Limit the number of accepted routes }
+        device: PE1
+        task:
+          ja: |-
+            PE1 が CE1(172.16.1.1)から受け付ける IPv4 ユニキャストの経路を 6 本までとし、その 50% に達したら警告を記録するようにして
+            commit します。その後、CE1 とのネイバーの詳細を表示し、上限の値を確かめてください。
+          en: |-
+            Limit the IPv4 unicast routes that PE1 accepts from CE1 (172.16.1.1) to 6, with a warning logged at 50% of that, and commit.
+            Then display the details of the neighbor CE1 and check the limit.
+        want:
+          - router bgp 65000 neighbor 172.16.1.1 address-family ipv4 unicast maximum-prefix 6 50
+        show:
+          - cmd: show bgp neighbor 172.16.1.1
+            match: 'Maximum prefixes allowed 6'
+            say: { ja: ネイバーの詳細に上限 6 が出ている, en: The neighbor details show the limit 6 }
+            sayNg: { ja: ネイバーの詳細に上限 6 が出ていない, en: The neighbor details do not show the limit 6 }
+        answer: |-
+          configure
+          router bgp 65000
+           neighbor 172.16.1.1
+            address-family ipv4 unicast
+             maximum-prefix 6 50
+             commit
+             end
+          show bgp neighbor 172.16.1.1
+
+      - id: xr-m6x-7
+        title: { ja: 値を決めてダンプニングを使う, en: Use dampening with your own values }
+        device: PE2
+        setupCommits: [*cust-routes]
+        task:
+          ja: |-
+            PE2 の IPv4 ユニキャストの経路にルート フラップ ダンプニングを使います。半減期は 20 分、reuse は 1000、suppress は 3000、
+            最大抑制時間は 80 分にして commit してください。その後、BGP のテーブルを表示し、先頭にダンプニングが有効と出ることを確かめてください。
+            (前置き: PE2 は顧客の経路 192.168.1.0/24・192.168.4.0/24・192.168.9.0/24 を BGP に載せています。)
+          en: |-
+            Use route flap dampening for the IPv4 unicast routes of PE2. Use a half-life of 20 minutes, a reuse value of 1000,
+            a suppress value of 3000 and a maximum suppress time of 80 minutes, and commit. Then display the BGP table and check that its
+            header says dampening is enabled. (Setup: PE2 has the customer routes 192.168.1.0/24, 192.168.4.0/24 and 192.168.9.0/24 in BGP.)
+        want:
+          - router bgp 65000 address-family ipv4 unicast bgp dampening 20 1000 3000 80
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp(\s+ipv4\s+unicast)?\s*$'
+            say: { ja: BGP のテーブルを表示した, en: You displayed the BGP table }
+            sayNg: { ja: BGP のテーブル(show bgp)を表示していない, en: You did not display the BGP table (show bgp) }
+        show:
+          - cmd: show bgp
+            match: 'Dampening enabled'
+            say: { ja: BGP のテーブルの先頭に Dampening enabled が出ている, en: The header of the BGP table shows Dampening enabled }
+            sayNg: { ja: BGP のテーブルの先頭に Dampening enabled が出ていない, en: The header of the BGP table does not show Dampening enabled }
+        answer: |-
+          configure
+          router bgp 65000
+           address-family ipv4 unicast
+            bgp dampening 20 1000 3000 80
+            commit
+            end
+          show bgp
+
+      - id: xr-m6x-8
+        title: { ja: 集約して 1 本だけを止める, en: Aggregate and stop only one route }
+        device: PE2
+        setupCommits: [*cust-routes]
+        task:
+          ja: |-
+            PE2 で 192.168.0.0/20 の集約を作ります。集約の範囲に入る経路のうち、192.168.4.0/24 だけの広告を止めるポリシー
+            HIDE-ONE を作り、集約にそのポリシーを使って commit してください。ほかの経路は止めません。
+            その後、192.168.4.0/24 の経路を表示し、集約によって広告が止まっていることを確かめてください。
+            (前置き: PE2 は顧客の経路 192.168.1.0/24・192.168.4.0/24・192.168.9.0/24 を BGP に載せています。)
+            集約は最良パスから作られます。BGP が起動したばかりの知らせが出ている時は、show bgp に「>」が付いてから確かめてください。
+          en: |-
+            On PE2, create the aggregate 192.168.0.0/20. Create the policy HIDE-ONE that stops advertising only 192.168.4.0/24 among
+            the routes in the range of the aggregate, use that policy with the aggregate, and commit. Do not stop the other routes.
+            Then display the route 192.168.4.0/24 and check that the aggregate stops its advertisement.
+            (Setup: PE2 has the customer routes 192.168.1.0/24, 192.168.4.0/24 and 192.168.9.0/24 in BGP.)
+            The aggregate is built from best paths. If the note says that BGP has just started, check after show bgp marks the paths with ">".
+        want:
+          - - route-policy HIDE-ONE if destination in (192.168.4.0/24) then suppress-route
+            - all:   # 名前付きの prefix-set で書いてもよい(BL-291)
+                - route-policy HIDE-ONE if destination in $PSET then suppress-route
+                - prefix-set $PSET 192.168.4.0/24
+          - router bgp 65000 address-family ipv4 unicast aggregate-address 192.168.0.0/20 route-policy HIDE-ONE
+        forbid:
+          - router bgp 65000 address-family ipv4 unicast aggregate-address 192.168.0.0/20 summary-only **
+        show:
+          - cmd: show bgp 192.168.4.0/24
+            match: 'suppressed by an aggregate'
+            wait: 10
+            say: { ja: 192.168.4.0/24 の広告は集約で止まっている, en: The aggregate stops the advertisement of 192.168.4.0/24 }
+            sayNg: { ja: 192.168.4.0/24 の広告が集約で止まっていない, en: The aggregate does not stop the advertisement of 192.168.4.0/24 }
+          - cmd: show bgp 192.168.0.0/20
+            match: 'BGP routing table entry for 192\.168\.0\.0/20'
+            wait: 10
+            say: { ja: 集約 192.168.0.0/20 ができている, en: The aggregate 192.168.0.0/20 exists }
+            sayNg: { ja: 集約 192.168.0.0/20 ができていない, en: The aggregate 192.168.0.0/20 does not exist }
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            configure
+            prefix-set ONE
+              192.168.4.0/24
+            end-set
+            route-policy HIDE-ONE
+              if destination in ONE then
+                suppress-route
+              endif
+            end-policy
+            router bgp 65000
+             address-family ipv4 unicast
+              aggregate-address 192.168.0.0/20 route-policy HIDE-ONE
+              commit
+              end
+            show bgp 192.168.4.0/24
+        answer: |-
+          configure
+          route-policy HIDE-ONE
+            if destination in (192.168.4.0/24) then
+              suppress-route
+            endif
+          end-policy
+          router bgp 65000
+           address-family ipv4 unicast
+            aggregate-address 192.168.0.0/20 route-policy HIDE-ONE
+            commit
+            end
+          show bgp 192.168.4.0/24

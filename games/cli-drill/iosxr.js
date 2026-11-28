@@ -1032,12 +1032,10 @@ function create(bundle, opt) {
 
   /* ---- 設定モードの 1 行 ---- */
   const CFG_CMDS = ['abort', 'commit', 'do', 'end', 'exit', 'load', 'no', 'root', 'show', 'clear', 'describe', 'pwd'];
-  function execCfg(line, toks, quiet) {
+  // 設定モードの共通のコマンドの語を決める(実機の一覧で。文なら hit は語の候補)
+  function cfgHit(first) {
     const mode = curKeyMode();
-    const plen = promptText().length;
     const devList = (H[`${mode}|`] || null);
-    const first = toks[0].s;
-    // 設定モードの共通のコマンド(実機の一覧で語を決める)
     const pool = devList ? kwNames(devList) : CFG_CMDS;
     const ex = pool.find(w => same(w, first));
     let hit = ex ? [ex] : [...new Set(pool.filter(w => pfx(w, first)))];
@@ -1047,7 +1045,14 @@ function create(bundle, opt) {
       const ex2 = top.find(w => same(w, first));
       hit = ex2 ? [ex2] : top.filter(w => pfx(w, first));
     }
-    const generic = hit.length === 1 && CFG_CMDS.includes(hit[0]) && hit[0] !== 'no' ? hit[0] : null;
+    return hit;
+  }
+  const genericOf = hit => hit.length === 1 && CFG_CMDS.includes(hit[0]) && hit[0] !== 'no' ? hit[0] : null;
+  function execCfg(line, toks, quiet) {
+    const plen = promptText().length;
+    const first = toks[0].s;
+    const hit = cfgHit(first);
+    const generic = genericOf(hit);
     if (generic) return cfgGeneric(generic, line, toks);
     // 文(no を含む)。今のモードで読めなければ上のモードで試す(記録 explore1/modes.log)
     const isNo = hit.length === 1 && hit[0] === 'no' || same(first, 'no');
@@ -1685,12 +1690,7 @@ function create(bundle, opt) {
       }
       return null;
     }
-    const first = done[0].s;
-    const ml = H[`${curKeyMode()}|`];
-    const pool = ml ? kwNames(ml) : CFG_CMDS;
-    const ex = pool.find(w => same(w, first));
-    const hit = ex ? [ex] : [...new Set(pool.filter(w => pfx(w, first)))];
-    if (hit.length === 1 && CFG_CMDS.includes(hit[0]) && hit[0] !== 'no') return null;   // commit・show などは打たずに一覧へ
+    if (genericOf(cfgHit(done[0].s))) return null;   // commit・show などは打たずに一覧へ
     // 打ち終えた語だけを読む(打ちかけの最後の語は一覧の側で見る: int Loopback0 ipv + Tab → ipv4  ipv6。記録 ifnames6.log)
     const probe = (/\s$/.test(line) ? line : line.slice(0, toks[toks.length - 1].st)).replace(/\s+$/, '');
     if (!probe) return null;
@@ -1724,7 +1724,7 @@ function create(bundle, opt) {
       const hit = r.items.filter(it => !KWPH.test(it.n) && pfx(it.n, r.partial)).map(it => it.n)
         .concat(r.items.filter(it => KWPH.test(it.n) && phTakes(it.n, r.partial)).map(it => it.n));
       if (!hit.length) {
-        const res = S.mode === 'cfg' ? execCfgDry(line) : execOpDry(line);
+        const res = S.mode === 'cfg' ? (execCfgDry(line) || {}).out : execOpDry(line);
         return { out: res || [dev(DEV.invalid)] };
       }
       return { out: tabCols([...new Set(hit)].sort()).map(dev) };
@@ -1764,7 +1764,10 @@ function create(bundle, opt) {
   // 「s ?」のような曖昧な語の ? (記録: % Ambiguous command:  "s ")
   function execCfgDry(line) {
     const toks = tokenize(line);
-    const save = JSON.stringify({ st: S.stack.map(x => [x.sch.uid, x.vals]) });
+    // ? は読むだけ。commit・end・abort・do などは動かさない(一覧を採っていない位置は注記で返す)
+    if (toks.length && genericOf(cfgHit(toks[0].s))) {
+      return { out: [sim(J('この位置の ? に実機が返す一覧は採っていません(? ではコマンドを実行しません)。', 'The real device\'s ? output at this position has not been captured (? does not run the command).'))] };
+    }
     const T0 = S.T;
     S.T = clone(S.T);
     const stack0 = S.stack.slice();
@@ -1815,7 +1818,14 @@ function create(bundle, opt) {
 
   /* ---- 打つ ---- */
   function exec(line) {
-    S.log.push({ mode: curMode(), line });
+    const ent = { mode: curMode(), line };
+    S.log.push(ent);
+    const r = execLine(line);
+    // 機器が弾いた行(語の誤り・曖昧・不足)には印を付け、お題の cmd の確かめに数えない(BL-291。実機側は LineTracker が同じ印を付ける)
+    if (r && (r.out || []).some(o => o.c === 'dev' && PARSE_ERR_RE.test(o.s))) ent.err = true;
+    return r;
+  }
+  function execLine(line) {
     if (S.ask) return execAsk(line);
     const toks = tokenize(line);
     if (!toks.length) return { out: [] };
@@ -1859,6 +1869,128 @@ function create(bundle, opt) {
 }
 
 /* ---------------- お題の確かめ ---------------- */
+// 機器が行を受け付けなかった印(XRd 26.1.1 で採った文言。DEV の 3 つと同じ)
+const PARSE_ERR_RE = /^% (?:Invalid input detected|Ambiguous command|Incomplete command)/;
+
+/* cmd の型(正規表現)を、略した語でも通る形に読み替える(BL-291)。
+   - 小文字の語= キーワード。頭から何文字で止めても通す(show → sh・unicast → uni・summ\w* → sum)。曖昧な略し方は
+     機器が % Ambiguous command で弾き、弾かれた行は記録に数えない(err)ので、ここでは区別しない。
+   - 機器は完全に一致する語を先に取る(to は to-exclude の略ではなく to)。別の語に化けないよう、ハイフンの直前・直後と、
+     末尾の版の数字の直前(ospf|v3・ip|v4)では止めさせない。
+   - 大文字を含む語(ポリシーやセットの名前)と数字(値)は今のまま。インターフェースの型は大小を区別しない
+     (実機は gi0/0/0/0・GI0/0/0/0 も通す。2026-11-25 XRd 26.1.1 で確認)。
+   - c.exact= 読み替えない(run の後の Linux のコマンドなど、機器の CLI の外の語) */
+const IFTYPE_RE = /^(?:gigabitethernet|gi|bundle-ether|be|loopback|mgmteth|tunnel-te|tengige|null)\d*$/i;
+function kwPrefixes(w) {
+  const out = [];
+  for (let k = w.length; k >= 1; k--) {
+    const rest = w.slice(k);
+    if (k < w.length && (w[k] === '-' || w[k - 1] === '-' || /^v\d+$/.test(rest) || (/^\d+$/.test(rest) && w[k - 1] !== 'v'))) continue;
+    out.push(w.slice(0, k));
+  }
+  return out;
+}
+function abbrevRe(src) {
+  let out = '', i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === '\\') { out += src.slice(i, i + 2); i += 2; continue; }
+    if (ch === '[') {                       // 文字の組はそのまま
+      let j = i + 1;
+      if (src[j] === '^') j++;
+      if (src[j] === ']') j++;
+      while (j < src.length && src[j] !== ']') j += src[j] === '\\' ? 2 : 1;
+      out += src.slice(i, j + 1); i = j + 1; continue;
+    }
+    if (ch === '{') { const j = src.indexOf('}', i); out += src.slice(i, j + 1); i = j + 1; continue; }
+    if (ch === '(' && src[i + 1] === '?') { const m = /^\(\?(?:[:=!]|<[=!]|<[^>]*>)?/.exec(src.slice(i)); out += m[0]; i += m[0].length; continue; }
+    const m = /^[A-Za-z][A-Za-z0-9-]*/.exec(src.slice(i));
+    if (!m) { out += ch; i++; continue; }
+    const w = m[0];
+    i += w.length;
+    if (IFTYPE_RE.test(w)) { out += w.replace(/[A-Za-z]/g, c => `[${c.toUpperCase()}${c.toLowerCase()}]`); continue; }
+    if (/[A-Z]/.test(w)) { out += w; continue; }
+    let full = w, base = w;
+    const sfx = /^\\[wS]\*/.exec(src.slice(i));
+    if (sfx) { full = w + sfx[0]; i += sfx[0].length; }                       // conf\w* … 書いた形より長い綴りも通す
+    else if (/^[?*]/.test(src[i] || '') && w.length > 1) { full = w + src[i]; base = w.slice(0, -1); i++; }   // neighbors?
+    out += `\\b(?:${full}|(?:${kwPrefixes(base).join('|')})(?![\\w-]))`;
+  }
+  return out;
+}
+
+/* route-policy の条件の書き方の違いをそろえる(BL-291)。XR は if の条件を打った順のまま残す(並べ替えない。空白は詰め、
+   かっこは残す。2026-11-25 XRd 26.1.1 で確認)。お題の型と commit 済みの設定の両方をこの形にしてから比べる:
+   and でつないだ条件を並べ替える・条件を包むだけのかっこを外す・入れ子の if(道をつないだ 1 行では if A then if B then …)を
+   if A and B then … にまとめる。or を含む条件は並べ替えず、まとめる時はかっこで包む。route-policy の行のほかは変えない。 */
+function canonRpl(line) {
+  const m = /^(route-policy \S+?(?:\([^)]*\))?) (.*)$/.exec(line);
+  if (!m || !/(^|\s)(if|elseif)\s/.test(m[2])) return line;
+  const T = m[2].replace(/\(/g, ' ( ').replace(/\)/g, ' ) ').trim().split(/\s+/);
+  const close = (a, i) => { let d = 0; for (let j = i; j < a.length; j++) { if (a[j] === '(') d++; else if (a[j] === ')' && --d === 0) return j; } return -1; };
+  const top = (a, w) => { const at = []; let d = 0; a.forEach((t, j) => { if (t === '(') d++; else if (t === ')') d--; else if (d === 0 && t === w) at.push(j); }); return at; };
+  const strip = a => { while (a.length > 2 && a[0] === '(' && close(a, 0) === a.length - 1) a = a.slice(1, -1); return a; };
+  const conj = a => {                       // 条件 → and でつながる単位の並び(各単位は字句の並び)
+    a = strip(a);
+    if (top(a, 'or').length) return [a];
+    const at = top(a, 'and');
+    if (!at.length) return [a];
+    const parts = [];
+    let s = 0;
+    for (const j of at.concat([a.length])) { parts.push(...conj(a.slice(s, j))); s = j + 1; }
+    return parts;
+  };
+  const text = a => a.join(' ').replace(/\( /g, '(').replace(/ \)/g, ')').replace(/ ,/g, ',');
+  const unit = a => top(a, 'or').length ? '(' + text(a) + ')' : text(a);
+  const thenAt = (i) => { let d = 0; for (let j = i; j < T.length; j++) { if (T[j] === '(') d++; else if (T[j] === ')') d--; else if (d === 0 && T[j] === 'then') return j; } return -1; };
+  const out = [];
+  let i = 0, start = true;
+  while (i < T.length) {
+    const t = T[i];
+    if (start && (t === 'if' || t === 'elseif')) {
+      let j = thenAt(i + 1);
+      if (j < 0) { out.push(...T.slice(i)); break; }
+      const units = conj(T.slice(i + 1, j));
+      let k = j + 1;
+      while (T[k] === 'if') {                // then の直後の if = 入れ子
+        const j2 = thenAt(k + 1);
+        if (j2 < 0) break;
+        units.push(...conj(T.slice(k + 1, j2)));
+        k = j2 + 1;
+      }
+      const us = units.length > 1 ? units.map(unit) : [text(units[0])];
+      out.push(t, us.sort().join(' and '), 'then');
+      i = k; start = true; continue;
+    }
+    out.push(t);
+    start = t === 'then' || t === 'else';
+    i++;
+  }
+  return m[1] + ' ' + text(out.join(' ').split(' '));
+}
+
+/* want の 1 項目の別解: 文字列= 1 行の型・配列= どれか 1 つ・{all: [...]}= 全部(名前付きのセットとそれを使う行の組など。
+   $X は組の中で同じ値を指す)。合ったら束ね({$X: 値})を、合わなければ null を返す */
+function matchWant(lines, w, bind) {
+  if (typeof w === 'string') { const h = matchLines(lines, canonRpl(w), bind); return h.length ? h[0].bind : null; }
+  if (Array.isArray(w)) { for (const a of w) { const b = matchWant(lines, a, bind); if (b) return b; } return null; }
+  if (w && Array.isArray(w.all)) {
+    const go = (k, b) => {
+      if (k === w.all.length) return b;
+      const it = w.all[k];
+      if (typeof it === 'string') {
+        for (const h of matchLines(lines, canonRpl(it), b)) { const r = go(k + 1, h.bind); if (r) return r; }
+        return null;
+      }
+      const alts = Array.isArray(it) ? it : [it];
+      for (const a of alts) { const b2 = matchWant(lines, a, b); if (b2) { const r = go(k + 1, b2); if (r) return r; } }
+      return null;
+    };
+    return go(0, bind);
+  }
+  return null;
+}
+
 function matchLines(lines, pat, bind) {
   const P = pat.split(/\s+/);
   const hits = [];
@@ -1888,17 +2020,17 @@ function checkDrill(sim_, d) {
   const lang = langOf(sim_.lang);
   const J = (ja, en) => lang === 'en' ? en : ja;
   const T = v => v == null || typeof v === 'string' ? v : (v[lang] || v.ja || v.en);   // お題の文言(言語ごとの {ja, en} か 1 つの文字列)
-  const lines = sim_.runningLines();
+  const lines = sim_.runningLines().map(canonRpl);
   const items = [];
   let bind = {};
   for (const w of d.want || []) {
-    const alts = Array.isArray(w) ? w : [w];
-    let ok = false;
-    for (const a of alts) { const h = matchLines(lines, a, bind); if (h.length) { bind = h[0].bind; ok = true; break; } }
+    const b = matchWant(lines, w, bind);
+    const ok = !!b;
+    if (b) bind = b;
     items.push({ ok, s: ok ? J('求める設定が commit 済みの設定にある', 'The required configuration is in the committed configuration') : J('求める設定のうち、commit 済みの設定に無いものがある', 'Part of the required configuration is missing from the committed configuration') });
   }
   for (const f of d.forbid || []) {
-    const h = matchLines(lines, f, bind);
+    const h = matchLines(lines, canonRpl(f), bind);
     items.push({ ok: !h.length, s: h.length ? J('commit 済みの設定に、あってはならない設定がある', 'The committed configuration contains something that must not be there') : J('あってはならない設定は無い', 'Nothing that must not be there is in the committed configuration') });
   }
   for (const c of d.commits || []) {
@@ -1907,10 +2039,17 @@ function checkDrill(sim_, d) {
     items.push({ ok: hs.length > 0, s: hs.length ? J('コミットの履歴に求める記録がある', 'The commit history has the required entry') : J('コミットの履歴に求める記録が無い(ラベル・コメント・種類を確かめる)', 'The commit history lacks the required entry (check the label, the comment and the type)') });
   }
   for (const c of d.cmd || []) {
-    const re = new RegExp(c.line);
-    const ok = sim_.S.log.some(x => re.test(x.line) && (!c.mode || new RegExp(c.mode).test(x.mode)));
+    const re = new RegExp(c.exact ? c.line : abbrevRe(c.line));
+    const ok = sim_.S.log.some(x => !x.err && re.test(x.line) && (!c.mode || new RegExp(c.mode).test(x.mode)));
     items.push({ ok, s: ok ? (T(c.say) || J('お題の求める手順で打っている', 'You used the steps the task asks for')) : (T(c.sayNg) || T(c.say) || J('お題の求める手順のコマンドを打った記録が無い', 'There is no record of the command the task asks for')) });
   }
+  (d.show || []).forEach((c, i) => {      // 実機の show の出力で確かめる(BL-289。シミュレータでは確かめられない)
+    const out = sim_.showOut ? sim_.showOut(i) : null;
+    const ok = out != null && new RegExp(c.match, 'm').test(out);
+    items.push({ ok, s: out == null ? J('実機でだけ確かめられる項目(show の出力)', 'Checked only on a real device (show output)')
+      : ok ? (T(c.say) || J('show の出力に求める状態が出ている', 'The show output has the required state'))
+        : (T(c.sayNg) || J('show の出力に求める状態が出ていない', 'The show output does not have the required state')) });
+  });
   if (d.trialDone) {
     const ok = !sim_.S.trial;
     items.push({ ok, s: ok ? J('確認待ちのコミットは残っていない', 'No confirmed commit is left pending') : J('確認待ちのコミットが残っている(期限が来ると戻る)', 'A confirmed commit is still pending (it rolls back when it expires)') });
@@ -1922,5 +2061,16 @@ function checkDrill(sim_, d) {
   return { ok: items.every(x => x.ok), items };
 }
 
-root.XrSim = { create, checkDrill, tokenize, t7enc };
+/* 実機の素振り(BL-289): 実機から取った判定の材料(topologies/xr_drill_live.py の /api/drill/state)を、checkDrill が
+   シミュレータから読むのと同じ形にする。running= 道をつないだ 1 行 1 文・history= コミットの履歴・log= 打って実行した行と
+   その時のモード・trial= 確認待ちのコミットがある・mode= 今のプロンプトのモード(exec か設定モードの名前) */
+function liveAdapter(st, lang) {
+  return {
+    lang, runningLines: () => st.running || [], history: () => st.history || [],
+    showOut: i => ((st.shows || [])[i] || {}).out ?? null,
+    S: { log: st.log || [], trial: !!st.trial, mode: (st.mode || 'exec') === 'exec' ? 'exec' : 'cfg' },
+  };
+}
+
+root.XrSim = { create, checkDrill, liveAdapter, tokenize, t7enc, abbrevRe, canonRpl };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -29,6 +29,7 @@
   GET /task            … タスク(単発のみ。--task の Markdown を問題用紙と同じ体裁で HTML 化)
   GET /api/learn       … 学習モード(単発に --learn <問題 ID>。BL-246)= Steps タブの中身。POST /api/learn/hint・/api/learn/check
                          POST /api/learn/reset= やり直し(XR を構築直後のコミットへ・containerlab の Junos は構築直後の設定へ戻し、記録を退避・BL-254/275)
+  GET /drill/          … コマンドの素振り台を実機(素振り用ラボの XRd)で打つ形(BL-289)。経路と中身は xr_drill_live.py
 
 設計上の約束:
   - **繋げるラボはサーバ側でしか決まらない**。パック常駐ではパックの manifest のラボ項目から
@@ -87,6 +88,7 @@ import clab_ops                                        # noqa: E402
 import gen_pack                                        # noqa: E402
 import render_html                                     # noqa: E402
 import theme                                           # noqa: E402
+import xr_drill_live                                   # noqa: E402  BL-289 XR の素振りを実機で(/drill/・/api/drill/・/ws/drill)
 
 ASSETS = os.path.join(HERE, "assets")
 PACK_RE = re.compile(r"^PACK-[A-Za-z0-9_.-]{1,64}$")
@@ -1292,6 +1294,7 @@ def make_app(repo=REPO, pack_port=8899, lab=None, task=None, with_parent=None, r
     for name in ("xterm.js", "xterm.css", "addon-fit.js"):
         app.router.add_get(f"/vendor/{name}",
                            lambda _r, p=os.path.join(ASSETS, name): web.FileResponse(p))
+    xr_drill_live.add_routes(app)             # XR の素振りを実機で(BL-289)。素振り台の画面も /drill/ で配る
     return app
 
 

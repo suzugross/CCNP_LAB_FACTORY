@@ -418,7 +418,7 @@ html,body{margin:0;padding:0;background:var(--paper);color:#000000}
 body{
   font-family:"Segoe UI","Yu Gothic UI",Meiryo,"Hiragino Kaku Gothic ProN",
               system-ui,sans-serif;
-  line-height:1.75; font-size:15px;
+  line-height:1.75; font-size:.9375rem;   /* 15px。rem で書く= 下の「広い高 DPI 画面」の拡大に付いてくる */
 }
 a{color:#0645ad}
 a:visited{color:#0645ad}
@@ -432,7 +432,7 @@ a:visited{color:#0645ad}
 }
 .nav .cur{color:#555555}
 .nav .sp{flex:1}
-main{max-width:1000px; margin:0 auto; padding:1rem 1.2rem 7rem}
+main{max-width:62.5rem; margin:0 auto; padding:1rem 1.2rem 7rem}   /* 1000px */
 /* 本文中の長い字句(インラインのコマンド・URL)は画面の端で折る(2026-11-17 ユーザ指摘= スマホで本文が左半分に縮む)。
    折らないと 1 行だけ画面からはみ出し、スマホのブラウザがその行に合わせてページ全体を縮めて表示する。
    break-word は表の列の幅の計算には効かないので、表は今までどおり .tw/.tablewrap の中で横に流れる。
@@ -457,14 +457,14 @@ pre.code{
 }
 pre.code code{
   font-family:Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;
-  font-size:13px; line-height:1.45; white-space:pre; display:block;
+  font-size:.8125rem; line-height:1.45; white-space:pre; display:block;   /* 13px */
 }
 code{font-family:Consolas,"DejaVu Sans Mono",monospace; font-size:.92em}
 pre.code code{background:none; padding:0}
 pre.mermaid{
   background:var(--panel); border:1px solid #999999; padding:.9rem;
   overflow-x:auto; margin:.9rem 0; text-align:center;
-  font-family:Consolas,"DejaVu Sans Mono",monospace; font-size:13px;
+  font-family:Consolas,"DejaVu Sans Mono",monospace; font-size:.8125rem;
   white-space:pre;
 }
 pre.mermaid svg{max-width:100%; height:auto}
@@ -582,6 +582,15 @@ li{margin:.25rem 0}
   margin:.9rem 0 -.4rem; padding:.45rem .7rem; font-size:.86rem;
   border:1px solid #000000; background:var(--panel); color:#000000;
 }
+/* 画素の細かい広い画面(MacBook など)では、ページ全体を 100%→150% に大きくする(2026-11-24 ユーザ要望。読み物・ワークスペース・
+   ポータルのホームと同じ条件と曲線= 幅 1000px 以上かつ 2dppx 以上で、1000px で 100%、1200px 以上で 150%)。
+   rem の基準(html の文字の大きさ)を上げる= ブラウザで拡大したのと同じ見え方。★このため文字や幅は px でなく rem で書く。
+   ブラウザで 150% に拡大したままでも、拡大後の幅は約 1000px なので二重には大きくならない。
+   ワークスペースの枠(Task)の中では大きくしない(枠ごと拡大されるので二重になる)。class は PAGE の head のスクリプトが付ける */
+@media (min-width:1000px) and (min-resolution:2dppx), (min-width:1000px) and (-webkit-min-device-pixel-ratio:2){
+  html{ font-size:clamp(100%, calc(4vw - 24px), 150%); }
+}
+html.framed{ font-size:100%; }
 @media print{
   .nav{display:none}
   body{font-size:10.5pt}
@@ -625,7 +634,12 @@ MERMAID_INIT = """
         .catch(function(e){ todo.forEach(function(el){ note(el, why(e)); }); })
         .then(function(){
           todo.forEach(function(el){
-            if(!el.querySelector('svg')) note(el, 'no output');
+            var svg = el.querySelector('svg');
+            if(!svg){ note(el, 'no output'); return; }
+            /* mermaid は図の最大幅を px で書く。rem に直して、広い高 DPI 画面の拡大(CSS の html の clamp)に図も付いてこさせる。
+               ふつうの画面では 1rem = 16px なので見た目は変わらない */
+            var m = /^([\\d.]+)px$/.exec(svg.style.maxWidth || '');
+            if(m) svg.style.maxWidth = (parseFloat(m[1]) / 16) + 'rem';
           });
         });
     }catch(e){
@@ -1121,6 +1135,7 @@ PAGE = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
+<script>if(window.top!==window.self)document.documentElement.classList.add('framed')</script>
 <style>{css}</style>
 </head>
 <body{body_class}>

@@ -383,6 +383,8 @@ RP/0/RP0/CPU0:XR01#show mpls forwarding | include "160[0-9][0-9]"
 "Received with 16012, send to RT01 with 16012" is the entry of section 2.1. The labels of the neighbours (16011 and 16013)
 are `Pop`, because XR01 itself is the router before them (as in step 1 of section 2.3).
 
+:::drill xr-m10-1 xr-m10-2
+
 ### 3.3 A block too small
 
 The block must hold every number of the domain, because a router turns every router's number into a label with its own
@@ -547,6 +549,8 @@ An example result: XR01 advertised the link to RT03 with 16777214 and the link t
 in XR01's LSP and kept its route to 10.255.0.1 through RT01 at metric 20, with its own TI-LFA repair path through RT03.
 With the line removed, the metric of the link to RT03 went back to 100.
 :::
+
+:::drill xr-m10-3 xr-m10-4
 
 ## 5. Command names
 

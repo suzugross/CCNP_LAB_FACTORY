@@ -1,0 +1,1096 @@
+# XRT-18 の学習モード(ワークスペースの Tasks タブ)。lab_console.py --learn XRT-18 が読む。
+# hints は上から 1 段ずつ開く(キーワード → 参照先 → コマンド)。solution は 確認の通過後 か ヒント全開後 に出る。
+# verify= 確かめ方の例(BL-266)。いつでも開け、記録しない。結果を観る手順(入ったか → 流して数える → 届いた先 → 壊していないか)までで、
+# 落とし穴の名前や直し方は書かない(それはヒントと模範解の役目)。出力の例は実機の記録(poc/xr/expXRT18-solved.log)から逐語で抜いた。
+# ここに書いた挙動は IOS XRv 9000 / IOS XRd 26.1.1(+IOL 17.15)の実機で確認した(設計= problems/_drafts/XR-TRACK.design.md §33)。
+# 模範解の「On PE1:」などの見出し= 機器ごとの塊(poc/xr/verbatim.py が見出しの機器へ同じ塊を送る)。
+# ★verbatim.py が送るのは configure 〜 end の中だけ。M15-3 の end の後の `mpls traffic-eng reoptimize 10`(EXEC)は送られない。
+# 読み物(BL-252)= Reading タブに出す本(reading/<key>/)。各課題の read: はその本の「ページ#節」(節= data-sec)。
+reading: xr
+steps:
+  - id: m15t1
+    title: { en: "M15-1  Prepare the core for traffic engineering", ja: "M15-1  コアに TE の土台を用意する" }
+    check: m15t1
+    read: [g0-m15-igp-cspf#s2-1, g0-m15-igp-cspf#s2-2, g0-m15-igp-cspf#s2-4, g0-m15-igp-cspf#s3-1, g0-m15-igp-cspf#s3-2, g0-m15-igp-cspf#s3-3]
+    hints:
+      - en: "Every link needs three things: an amount that can be reserved, the interface enabled as a TE link, and the IGP carrying that information. Each router advertises only the direction that leaves it, so one end is not enough. IOS XR and IOS XE keep these parts in different places."
+        ja: "どのリンクにも 3 つのものが要ります。予約できる量、TE のリンクとして有効にしたインターフェイス、その情報を運ぶ IGP です。各ルータが広告するのは自分から出る向きだけなので、片側だけでは足りません。IOS XR と IOS XE では、これらを置く場所が違います。"
+      - en: "`show rsvp interface` (IOS XE: `show ip rsvp interface`), `show mpls traffic-eng topology brief` (count `MPLS TE Id` and the link entries), `show mpls traffic-eng link-management summary` (`Flooding Status`, `MPLS TE Router ID`), `show isis database verbose <LSP>`. Guides: MPLS Configuration Guide for Cisco ASR 9000 Series Routers, 'Implementing MPLS Traffic Engineering'; MPLS Configuration Guide, Cisco IOS XE 17.x, 'MPLS Traffic Engineering and Enhancements'."
+        ja: "`show rsvp interface`(IOS XE は `show ip rsvp interface`)、`show mpls traffic-eng topology brief`(`MPLS TE Id` とリンクの項目を数える)、`show mpls traffic-eng link-management summary`(`Flooding Status`・`MPLS TE Router ID`)、`show isis database verbose <LSP>`。ガイド: MPLS Configuration Guide for Cisco ASR 9000 Series Routers の「Implementing MPLS Traffic Engineering」、MPLS Configuration Guide, Cisco IOS XE 17.x の「MPLS Traffic Engineering and Enhancements」。"
+      - en: "IOS XR: `rsvp` → `interface <IF>` → `bandwidth 200000`; `mpls traffic-eng` → `interface <IF>`; `router isis CORE` → `address-family ipv4 unicast` → `mpls traffic-eng level-2-only` and `mpls traffic-eng router-id Loopback0`. IOS XE: `mpls traffic-eng tunnels` globally; on each core interface `mpls traffic-eng tunnels` and `ip rsvp bandwidth 200000`; under `router isis CORE`, `mpls traffic-eng router-id Loopback0` and `mpls traffic-eng level-2`."
+        ja: "IOS XR: `rsvp` → `interface <IF>` → `bandwidth 200000`、`mpls traffic-eng` → `interface <IF>`、`router isis CORE` → `address-family ipv4 unicast` → `mpls traffic-eng level-2-only` と `mpls traffic-eng router-id Loopback0`。IOS XE: グローバルに `mpls traffic-eng tunnels`、コアの各インターフェイスに `mpls traffic-eng tunnels` と `ip rsvp bandwidth 200000`、`router isis CORE` の下に `mpls traffic-eng router-id Loopback0` と `mpls traffic-eng level-2`。"
+    verify:
+      en: |
+        **1. Is it in?** (all six core routers)
+
+        - `show rsvp interface` on PE1, PE2, P1 and P2, and `show ip rsvp interface` on P3 and P4: every core interface shows `200M`
+          (`MaxBW` on IOS XR, `i/f max` on IOS XE). PE1 and PE2 have two core interfaces; P1, P2, P3 and P4 have three.
+          Example (P3, recorded after all five tasks, so `allocated` includes the tunnels of the later tasks):
+
+        ```
+        interface    rsvp       allocated  i/f max  flow max sub max  VRF
+        Et0/0        ena        20M        200M     200M     0
+        Et0/1        ena        0          200M     200M     0
+        Et0/2        ena        170M       200M     200M     0
+        ```
+
+        **2. Send and count** (PE1, P3)
+
+        - There is nothing to send yet, so count the TE topology. `show mpls traffic-eng topology brief` on PE1 and on P3: six
+          `MPLS TE Id` values (10.255.0.1 to 10.255.0.6) and 16 link entries (`Link[…]` on PE1, `link[…]` on P3). Eight links, one
+          entry per direction. Example (PE1; excerpt):
+
+        ```
+        IGP Id: 0100.0000.0001.00, MPLS TE Id: 10.255.0.1 Router Node  (IS-IS CORE level-2)
+         Interface Addresses:  10.255.0.1
+
+          Link[0]:Point-to-Point, Nbr IGP Id:0100.0000.0003.00, Nbr Node Id:3, gen:589
+              Frag Id:0, Intf Address:10.0.13.1, Intf Id:6
+              Nbr Intf Address:10.0.13.3, Nbr Intf Id:3
+              TE Metric:10, IGP Metric:10
+        ```
+
+        **3. Look where it arrives** (P3)
+
+        - `show isis database verbose P1.00-00` on P3: each `IS-Extended` entry carries `Reservable Global Pool BW: 200000 kbits/sec`.
+          Without the LSP name, `show isis database verbose` lists all six routers, and the line appears 16 times. Example (excerpt):
+
+        ```
+          Metric: 10         IS-Extended PE1.00
+            Local Interface ID: 3, Remote Interface ID: 6
+            Interface IP Address: 10.0.13.3
+            Neighbor IP Address: 10.0.13.1
+            Affinity: 0x00000000
+            Physical LINK BW: 1000000 kbits/sec
+            Reservable Global Pool BW: 200000 kbits/sec
+        ```
+
+        **4. Did anything else break?** (P3, P4, CE1)
+
+        - `show isis neighbors` on P3 and on P4: three neighbors each, all `UP`.
+        - `ping 172.16.2.1 source 172.16.1.1 repeat 5 timeout 1` on CE1: `Success rate is 100 percent`.
+      ja: |
+        **1. 入ったか**(コアの 6 台)
+
+        - PE1・PE2・P1・P2 で `show rsvp interface`、P3・P4 で `show ip rsvp interface`。コアのどのインターフェイスも `200M` であること
+          (IOS XR は `MaxBW`、IOS XE は `i/f max`)。コアのインターフェイスは PE1・PE2 が 2 つ、P1・P2・P3・P4 が 3 つです。
+          例(P3。全課題を入れた後の記録なので、`allocated` には後の課題のトンネルの分が入っています):
+
+        ```
+        interface    rsvp       allocated  i/f max  flow max sub max  VRF
+        Et0/0        ena        20M        200M     200M     0
+        Et0/1        ena        0          200M     200M     0
+        Et0/2        ena        170M       200M     200M     0
+        ```
+
+        **2. 流して数える**(PE1・P3)
+
+        - まだ流すものがないので、TE トポロジを数えます。PE1 と P3 で `show mpls traffic-eng topology brief`。`MPLS TE Id` が 6 つ
+          (10.255.0.1〜10.255.0.6)、リンクの項目が 16 個(PE1 は `Link[…]`、P3 は `link[…]`)あること。リンク 8 本の向きごとに 1 個です。
+          例(PE1・抜粋):
+
+        ```
+        IGP Id: 0100.0000.0001.00, MPLS TE Id: 10.255.0.1 Router Node  (IS-IS CORE level-2)
+         Interface Addresses:  10.255.0.1
+
+          Link[0]:Point-to-Point, Nbr IGP Id:0100.0000.0003.00, Nbr Node Id:3, gen:589
+              Frag Id:0, Intf Address:10.0.13.1, Intf Id:6
+              Nbr Intf Address:10.0.13.3, Nbr Intf Id:3
+              TE Metric:10, IGP Metric:10
+        ```
+
+        **3. 届いた先を見る**(P3)
+
+        - P3 で `show isis database verbose P1.00-00`。各 `IS-Extended` の項目に `Reservable Global Pool BW: 200000 kbits/sec` があること。
+          LSP の名前を付けない `show isis database verbose` なら 6 台分が並び、この行は 16 回出ます。例(抜粋):
+
+        ```
+          Metric: 10         IS-Extended PE1.00
+            Local Interface ID: 3, Remote Interface ID: 6
+            Interface IP Address: 10.0.13.3
+            Neighbor IP Address: 10.0.13.1
+            Affinity: 0x00000000
+            Physical LINK BW: 1000000 kbits/sec
+            Reservable Global Pool BW: 200000 kbits/sec
+        ```
+
+        **4. 壊していないか**(P3・P4・CE1)
+
+        - P3 と P4 で `show isis neighbors`。それぞれ隣接が 3 つで、すべて `UP` であること。
+        - CE1 で `ping 172.16.2.1 source 172.16.1.1 repeat 5 timeout 1` が `Success rate is 100 percent` であること。
+    solution:
+      en: |
+        On PE1 and PE2:
+        configure
+         rsvp interface GigabitEthernet0/0/0/0 bandwidth 200000
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/0
+         root
+         rsvp interface GigabitEthernet0/0/0/1 bandwidth 200000
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/1
+         root
+         router isis CORE address-family ipv4 unicast
+          mpls traffic-eng level-2-only
+          mpls traffic-eng router-id Loopback0
+         root
+         commit
+        end
+        On P1 and P2:
+        configure
+         rsvp interface GigabitEthernet0/0/0/0 bandwidth 200000
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/0
+         root
+         rsvp interface GigabitEthernet0/0/0/1 bandwidth 200000
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/1
+         root
+         rsvp interface GigabitEthernet0/0/0/2 bandwidth 200000
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/2
+         root
+         router isis CORE address-family ipv4 unicast
+          mpls traffic-eng level-2-only
+          mpls traffic-eng router-id Loopback0
+         root
+         commit
+        end
+        On P3 and P4:
+        configure terminal
+         mpls traffic-eng tunnels
+         interface Ethernet0/0
+          mpls traffic-eng tunnels
+          ip rsvp bandwidth 200000
+         interface Ethernet0/1
+          mpls traffic-eng tunnels
+          ip rsvp bandwidth 200000
+         interface Ethernet0/2
+          mpls traffic-eng tunnels
+          ip rsvp bandwidth 200000
+         router isis CORE
+          mpls traffic-eng router-id Loopback0
+          mpls traffic-eng level-2
+        end
+        Each router advertises only the direction that leaves it, so both ends of every link need the configuration. On IOS XR,
+        `rsvp` sets how much can be reserved, `mpls traffic-eng` makes the interface a TE link, and the two lines in the IS-IS address
+        family put this information and the TE router ID into the level-2 LSPs. IOS XE uses `mpls traffic-eng tunnels` (globally and
+        per interface), `ip rsvp bandwidth`, and two lines under `router isis`. The reservable amount is a configured number: the
+        Ethernet links of P3 and P4 show a physical bandwidth of 10 Mbps and still advertise 200 Mbps.
+      ja: |
+        On PE1 and PE2:
+        configure
+         rsvp interface GigabitEthernet0/0/0/0 bandwidth 200000
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/0
+         root
+         rsvp interface GigabitEthernet0/0/0/1 bandwidth 200000
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/1
+         root
+         router isis CORE address-family ipv4 unicast
+          mpls traffic-eng level-2-only
+          mpls traffic-eng router-id Loopback0
+         root
+         commit
+        end
+        On P1 and P2:
+        configure
+         rsvp interface GigabitEthernet0/0/0/0 bandwidth 200000
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/0
+         root
+         rsvp interface GigabitEthernet0/0/0/1 bandwidth 200000
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/1
+         root
+         rsvp interface GigabitEthernet0/0/0/2 bandwidth 200000
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/2
+         root
+         router isis CORE address-family ipv4 unicast
+          mpls traffic-eng level-2-only
+          mpls traffic-eng router-id Loopback0
+         root
+         commit
+        end
+        On P3 and P4:
+        configure terminal
+         mpls traffic-eng tunnels
+         interface Ethernet0/0
+          mpls traffic-eng tunnels
+          ip rsvp bandwidth 200000
+         interface Ethernet0/1
+          mpls traffic-eng tunnels
+          ip rsvp bandwidth 200000
+         interface Ethernet0/2
+          mpls traffic-eng tunnels
+          ip rsvp bandwidth 200000
+         router isis CORE
+          mpls traffic-eng router-id Loopback0
+          mpls traffic-eng level-2
+        end
+        各ルータが広告するのは自分から出る向きだけなので、どのリンクも両端に設定が要ります。IOS XR では、`rsvp` が予約できる量を決め、
+        `mpls traffic-eng` がインターフェイスを TE のリンクにし、IS-IS のアドレス ファミリの 2 行がこの情報と TE ルータ ID をレベル 2 の
+        LSP に載せます。IOS XE では、`mpls traffic-eng tunnels`(グローバルと各インターフェイス)、`ip rsvp bandwidth`、`router isis` の下の
+        2 行です。予約できる量は設定した数字で、P3・P4 の Ethernet のリンクは物理帯域 10 Mbps の表示のまま 200 Mbps を広告します。
+
+  - id: m15t2
+    title: { en: "M15-2  Carry the customer traffic in TE tunnels", ja: "M15-2  顧客のトラフィックを TE トンネルで運ぶ" }
+    check: m15t2
+    read: [g2-m15-rsvp-tunnel#s2-1, g2-m15-rsvp-tunnel#s2-6, g2-m15-rsvp-tunnel#s2-7, g2-m15-rsvp-tunnel#s2-9, g2-m15-rsvp-tunnel#s3-1, g2-m15-rsvp-tunnel#s3-4]
+    hints:
+      - en: "A TE tunnel runs in one direction and is configured only on its head end. A tunnel that is up still carries nothing until traffic is steered into it. There are three ways to do that: compare what each one changes against the two requirements (no static routes, nothing new in IS-IS)."
+        ja: "TE トンネルは片方向で、設定するのはヘッドエンドだけです。トンネルが up でも、トラフィックを入れるまでは何も運びません。入れる手は 3 つあります。それぞれが何を変えるかを、2 つの要件(スタティック ルートを使わない、IS-IS に新しいものを出さない)と比べてください。"
+      - en: "`show mpls traffic-eng tunnels 10 detail` (the four status words, `Bandwidth`), `show route 172.16.2.0/24` on PE1 and `show route 172.16.1.0/24` on PE2 (the next hop), `show isis database verbose PE1.00-00` on P3 (the `IS-Extended` entries). Guides: MPLS Configuration Guide for Cisco ASR 9000 Series Routers, 'Implementing MPLS Traffic Engineering'; MPLS Command Reference for Cisco ASR 9000 Series Routers (the commands under `interface tunnel-te`)."
+        ja: "`show mpls traffic-eng tunnels 10 detail`(状態の 4 語・`Bandwidth`)、PE1 の `show route 172.16.2.0/24` と PE2 の `show route 172.16.1.0/24`(ネクスト ホップ)、P3 の `show isis database verbose PE1.00-00`(`IS-Extended` の項目)。ガイド: MPLS Configuration Guide for Cisco ASR 9000 Series Routers の「Implementing MPLS Traffic Engineering」、MPLS Command Reference for Cisco ASR 9000 Series Routers(`interface tunnel-te` の下のコマンド)。"
+      - en: "On each PE: `interface tunnel-te10` with `ipv4 unnumbered Loopback0`, `destination <Loopback0 of the other PE>`, `signalled-bandwidth 20000`, `autoroute announce` and `path-option 10 dynamic`."
+        ja: "各 PE で `interface tunnel-te10` に、`ipv4 unnumbered Loopback0`、`destination <相手の PE の Loopback0>`、`signalled-bandwidth 20000`、`autoroute announce`、`path-option 10 dynamic`。"
+    verify:
+      en: |
+        **1. Is it in?** (PE1, PE2)
+
+        - `show mpls traffic-eng tunnels 10 detail` on PE1 and on PE2: the destination is the other PE's Loopback0, the status reads
+          `up`, `up`, `valid`, `connected`, and the bandwidth is 20000 kbps. Example (PE1; excerpt):
+
+        ```
+        Name: tunnel-te10  Destination: 10.255.0.2  Ifhandle:0x1c
+          Signalled-Name: PE1_t10
+          Status:
+            Admin:    up Oper:   up   Path:  valid   Signalling: connected
+        ...
+            Bandwidth:    20000 kbps (CT0) Priority:  7  7 Affinity: 0x0/0xffff
+        ```
+
+        - `show route 172.16.2.0/24` on PE1 and `show route 172.16.1.0/24` on PE2: the route is still an IS-IS route and the next hop
+          is `via tunnel-te10`. Example (PE1):
+
+        ```
+        Routing entry for 172.16.2.0/24
+          Known via "isis CORE", distance 115, metric 30, type level-2
+          Installed Nov 23 11:56:16.088 for 00:02:36
+          Routing Descriptor Blocks
+            10.255.0.2, from 10.255.0.2, via tunnel-te10
+              Route metric is 30
+          No advertising protos.
+        ```
+
+        **2. Send and count** (P1, CE1)
+
+        - On P1, run `show mpls forwarding` and note `Bytes Switched` on the two `TE: 10` rows (one per direction).
+        - On CE1: `ping 172.16.2.1 source 172.16.1.1 repeat 100`. The success rate is 100 percent.
+        - Read P1 again: both rows have grown. Count on P1 rather than with `Out Packets` on PE1, which can still read 0 right after
+          the ping.
+
+        **3. Look where it arrives** (CE1, CE2)
+
+        - `traceroute 172.16.2.1 source 172.16.1.1 probe 1 timeout 1` on CE1 and `traceroute 172.16.1.1 source 172.16.2.1 probe 1 timeout 1`
+          on CE2: the hops inside the core show `[MPLS: Label … Exp 0]`. In the recorded run, the trace from CE2 kept printing `*` after
+          the last core hop; the labeled hops are the part to read.
+
+        **4. Did anything else break?** (P3, PE1)
+
+        - `show isis database verbose PE1.00-00` on P3: the neighbors are `IS-Extended P1.00` and `IS-Extended P3.00`, with no
+          `IS-Extended PE2.00`. `show isis database verbose PE2.00-00`: `IS-Extended P2.00` and `IS-Extended P4.00`, with no `PE1.00`.
+        - `show mpls traffic-eng topology brief` on PE1 still lists six routers and 16 link entries.
+      ja: |
+        **1. 入ったか**(PE1・PE2)
+
+        - PE1 と PE2 で `show mpls traffic-eng tunnels 10 detail`。宛先が相手の PE の Loopback0 で、状態が `up`・`up`・`valid`・`connected`、
+          帯域が 20000 kbps であること。例(PE1・抜粋):
+
+        ```
+        Name: tunnel-te10  Destination: 10.255.0.2  Ifhandle:0x1c
+          Signalled-Name: PE1_t10
+          Status:
+            Admin:    up Oper:   up   Path:  valid   Signalling: connected
+        ...
+            Bandwidth:    20000 kbps (CT0) Priority:  7  7 Affinity: 0x0/0xffff
+        ```
+
+        - PE1 の `show route 172.16.2.0/24` と PE2 の `show route 172.16.1.0/24`。経路は IS-IS のままで、ネクスト ホップが
+          `via tunnel-te10` であること。例(PE1):
+
+        ```
+        Routing entry for 172.16.2.0/24
+          Known via "isis CORE", distance 115, metric 30, type level-2
+          Installed Nov 23 11:56:16.088 for 00:02:36
+          Routing Descriptor Blocks
+            10.255.0.2, from 10.255.0.2, via tunnel-te10
+              Route metric is 30
+          No advertising protos.
+        ```
+
+        **2. 流して数える**(P1・CE1)
+
+        - P1 で `show mpls forwarding` を実行し、`TE: 10` の 2 行(向きごとに 1 行)の `Bytes Switched` を控えます。
+        - CE1 で `ping 172.16.2.1 source 172.16.1.1 repeat 100`。成功率が 100 percent であること。
+        - P1 をもう一度読み、2 行とも増えていること。数えるのは P1 です。PE1 の `Out Packets` は、ping の直後だと 0 のままのことがあります。
+
+        **3. 届いた先を見る**(CE1・CE2)
+
+        - CE1 で `traceroute 172.16.2.1 source 172.16.1.1 probe 1 timeout 1`、CE2 で `traceroute 172.16.1.1 source 172.16.2.1 probe 1 timeout 1`。
+          コアの中のホップに `[MPLS: Label … Exp 0]` が出ること。記録では、CE2 からの traceroute はコアの最後のホップの後も `*` を
+          出し続けました。読むのはラベルの出ているホップです。
+
+        **4. 壊していないか**(P3・PE1)
+
+        - P3 で `show isis database verbose PE1.00-00`。隣接が `IS-Extended P1.00` と `IS-Extended P3.00` で、`IS-Extended PE2.00` が無いこと。
+          `show isis database verbose PE2.00-00` は `IS-Extended P2.00` と `IS-Extended P4.00` で、`PE1.00` が無いこと。
+        - PE1 の `show mpls traffic-eng topology brief` が、引き続き 6 台・リンクの項目 16 個であること。
+    solution:
+      en: |
+        On PE1:
+        configure
+         interface tunnel-te10
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.2
+          signalled-bandwidth 20000
+          autoroute announce
+          path-option 10 dynamic
+         commit
+        end
+        On PE2:
+        configure
+         interface tunnel-te10
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.1
+          signalled-bandwidth 20000
+          autoroute announce
+          path-option 10 dynamic
+         commit
+        end
+        A TE tunnel is one-way, so each PE needs its own. With `path-option 10 dynamic`, the head end's CSPF picks the path and RSVP
+        signals it with the requested bandwidth. A tunnel that is up carries nothing until traffic is steered in. `autoroute announce`
+        makes the head end's IS-IS use the tunnel as the next hop for the tail and the destinations behind it. It changes only the
+        head end's routes and is not advertised, so P3 sees the same adjacencies as before. `forwarding-adjacency` would advertise
+        the tunnel as an IS-IS link, and a static route is what the task rules out.
+      ja: |
+        On PE1:
+        configure
+         interface tunnel-te10
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.2
+          signalled-bandwidth 20000
+          autoroute announce
+          path-option 10 dynamic
+         commit
+        end
+        On PE2:
+        configure
+         interface tunnel-te10
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.1
+          signalled-bandwidth 20000
+          autoroute announce
+          path-option 10 dynamic
+         commit
+        end
+        TE トンネルは片方向なので、PE ごとに自分のトンネルが要ります。`path-option 10 dynamic` では、ヘッドエンドの CSPF が道を選び、RSVP が
+        要求した帯域でそれを張ります。up のトンネルも、トラフィックを入れるまでは何も運びません。`autoroute announce` は、ヘッドエンドの
+        IS-IS に、テールとその先の宛先のネクスト ホップとしてトンネルを使わせます。変わるのはヘッドエンドの経路だけで広告はされないので、
+        P3 から見える隣接は前と同じです。`forwarding-adjacency` はトンネルを IS-IS のリンクとして広告し、スタティック ルートは課題が禁じています。
+
+  - id: m15t3
+    title: { en: "M15-3  Pin a path and keep a tunnel off the marked link", ja: "M15-3  道を指定し、印の付いたリンクを避ける" }
+    check: m15t3
+    read: [g4-m15-constraints#s2-1, g4-m15-constraints#s2-3, g4-m15-constraints#s3-1, g4-m15-constraints#s3-3]
+    hints:
+      - en: "Two ideas. A tunnel can hold several path options, tried in number order, and an LSP that is already up does not necessarily move when you add one. A link can carry attribute flags, and a tunnel compares them through an affinity value and a mask. Before you pick the mask, find out which bits a tunnel with no affinity configured already checks."
+        ja: "考えることは 2 つです。トンネルは複数の path-option を持てて番号順に試しますが、動いている LSP は option を足しただけでは移るとは限りません。リンクは属性フラグを持ち、トンネルはアフィニティの値とマスクでそれを比べます。マスクを決める前に、アフィニティを設定していないトンネルが既にどのビットを見ているかを確かめてください。"
+      - en: "`show mpls traffic-eng tunnels 10 detail` (`Basis for Setup`, `In-use path-option`, the `Strict` hops, and `Affinity`: tunnel-te10 has no affinity configured), `show mpls traffic-eng topology brief` on PE1 (`Attribute Flags` of P1→P2 and of P2→P1), `show mpls traffic-eng tunnels 20 detail` (`Affinity`). Guide: MPLS Command Reference for Cisco ASR 9000 Series Routers (`path-option`, `attribute-flags`, `affinity`, `mpls traffic-eng reoptimize`)."
+        ja: "`show mpls traffic-eng tunnels 10 detail`(`Basis for Setup`・`In-use path-option`・`Strict` のホップ・`Affinity`。tunnel-te10 はアフィニティを設定していません)、PE1 の `show mpls traffic-eng topology brief`(P1→P2 と P2→P1 の `Attribute Flags`)、`show mpls traffic-eng tunnels 20 detail`(`Affinity`)。ガイド: MPLS Command Reference for Cisco ASR 9000 Series Routers(`path-option`・`attribute-flags`・`affinity`・`mpls traffic-eng reoptimize`)。"
+      - en: "PE1: `explicit-path name <name>` with `index 10 next-address strict ipv4 unicast 10.0.15.5`, `index 20 … 10.0.56.6` and `index 30 … 10.0.26.2`; in `interface tunnel-te10` add `path-option 5 explicit name <name>` and keep `path-option 10 dynamic`; then, in EXEC mode, `mpls traffic-eng reoptimize 10`. P1: `mpls traffic-eng` → `interface GigabitEthernet0/0/0/1` → `attribute-flags 0x40000` (the value is your choice; 0x40000 is one example). PE1: `interface tunnel-te20` with `ipv4 unnumbered Loopback0`, `destination 10.255.0.2`, `signalled-bandwidth 30000`, `affinity 0x0 mask 0x40000` and `path-option 10 dynamic`."
+        ja: "PE1: `explicit-path name <名前>` に `index 10 next-address strict ipv4 unicast 10.0.15.5`、`index 20 … 10.0.56.6`、`index 30 … 10.0.26.2`。`interface tunnel-te10` に `path-option 5 explicit name <名前>` を足し、`path-option 10 dynamic` は残します。そのあと EXEC モードで `mpls traffic-eng reoptimize 10`。P1: `mpls traffic-eng` → `interface GigabitEthernet0/0/0/1` → `attribute-flags 0x40000`(値は任意で、0x40000 は一例です)。PE1: `interface tunnel-te20` に `ipv4 unnumbered Loopback0`、`destination 10.255.0.2`、`signalled-bandwidth 30000`、`affinity 0x0 mask 0x40000`、`path-option 10 dynamic`。"
+    verify:
+      en: |
+        **1. Is it in?** (PE1, P1)
+
+        - `show mpls traffic-eng tunnels 10 detail` on PE1: the explicit option is the `Basis for Setup`, the dynamic option is listed
+          after it, and the hops are the strict hops through P3 and P4. Example (excerpt; the option number and the path name are
+          your own):
+
+        ```
+            path option 5,  type explicit VIA-P3-P4 (Basis for Setup, path weight 60)
+        ...
+            path option 10,  type dynamic
+        ...
+            In-use path-option: 5
+        ...
+                  Strict, 10.0.15.5
+                  Strict, 10.0.56.6
+                  Strict, 10.0.26.2
+                  Strict, 10.255.0.2
+        ```
+
+        - `show running-config mpls traffic-eng` on P1: an `attribute-flags` line with your value is under
+          `interface GigabitEthernet0/0/0/1` (the interface toward P2).
+
+        - `show mpls traffic-eng topology brief` on PE1: under `MPLS TE Id: 10.255.0.3`, the link with `Nbr Intf Address:10.0.34.4` shows
+          your value in `Attribute Flags:`. Under `MPLS TE Id: 10.255.0.4`, the link with `Nbr Intf Address:10.0.34.3` shows `Attribute Flags: 0x0`.
+        - `show mpls traffic-eng tunnels 20 detail` on PE1: `Oper: up`, `path weight 60`, and no `Strict, 10.0.34.4` among the hops.
+          The line with `Bandwidth:    30000 kbps (CT0)` ends in `Affinity:` with your value and mask.
+
+        **2. Send and count** (CE1, PE1)
+
+        - On CE1: `ping 172.16.2.1 source 172.16.1.1 repeat 100`. The success rate is 100 percent.
+        - `show route 172.16.2.0/24` on PE1 is still `via tunnel-te10`, and `show mpls traffic-eng tunnels 20 detail` shows
+          `Out Packets: 0`.
+
+        **3. Look where it arrives** (CE1, then P3 and PE1)
+
+        - `traceroute 172.16.2.1 source 172.16.1.1 probe 1 timeout 1` on CE1 goes through P3 and P4. Example:
+
+        ```
+          1 172.16.1.254 2 msec
+          2 10.0.15.5 [MPLS: Label 19 Exp 0] 2 msec
+          3 10.0.56.6 [MPLS: Label 17 Exp 0] 2 msec
+          4 10.0.26.2 2 msec
+          5 172.16.2.1 3 msec
+        ```
+
+        - Then test the fallback. On P3: `configure terminal` → `interface Ethernet0/2` → `shutdown` → `end`.
+        - Read `show mpls traffic-eng tunnels 10 detail` on PE1 until the dynamic option is the one marked `(Basis for Setup`, then
+          ping from CE1 again. While this link is down, tunnel-te20 has no path that avoids the mark, so read only tunnel-te10.
+        - **Put it back.** On P3: `configure terminal` → `interface Ethernet0/2` → `no shutdown` → `end`. Wait about 30 seconds, run
+          `mpls traffic-eng reoptimize` on PE1, wait about 20 seconds and run it again. `In-use path-option` of tunnel-te10 must be
+          the explicit option again, and tunnel-te20 must be `Oper: up`.
+
+        **4. Did anything else break?** (PE1, CE1)
+
+        - On PE1, create a test tunnel with no affinity: for example `interface tunnel-te99` with `ipv4 unnumbered Loopback0`,
+          `destination 10.255.0.2`, `signalled-bandwidth 1000` and `path-option 10 dynamic`. In `show mpls traffic-eng tunnels 99 detail`
+          it is `Oper: up` and its hops include `Strict, 10.0.34.4`. Then remove it with `no interface tunnel-te99`.
+          `show mpls traffic-eng topology path` does not stand in for this tunnel: without `affinity` it ignores the marks
+          (`Affinity: 0x0/0x0`).
+        - `show mpls traffic-eng tunnels 10 detail` on PE2 is still up, and CE1 still reaches CE2.
+      ja: |
+        **1. 入ったか**(PE1・P1)
+
+        - PE1 で `show mpls traffic-eng tunnels 10 detail`。明示経路の option が `Basis for Setup` で、その後ろに dynamic の option が並び、
+          ホップが P3・P4 を通る strict のホップであること。例(抜粋。option の番号と経路の名前は自分の設定のもの):
+
+        ```
+            path option 5,  type explicit VIA-P3-P4 (Basis for Setup, path weight 60)
+        ...
+            path option 10,  type dynamic
+        ...
+            In-use path-option: 5
+        ...
+                  Strict, 10.0.15.5
+                  Strict, 10.0.56.6
+                  Strict, 10.0.26.2
+                  Strict, 10.255.0.2
+        ```
+
+        - P1 で `show running-config mpls traffic-eng`。P2 向けのインターフェイス(`interface GigabitEthernet0/0/0/1`)の下に、
+          自分の値の `attribute-flags` の行があること。
+
+        - PE1 で `show mpls traffic-eng topology brief`。`MPLS TE Id: 10.255.0.3` の下の `Nbr Intf Address:10.0.34.4` のリンクが
+          `Attribute Flags:` に自分の値、`MPLS TE Id: 10.255.0.4` の下の `Nbr Intf Address:10.0.34.3` のリンクが `Attribute Flags: 0x0` であること。
+        - PE1 で `show mpls traffic-eng tunnels 20 detail`。`Oper: up`、`path weight 60` で、ホップに `Strict, 10.0.34.4` が無いこと。
+          `Bandwidth:    30000 kbps (CT0)` の行の末尾の `Affinity:` が、自分の値とマスクであること。
+
+        **2. 流して数える**(CE1・PE1)
+
+        - CE1 で `ping 172.16.2.1 source 172.16.1.1 repeat 100`。成功率が 100 percent であること。
+        - PE1 の `show route 172.16.2.0/24` が引き続き `via tunnel-te10` で、`show mpls traffic-eng tunnels 20 detail` が `Out Packets: 0` であること。
+
+        **3. 届いた先を見る**(CE1、次に P3・PE1)
+
+        - CE1 の `traceroute 172.16.2.1 source 172.16.1.1 probe 1 timeout 1` が P3 と P4 を通ること。例:
+
+        ```
+          1 172.16.1.254 2 msec
+          2 10.0.15.5 [MPLS: Label 19 Exp 0] 2 msec
+          3 10.0.56.6 [MPLS: Label 17 Exp 0] 2 msec
+          4 10.0.26.2 2 msec
+          5 172.16.2.1 3 msec
+        ```
+
+        - 続いて控えの動作を試します。P3 で `configure terminal` → `interface Ethernet0/2` → `shutdown` → `end`。
+        - PE1 で `show mpls traffic-eng tunnels 10 detail` を読み直し、dynamic の option に `(Basis for Setup` が付いたら、CE1 からもう一度
+          ping します。このリンクが落ちている間、tunnel-te20 には印を避ける道がないので、読むのは tunnel-te10 だけです。
+        - **必ず戻します。** P3 で `configure terminal` → `interface Ethernet0/2` → `no shutdown` → `end`。30 秒ほど待って PE1 で
+          `mpls traffic-eng reoptimize`、20 秒ほど待ってもう一度実行します。tunnel-te10 の `In-use path-option` が明示経路の option に戻り、
+          tunnel-te20 が `Oper: up` であること。
+
+        **4. 壊していないか**(PE1・CE1)
+
+        - PE1 に、アフィニティを設定しない試しのトンネルを作ります。例: `interface tunnel-te99` に `ipv4 unnumbered Loopback0`、
+          `destination 10.255.0.2`、`signalled-bandwidth 1000`、`path-option 10 dynamic`。`show mpls traffic-eng tunnels 99 detail` が
+          `Oper: up` で、ホップに `Strict, 10.0.34.4` があること。確かめたら `no interface tunnel-te99` で消します。
+          `show mpls traffic-eng topology path` はこのトンネルの代わりになりません。`affinity` を付けないと印を見ずに計算します
+          (`Affinity: 0x0/0x0`)。
+        - PE2 の `show mpls traffic-eng tunnels 10 detail` が up のままで、CE1 から CE2 へ届くこと。
+    solution:
+      en: |
+        On PE1:
+        configure
+         explicit-path name VIA-P3-P4
+          index 10 next-address strict ipv4 unicast 10.0.15.5
+          index 20 next-address strict ipv4 unicast 10.0.56.6
+          index 30 next-address strict ipv4 unicast 10.0.26.2
+         root
+         interface tunnel-te10
+          path-option 5 explicit name VIA-P3-P4
+         commit
+        end
+        mpls traffic-eng reoptimize 10
+        On P1:
+        configure
+         mpls traffic-eng interface GigabitEthernet0/0/0/1
+          attribute-flags 0x40000
+         commit
+        end
+        On PE1:
+        configure
+         interface tunnel-te20
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.2
+          signalled-bandwidth 30000
+          affinity 0x0 mask 0x40000
+          path-option 10 dynamic
+         commit
+        end
+        Path options are tried in number order, so option 5 is used while it works and option 10 takes over when it does not. An LSP
+        that is already up does not move just because a lower-numbered option was added, so `mpls traffic-eng reoptimize 10`
+        (EXEC mode) moves it. The mark on P1's interface describes P1→P2 only. A tunnel with no affinity configured uses `0x0/0xffff`,
+        which checks the low 16 bits; 0x40000 is outside that mask, so only a tunnel whose mask includes this bit avoids the link.
+        The value is your choice, as long as it is outside the low 16 bits (0x10000 to 0x80000000) and the mask of tunnel-te20
+        includes it. A bit from 0x1 to 0x8000 is also avoided by every tunnel with no affinity configured, which breaks the last
+        requirement.
+        Allow about 10 seconds after the commit on P1, so that the mark reaches PE1 before tunnel-te20 is created.
+      ja: |
+        On PE1:
+        configure
+         explicit-path name VIA-P3-P4
+          index 10 next-address strict ipv4 unicast 10.0.15.5
+          index 20 next-address strict ipv4 unicast 10.0.56.6
+          index 30 next-address strict ipv4 unicast 10.0.26.2
+         root
+         interface tunnel-te10
+          path-option 5 explicit name VIA-P3-P4
+         commit
+        end
+        mpls traffic-eng reoptimize 10
+        On P1:
+        configure
+         mpls traffic-eng interface GigabitEthernet0/0/0/1
+          attribute-flags 0x40000
+         commit
+        end
+        On PE1:
+        configure
+         interface tunnel-te20
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.2
+          signalled-bandwidth 30000
+          affinity 0x0 mask 0x40000
+          path-option 10 dynamic
+         commit
+        end
+        path-option は番号順に試すので、option 5 が使える間は option 5、使えなくなると option 10 です。動いている LSP が、番号の小さい option を
+        足しただけで移ると当てにはできないので、`mpls traffic-eng reoptimize 10`(EXEC モード)で移します。P1 のインターフェイスの印が表すのは
+        P1→P2 だけです。アフィニティを設定していないトンネルは `0x0/0xffff` で下位 16 ビットを見ます。0x40000 はこのマスクの外なので、マスクに
+        このビットを入れたトンネルだけがリンクを避けます。値は任意ですが、下位 16 ビットの外(0x10000〜0x80000000)から選び、tunnel-te20 の
+        マスクにそのビットを入れます。0x1〜0x8000 のビットは、アフィニティを設定していないトンネルもすべて避けるので、最後の要件を満たしません。
+        印が PE1 に届くように、P1 のコミットから 10 秒ほど置いて tunnel-te20 を作ります。
+
+  - id: m15t4
+    title: { en: "M15-4  Two tunnels compete for one path", ja: "M15-4  2 本のトンネルで 1 つの道を取り合う" }
+    check: m15t4
+    read: [g4-m15-constraints#s2-2, g4-m15-constraints#s2-5, g4-m15-constraints#s2-6, g4-m15-constraints#s3-1, g4-m15-constraints#s3-3]
+    hints:
+      - en: "Add up what the two tunnels ask for and compare it with what one link can reserve. A tunnel has two priorities, and 0 is the strongest: one is used when it is being set up, the other while it holds its place. Which tunnel's which priority is compared with which? Looking for better paths on a schedule is a setting of the head end, not of a tunnel."
+        ja: "2 本が求める帯域を足して、1 本のリンクで予約できる量と比べてください。トンネルは優先度を 2 つ持ち、0 が最も強い値です。1 つは張る時に、もう 1 つは張った後に使います。どちらのトンネルのどちらの優先度が、何と比べられるのかを考えてください。定期的により良い道を探すのは、トンネルではなくヘッドエンドの設定です。"
+      - en: "`show mpls traffic-eng tunnels 40 detail` and `50 detail` (`Priority`, `path weight`, the `Strict` hops, `Last Signalled Error`), `show rsvp interface` on P1, `show isis database verbose P1.00-00` on P3 (`Global Pool BW Unreserved`), `show running-config mpls traffic-eng` on PE1. Guide: MPLS Command Reference for Cisco ASR 9000 Series Routers (`priority`, `reoptimize`)."
+        ja: "`show mpls traffic-eng tunnels 40 detail` と `50 detail`(`Priority`・`path weight`・`Strict` のホップ・`Last Signalled Error`)、P1 の `show rsvp interface`、P3 の `show isis database verbose P1.00-00`(`Global Pool BW Unreserved`)、PE1 の `show running-config mpls traffic-eng`。ガイド: MPLS Command Reference for Cisco ASR 9000 Series Routers(`priority`・`reoptimize`)。"
+      - en: "PE1: `interface tunnel-te50` with `ipv4 unnumbered Loopback0`, `destination 10.255.0.2`, `signalled-bandwidth 120000` and `path-option 10 dynamic`. After it is up, `interface tunnel-te40` with the same first two lines, `signalled-bandwidth 100000`, `priority 4 4` and `path-option 10 dynamic`. Then `mpls traffic-eng` → `reoptimize 300`."
+        ja: "PE1: `interface tunnel-te50` に `ipv4 unnumbered Loopback0`、`destination 10.255.0.2`、`signalled-bandwidth 120000`、`path-option 10 dynamic`。それが up したら、`interface tunnel-te40` に同じ先頭 2 行と `signalled-bandwidth 100000`、`priority 4 4`、`path-option 10 dynamic`。そして `mpls traffic-eng` → `reoptimize 300`。"
+    verify:
+      en: |
+        **1. Is it in?** (PE1)
+
+        - `show mpls traffic-eng tunnels 40 detail` and `show mpls traffic-eng tunnels 50 detail`: both `Oper: up`, with these lines
+          (first tunnel-te40, then tunnel-te50):
+
+        ```
+            Bandwidth:   100000 kbps (CT0) Priority:  4  4 Affinity: 0x0/0xffff
+            Bandwidth:   120000 kbps (CT0) Priority:  7  7 Affinity: 0x0/0xffff
+        ```
+
+        - `show running-config mpls traffic-eng` shows `reoptimize 300`.
+
+        **2. Send and count** (P1, P3)
+
+        - These two tunnels carry no customer traffic, so count the reservations. `show rsvp interface` on P1: `Allocated` on
+          GigabitEthernet0/0/0/1 (toward P2) is `100M` after this task and `130M` after M15-5, which adds 30 Mbps.
+          `show ip rsvp interface` on P3: `allocated` on Et0/2 (toward P4) is `170M` (20 + 30 + 120). Example (after all five tasks):
+
+        ```
+        GigabitEthernet0/0/0/1           200M           200M          130M ( 65%)            0
+        Et0/2        ena        170M       200M     200M     0
+        ```
+
+        - `show isis database verbose P1.00-00` on P3, under `IS-Extended P2.00`: `Global Pool BW Unreserved` drops by 100 Mbps from
+          `[3]` down to `[7]` and stays at 200 Mbps for `[0]` to `[2]`. Example (after all five tasks, so `[7]` is also 30 Mbps lower):
+
+        ```
+              [0]:   200000 kbits/sec, [1]:   200000 kbits/sec
+              [2]:   200000 kbits/sec, [3]:   100000 kbits/sec
+              [4]:   100000 kbits/sec, [5]:   100000 kbits/sec
+              [6]:   100000 kbits/sec, [7]:    70000 kbits/sec
+        ```
+
+        **3. Look where it arrives** (PE1)
+
+        - tunnel-te40: `path weight 30` and the hops 10.0.13.3, 10.0.34.4, 10.0.24.2, 10.255.0.2.
+        - tunnel-te50: `path weight 60` and the hops 10.0.15.5, 10.0.56.6, 10.0.26.2, 10.255.0.2.
+        - If tunnel-te50 was up first, its `Last Signalled Error` keeps a record like the one below even though the tunnel is up again.
+          Read `Oper` first.
+
+        ```
+            Last Signalled Error : Mon Nov 23 11:56:46 2026
+              Info: [12] PathErr(2,5)-(Error: Admin (2), Suberror: flow preempted (5)) at 10.255.0.1
+        ```
+
+        **4. Did anything else break?** (PE1, CE1)
+
+        - `show mpls traffic-eng tunnels brief` on PE1: tunnel-te10, 20, 40 and 50 all read `up  up`.
+        - `In-use path-option` of tunnel-te10 is still the explicit option.
+        - `ping 172.16.2.1 source 172.16.1.1 repeat 5 timeout 1` on CE1: `Success rate is 100 percent`.
+      ja: |
+        **1. 入ったか**(PE1)
+
+        - `show mpls traffic-eng tunnels 40 detail` と `show mpls traffic-eng tunnels 50 detail`。どちらも `Oper: up` で、次の行があること
+          (先が tunnel-te40、後が tunnel-te50):
+
+        ```
+            Bandwidth:   100000 kbps (CT0) Priority:  4  4 Affinity: 0x0/0xffff
+            Bandwidth:   120000 kbps (CT0) Priority:  7  7 Affinity: 0x0/0xffff
+        ```
+
+        - `show running-config mpls traffic-eng` に `reoptimize 300` があること。
+
+        **2. 流して数える**(P1・P3)
+
+        - この 2 本は顧客のトラフィックを運ばないので、予約を数えます。P1 の `show rsvp interface` で、GigabitEthernet0/0/0/1(P2 向け)の
+          `Allocated` が、この課題の後は `100M`、30 Mbps が足される M15-5 の後は `130M` であること。P3 の `show ip rsvp interface` で、
+          Et0/2(P4 向け)の `allocated` が `170M`(20 + 30 + 120)であること。例(全課題の後):
+
+        ```
+        GigabitEthernet0/0/0/1           200M           200M          130M ( 65%)            0
+        Et0/2        ena        170M       200M     200M     0
+        ```
+
+        - P3 で `show isis database verbose P1.00-00`。`IS-Extended P2.00` の `Global Pool BW Unreserved` が、`[3]` から `[7]` で 100 Mbps
+          減り、`[0]`〜`[2]` は 200 Mbps のままであること。例(全課題の後なので、`[7]` はさらに 30 Mbps 少ない):
+
+        ```
+              [0]:   200000 kbits/sec, [1]:   200000 kbits/sec
+              [2]:   200000 kbits/sec, [3]:   100000 kbits/sec
+              [4]:   100000 kbits/sec, [5]:   100000 kbits/sec
+              [6]:   100000 kbits/sec, [7]:    70000 kbits/sec
+        ```
+
+        **3. 届いた先を見る**(PE1)
+
+        - tunnel-te40: `path weight 30` で、ホップが 10.0.13.3、10.0.34.4、10.0.24.2、10.255.0.2。
+        - tunnel-te50: `path weight 60` で、ホップが 10.0.15.5、10.0.56.6、10.0.26.2、10.255.0.2。
+        - tunnel-te50 が先に上がっていた場合、`Last Signalled Error` には、トンネルが up に戻った後も次のような記録が残ります。先に `Oper` を読みます。
+
+        ```
+            Last Signalled Error : Mon Nov 23 11:56:46 2026
+              Info: [12] PathErr(2,5)-(Error: Admin (2), Suberror: flow preempted (5)) at 10.255.0.1
+        ```
+
+        **4. 壊していないか**(PE1・CE1)
+
+        - PE1 の `show mpls traffic-eng tunnels brief` で、tunnel-te10・20・40・50 がすべて `up  up` であること。
+        - tunnel-te10 の `In-use path-option` が引き続き明示経路の option であること。
+        - CE1 で `ping 172.16.2.1 source 172.16.1.1 repeat 5 timeout 1` が `Success rate is 100 percent` であること。
+    solution:
+      en: |
+        On PE1:
+        configure
+         interface tunnel-te50
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.2
+          signalled-bandwidth 120000
+          path-option 10 dynamic
+         commit
+        end
+        On PE1:
+        configure
+         interface tunnel-te40
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.2
+          signalled-bandwidth 100000
+          priority 4 4
+          path-option 10 dynamic
+         root
+         mpls traffic-eng reoptimize 300
+         commit
+        end
+        Each link can reserve 200 Mbps and the two tunnels ask for 220 Mbps, so only one fits on the path through P1 and P2. Priority 0
+        is the highest. A new LSP can preempt an existing one when its setup number is lower than the other's hold number, so
+        tunnel-te40 (setup 4) pushes tunnel-te50 (hold 7) off the path, and tunnel-te50 comes back on the path through P3 and P4.
+        Commit tunnel-te50 first and allow about 15 seconds before tunnel-te40. `reoptimize 300` makes PE1 recalculate its tunnels
+        every 300 seconds (the default is 3600).
+      ja: |
+        On PE1:
+        configure
+         interface tunnel-te50
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.2
+          signalled-bandwidth 120000
+          path-option 10 dynamic
+         commit
+        end
+        On PE1:
+        configure
+         interface tunnel-te40
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.2
+          signalled-bandwidth 100000
+          priority 4 4
+          path-option 10 dynamic
+         root
+         mpls traffic-eng reoptimize 300
+         commit
+        end
+        各リンクで予約できるのは 200 Mbps で、2 本の合計は 220 Mbps なので、P1 と P2 を通る道には 1 本しか入りません。優先度は 0 が最高です。
+        新しい LSP のセットアップの数値が既存の LSP のホールドの数値より小さいと、既存の LSP を押しのけます。tunnel-te40(セットアップ 3)が
+        tunnel-te50(ホールド 7)をこの道から押し出し、tunnel-te50 は P3 と P4 を通る道で戻ります。先に tunnel-te50 をコミットし、15 秒ほど
+        置いて tunnel-te40 を入れます。`reoptimize 300` で、PE1 は 300 秒ごとにトンネルを計算し直します(既定は 3600 秒)。
+
+  - id: m15t5
+    title: { en: "M15-5  Protect the premium service with Fast Reroute", ja: "M15-5  プレミアム サービスを Fast Reroute で守る" }
+    check: m15t5
+    read: [g2-m15-rsvp-tunnel#s2-8, g6-m15-frr#s2-1, g6-m15-frr#s2-2, g6-m15-frr#s2-4, g6-m15-frr#s2-5, g6-m15-frr#s3-1, g6-m15-frr#s3-3]
+    hints:
+      - en: "Separate who asks from who repairs. The head end only requests protection; the router just before the failure (the PLR) repairs, using a backup tunnel prepared in advance. Where a backup ends decides what it protects: the next hop or the next-next hop. A backup must not cross the thing it protects."
+        ja: "求める側と直す側を分けて考えてください。ヘッドエンドは保護を要求するだけで、直すのは故障のすぐ手前のルータ(PLR)で、前もって用意したバックアップ トンネルを使います。バックアップの終点が、守るものを決めます(ネクスト ホップか、ネクスト ネクスト ホップか)。バックアップは、自分が守るものを通ってはいけません。"
+      - en: "`show mpls traffic-eng tunnels 30 detail` (`Protection Desired`), `show mpls traffic-eng fast-reroute database` (`Ready` or `Active`, the labels) and `show mpls traffic-eng tunnels protection` (`nhop` or `nnhop`) on PE1 and P1, `show route 172.17.2.0/24` on PE1. Guides: MPLS Configuration Guide for Cisco ASR 9000 Series Routers, 'Implementing MPLS Traffic Engineering'; MPLS Command Reference for Cisco ASR 9000 Series Routers (`fast-reroute`, `backup-path`)."
+        ja: "PE1 と P1 で `show mpls traffic-eng tunnels 30 detail`(`Protection Desired`)、`show mpls traffic-eng fast-reroute database`(`Ready` か `Active` か・ラベル)、`show mpls traffic-eng tunnels protection`(`nhop` か `nnhop` か)。PE1 の `show route 172.17.2.0/24`。ガイド: MPLS Configuration Guide for Cisco ASR 9000 Series Routers の「Implementing MPLS Traffic Engineering」、MPLS Command Reference for Cisco ASR 9000 Series Routers(`fast-reroute`・`backup-path`)。"
+      - en: "PE1: an explicit path through 10.0.13.3, 10.0.34.4, 10.0.24.2; `interface tunnel-te30` with `signalled-bandwidth 30000`, `fast-reroute protect node` and `path-option 10 explicit name <name>`; `router static address-family ipv4 unicast 172.17.2.0/24 tunnel-te30`; a backup `interface tunnel-te104` to 10.255.0.4 on an explicit path through 10.0.15.5, 10.0.56.6, 10.0.46.4; `mpls traffic-eng` → `interface GigabitEthernet0/0/0/0` → `backup-path tunnel-te 104`. P1: a backup `interface tunnel-te102` to 10.255.0.4 on an explicit path through 10.0.35.5, 10.0.56.6, 10.0.46.4; `mpls traffic-eng` → `interface GigabitEthernet0/0/0/1` → `backup-path tunnel-te 102`. No `signalled-bandwidth` on the backups."
+        ja: "PE1: 10.0.13.3、10.0.34.4、10.0.24.2 を通る明示経路。`interface tunnel-te30` に `signalled-bandwidth 30000`、`fast-reroute protect node`、`path-option 10 explicit name <名前>`。`router static address-family ipv4 unicast 172.17.2.0/24 tunnel-te30`。10.0.15.5、10.0.56.6、10.0.46.4 を通る明示経路で 10.255.0.4 へ向かうバックアップ `interface tunnel-te104`。`mpls traffic-eng` → `interface GigabitEthernet0/0/0/0` → `backup-path tunnel-te 104`。P1: 10.0.35.5、10.0.56.6、10.0.46.4 を通る明示経路で 10.255.0.4 へ向かうバックアップ `interface tunnel-te102`。`mpls traffic-eng` → `interface GigabitEthernet0/0/0/1` → `backup-path tunnel-te 102`。バックアップに `signalled-bandwidth` は入れません。"
+    verify:
+      en: |
+        **1. Is it in?** (PE1, P1)
+
+        - `show mpls traffic-eng tunnels 30 detail` on PE1: `Oper: up`, `Bandwidth: 30000 kbps`, the strict hops 10.0.13.3, 10.0.34.4,
+          10.0.24.2, 10.255.0.2, and this line:
+
+        ```
+            Fast Reroute: Enabled, Protection Desired: Node
+        ```
+
+        - `show route 172.17.2.0/24` on PE1:
+
+        ```
+        Routing entry for 172.17.2.0/24
+          Known via "static", distance 1, metric 0 (connected)
+          Installed Nov 23 11:41:46.384 for 00:17:07
+          Routing Descriptor Blocks
+            directly connected, via tunnel-te30
+              Route metric is 0
+          No advertising protos.
+        ```
+
+        - `show mpls traffic-eng fast-reroute database` on PE1 and on P1: the status is `Ready`. Example (first PE1, then P1; the labels
+          change each time the LSP is signaled):
+
+        ```
+        tt30         Gi0/0/0/0:24010    tt104:24010        Ready
+        10.255.0.1 30 [14]               24010    Gi0/0/0/1:24010    tt102:24010        Ready
+        ```
+
+        - `show mpls traffic-eng tunnels protection`: on PE1, tunnel-te30 has a backup `to LSP nnhop`; on P1, a backup `to LSP nhop`.
+
+        ```
+             Backup tunnel-te104 to LSP nnhop
+             Backup tunnel-te102 to LSP nhop
+        ```
+
+        - `show running-config interface tunnel-te<backup>` on PE1 and P1 has no `signalled-bandwidth` line.
+
+        **2. Send and count** (CE1)
+
+        - `ping 172.17.2.1 source 172.16.1.1 repeat 5 timeout 1` on CE1: `Success rate is 100 percent`.
+
+        **3. Look where it arrives** (make each failure yourself, one at a time)
+
+        Use `shutdown` on the interface as written here: stopping the link in CML does not bring the IOS XR interface down. Do not
+        read the millisecond values in the traceroute as a switchover time. Read the state and the labels.
+
+        *Failure A: the link from P1 to P2*
+
+        - On P1: `configure` → `interface GigabitEthernet0/0/0/1` → `shutdown` → `commit` → `end`.
+        - `show mpls traffic-eng fast-reroute database` on P1: the status is `Active` and the physical interface has left the row.
+
+        ```
+        10.255.0.1 30 [14]               24010    tt102:24010                           Active
+        ```
+
+        - `traceroute 172.17.2.1 source 172.16.1.1 probe 1 timeout 1` on CE1: P3 and P4 show two labels.
+
+        ```
+          1 172.16.1.254 2 msec
+          2 10.0.13.3 [MPLS: Label 24010 Exp 0] 4 msec
+          3 10.0.35.5 [MPLS: Labels 18/24010 Exp 0] 3 msec
+          4 10.0.56.6 [MPLS: Labels 18/24010 Exp 0] 3 msec
+          5 10.0.46.4 [MPLS: Label 24010 Exp 0] 3 msec
+          6 10.0.24.2 3 msec
+          7 172.16.2.1 3 msec
+        ```
+
+        - **Put it back.** On P1: `configure` → `interface GigabitEthernet0/0/0/1` → `no shutdown` → `commit` → `end`. Wait about 30
+          seconds, run `mpls traffic-eng reoptimize` on PE1, wait about 20 seconds and run it again. Go through step 4 before Failure B.
+
+        *Failure B: the link from PE1 to P1*
+
+        - On PE1: `configure` → `interface GigabitEthernet0/0/0/0` → `shutdown` → `commit` → `end`.
+        - `show mpls traffic-eng fast-reroute database` on PE1:
+
+        ```
+        tt30         tt104:24006                           Active
+        ```
+
+        - The same traceroute on CE1: the path goes from PE1 to P3 with two labels and does not cross P1.
+
+        ```
+          1 172.16.1.254 3 msec
+          2 10.0.15.5 [MPLS: Labels 23/24006 Exp 0] 3 msec
+          3 10.0.56.6 [MPLS: Labels 23/24006 Exp 0] 2 msec
+          4 10.0.46.4 [MPLS: Label 24006 Exp 0] 2 msec
+          5 10.0.24.2 2 msec
+          6 172.16.2.1 3 msec
+        ```
+
+        - **Put it back.** On PE1: `configure` → `interface GigabitEthernet0/0/0/0` → `no shutdown` → `commit` → `end`. Wait about 30
+          seconds, run `mpls traffic-eng reoptimize` on PE1, wait about 20 seconds and run it again.
+
+        **4. Did anything else break?** (PE1, P1, P3, CE1)
+
+        After each failure, wait until all of this holds. tunnel-te50 can go down for a while before it comes back.
+
+        - `show running-config interface GigabitEthernet0/0/0/1` on P1 and `show running-config interface GigabitEthernet0/0/0/0` on PE1:
+          no `shutdown` line.
+        - `show mpls traffic-eng tunnels brief` on PE1: every tunnel reads `up  up`.
+        - The hops of tunnel-te40 and tunnel-te30 start with `Strict, 10.0.13.3`; those of tunnel-te10 and tunnel-te50 start with
+          `Strict, 10.0.15.5`.
+        - `show mpls traffic-eng fast-reroute database` on PE1 and on P1: `Ready` again.
+        - `show ip route 172.17.2.0` on P3: no route. The static route stays on PE1.
+        - `ping 172.17.2.1 source 172.16.1.1 repeat 5 timeout 1` on CE1: `Success rate is 100 percent`.
+      ja: |
+        **1. 入ったか**(PE1・P1)
+
+        - PE1 で `show mpls traffic-eng tunnels 30 detail`。`Oper: up`、`Bandwidth: 30000 kbps`、strict のホップが 10.0.13.3、10.0.34.4、
+          10.0.24.2、10.255.0.2 で、次の行があること。
+
+        ```
+            Fast Reroute: Enabled, Protection Desired: Node
+        ```
+
+        - PE1 で `show route 172.17.2.0/24`:
+
+        ```
+        Routing entry for 172.17.2.0/24
+          Known via "static", distance 1, metric 0 (connected)
+          Installed Nov 23 11:41:46.384 for 00:17:07
+          Routing Descriptor Blocks
+            directly connected, via tunnel-te30
+              Route metric is 0
+          No advertising protos.
+        ```
+
+        - PE1 と P1 で `show mpls traffic-eng fast-reroute database`。状態が `Ready` であること。例(先が PE1、後が P1。ラベルは LSP を張り直すたびに
+          変わります):
+
+        ```
+        tt30         Gi0/0/0/0:24010    tt104:24010        Ready
+        10.255.0.1 30 [14]               24010    Gi0/0/0/1:24010    tt102:24010        Ready
+        ```
+
+        - `show mpls traffic-eng tunnels protection`。PE1 では tunnel-te30 のバックアップが `to LSP nnhop`、P1 では `to LSP nhop` であること。
+
+        ```
+             Backup tunnel-te104 to LSP nnhop
+             Backup tunnel-te102 to LSP nhop
+        ```
+
+        - PE1 と P1 の `show running-config interface tunnel-te<バックアップの番号>` に `signalled-bandwidth` の行が無いこと。
+
+        **2. 流して数える**(CE1)
+
+        - CE1 で `ping 172.17.2.1 source 172.16.1.1 repeat 5 timeout 1` が `Success rate is 100 percent` であること。
+
+        **3. 届いた先を見る**(故障を自分で 1 つずつ起こす)
+
+        故障は、ここに書いたインターフェイスの `shutdown` で起こします。CML でリンクを止めても、IOS XR のインターフェイスは落ちません。
+        traceroute の ms の値を切り替えの時間として読まないでください。読むのは状態とラベルです。
+
+        *故障 A: P1 から P2 へのリンク*
+
+        - P1 で `configure` → `interface GigabitEthernet0/0/0/1` → `shutdown` → `commit` → `end`。
+        - P1 で `show mpls traffic-eng fast-reroute database`。状態が `Active` で、行から物理インターフェイスが消えていること。
+
+        ```
+        10.255.0.1 30 [14]               24010    tt102:24010                           Active
+        ```
+
+        - CE1 で `traceroute 172.17.2.1 source 172.16.1.1 probe 1 timeout 1`。P3 と P4 にラベルが 2 枚出ること。
+
+        ```
+          1 172.16.1.254 2 msec
+          2 10.0.13.3 [MPLS: Label 24010 Exp 0] 4 msec
+          3 10.0.35.5 [MPLS: Labels 18/24010 Exp 0] 3 msec
+          4 10.0.56.6 [MPLS: Labels 18/24010 Exp 0] 3 msec
+          5 10.0.46.4 [MPLS: Label 24010 Exp 0] 3 msec
+          6 10.0.24.2 3 msec
+          7 172.16.2.1 3 msec
+        ```
+
+        - **必ず戻します。** P1 で `configure` → `interface GigabitEthernet0/0/0/1` → `no shutdown` → `commit` → `end`。30 秒ほど待って PE1 で
+          `mpls traffic-eng reoptimize`、20 秒ほど待ってもう一度実行します。故障 B の前に手順 4 を確かめます。
+
+        *故障 B: PE1 から P1 へのリンク*
+
+        - PE1 で `configure` → `interface GigabitEthernet0/0/0/0` → `shutdown` → `commit` → `end`。
+        - PE1 で `show mpls traffic-eng fast-reroute database`:
+
+        ```
+        tt30         tt104:24006                           Active
+        ```
+
+        - CE1 で同じ traceroute。PE1 の次が P3 でラベルが 2 枚あり、P1 を通らないこと。
+
+        ```
+          1 172.16.1.254 3 msec
+          2 10.0.15.5 [MPLS: Labels 23/24006 Exp 0] 3 msec
+          3 10.0.56.6 [MPLS: Labels 23/24006 Exp 0] 2 msec
+          4 10.0.46.4 [MPLS: Label 24006 Exp 0] 2 msec
+          5 10.0.24.2 2 msec
+          6 172.16.2.1 3 msec
+        ```
+
+        - **必ず戻します。** PE1 で `configure` → `interface GigabitEthernet0/0/0/0` → `no shutdown` → `commit` → `end`。30 秒ほど待って PE1 で
+          `mpls traffic-eng reoptimize`、20 秒ほど待ってもう一度実行します。
+
+        **4. 壊していないか**(PE1・P1・P3・CE1)
+
+        故障のたびに、次がすべてそろうまで待ちます。tunnel-te50 は、いったん down になってから戻ることがあります。
+
+        - P1 の `show running-config interface GigabitEthernet0/0/0/1` と PE1 の `show running-config interface GigabitEthernet0/0/0/0` に
+          `shutdown` の行が無いこと。
+        - PE1 の `show mpls traffic-eng tunnels brief` で、すべてのトンネルが `up  up` であること。
+        - tunnel-te40 と tunnel-te30 のホップが `Strict, 10.0.13.3` から、tunnel-te10 と tunnel-te50 のホップが `Strict, 10.0.15.5` から始まること。
+        - PE1 と P1 の `show mpls traffic-eng fast-reroute database` が `Ready` に戻っていること。
+        - P3 の `show ip route 172.17.2.0` に経路が無いこと。スタティック ルートは PE1 の中だけです。
+        - CE1 で `ping 172.17.2.1 source 172.16.1.1 repeat 5 timeout 1` が `Success rate is 100 percent` であること。
+    solution:
+      en: |
+        On PE1:
+        configure
+         explicit-path name VIA-P1-P2
+          index 10 next-address strict ipv4 unicast 10.0.13.3
+          index 20 next-address strict ipv4 unicast 10.0.34.4
+          index 30 next-address strict ipv4 unicast 10.0.24.2
+         root
+         interface tunnel-te30
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.2
+          signalled-bandwidth 30000
+          fast-reroute protect node
+          path-option 10 explicit name VIA-P1-P2
+         root
+         router static address-family ipv4 unicast 172.17.2.0/24 tunnel-te30
+         root
+         explicit-path name BK-NNHOP-P2
+          index 10 next-address strict ipv4 unicast 10.0.15.5
+          index 20 next-address strict ipv4 unicast 10.0.56.6
+          index 30 next-address strict ipv4 unicast 10.0.46.4
+         root
+         interface tunnel-te104
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.4
+          path-option 10 explicit name BK-NNHOP-P2
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/0
+          backup-path tunnel-te 104
+         commit
+        end
+        On P1:
+        configure
+         explicit-path name BK-NHOP-P2
+          index 10 next-address strict ipv4 unicast 10.0.35.5
+          index 20 next-address strict ipv4 unicast 10.0.56.6
+          index 30 next-address strict ipv4 unicast 10.0.46.4
+         root
+         interface tunnel-te102
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.4
+          path-option 10 explicit name BK-NHOP-P2
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/1
+          backup-path tunnel-te 102
+         commit
+        end
+        `fast-reroute protect node` only asks for protection; what each router offers depends on the backup configured on it. P1's
+        backup ends at P2, its next hop, so it protects the link. PE1's backup ends at P2, its next-next hop, so it protects against
+        the failure of P1 and needs an explicit path, because the shortest path from PE1 to P2 crosses P1. `backup-path` goes under
+        the interface through which the protected LSP leaves. With no `signalled-bandwidth`, the backups reserve nothing. The static
+        route sends only 172.17.2.0/24 into tunnel-te30 and is not advertised into IS-IS.
+      ja: |
+        On PE1:
+        configure
+         explicit-path name VIA-P1-P2
+          index 10 next-address strict ipv4 unicast 10.0.13.3
+          index 20 next-address strict ipv4 unicast 10.0.34.4
+          index 30 next-address strict ipv4 unicast 10.0.24.2
+         root
+         interface tunnel-te30
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.2
+          signalled-bandwidth 30000
+          fast-reroute protect node
+          path-option 10 explicit name VIA-P1-P2
+         root
+         router static address-family ipv4 unicast 172.17.2.0/24 tunnel-te30
+         root
+         explicit-path name BK-NNHOP-P2
+          index 10 next-address strict ipv4 unicast 10.0.15.5
+          index 20 next-address strict ipv4 unicast 10.0.56.6
+          index 30 next-address strict ipv4 unicast 10.0.46.4
+         root
+         interface tunnel-te104
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.4
+          path-option 10 explicit name BK-NNHOP-P2
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/0
+          backup-path tunnel-te 104
+         commit
+        end
+        On P1:
+        configure
+         explicit-path name BK-NHOP-P2
+          index 10 next-address strict ipv4 unicast 10.0.35.5
+          index 20 next-address strict ipv4 unicast 10.0.56.6
+          index 30 next-address strict ipv4 unicast 10.0.46.4
+         root
+         interface tunnel-te102
+          ipv4 unnumbered Loopback0
+          destination 10.255.0.4
+          path-option 10 explicit name BK-NHOP-P2
+         root
+         mpls traffic-eng interface GigabitEthernet0/0/0/1
+          backup-path tunnel-te 102
+         commit
+        end
+        `fast-reroute protect node` は保護を要求するだけで、各ルータが何を提供するかは、そこに設定したバックアップで決まります。P1 のバックアップは
+        ネクスト ホップの P2 で終わるのでリンクを守ります。PE1 のバックアップはネクスト ネクスト ホップの P2 で終わるので P1 の故障を守り、PE1 から
+        P2 への最短経路は P1 を通るため、明示経路が要ります。`backup-path` は、保護する LSP が出ていくインターフェイスの下に書きます。
+        `signalled-bandwidth` が無いので、バックアップは何も予約しません。スタティック ルートは 172.17.2.0/24 だけを tunnel-te30 へ入れ、IS-IS には広告されません。

@@ -1,0 +1,38 @@
+# M15-1: TE の土台。白紙= TE なし → 0 点(3 つ目も TE のトポロジを条件にした)。
+# 確認は poc/xr/gen_grading_xrt18.py で組んだ(中身を直したら組み直す)。道具= topologies/te_probe.py。
+problem: XRT-18
+total_points: 100
+checks:
+- name: M15-1 All six core routers and all eight core links are in the TE topology (seen from PE1 and from P3)
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng topology brief' --step 'show:P3:show mpls traffic-eng topology brief'
+  raw:
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.1 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.2 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.3 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.4 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.5 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.6 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?(?:Link\[\d+\]:Point-to-Point[\s\S]*?){16}'
+  - regex: '== SHOW P3: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?(?:link\[\d+\]: Point-to-Point[\s\S]*?){16}'
+  points: 50
+- name: M15-1 Every core link advertises 200 Mbps of reservable bandwidth
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:P3:show isis database verbose'
+  raw:
+  - regex: '(?:Reservable Global Pool BW: 200000 kbits/sec[\s\S]*?){16}'
+  - not_regex: 'Reservable Global Pool BW: (?!200000 )'
+  points: 30
+- name: M15-1 IS-IS is still up and CE1 still reaches CE2
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:P3:show isis neighbors' --step 'show:P4:show isis neighbors' --step 'show:P3:show mpls traffic-eng topology brief' --step 'show:CE1:ping
+    172.16.2.1 source 172.16.1.1 repeat 5 timeout 1'
+  raw:
+  - regex: '== SHOW P3: show\ isis\ neighbors\n(?:(?!== )[\s\S])*?(?:\bUP\b[\s\S]*?){3}'
+  - regex: '== SHOW P4: show\ isis\ neighbors\n(?:(?!== )[\s\S])*?(?:\bUP\b[\s\S]*?){3}'
+  - regex: '== SHOW P3: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id:10\.255\.0\.1 '
+  - regex: Success rate is 100 percent
+  points: 20

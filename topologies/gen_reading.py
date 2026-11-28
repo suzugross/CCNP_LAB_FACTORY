@@ -106,6 +106,9 @@
   → 出力先に book.json(ポータルが読む一覧用のメタ。節の一覧 sections・ページ題名 page_titles・「やってみる」tries も)も書く
   ★節の目印(BL-252): h2/h3 に言語に依らない data-sec="s<n>" / "s<n>-<m>" を振る。`<ページ>.html#s2` で表示中の版の節へ飛ぶ。
     ラボのワークスペースの Reading タブ(learn.yml の read:)と実践ページのリンクが使う。2 版の見出しの並びがずれると警告する
+  ★単元の目次(BL-292): 各ページの左に、同じ章(chapter:)のページと、いまのページの節(h2・h3)を固定で出す。読んでいる節に印、
+    節へ飛んだ後は「読んでいた所へ戻る」。狭い画面では左上のボタンで開く。書く側の記法は要らない(節は見出しから自動)。
+    束ねた 1 枚には付けない
   `<p class="tolab">…</p>`(行頭) … 配信時だけのリンク(ワークスペース・他ページの節)。持ち出しの 1 枚では落とす
 
 :::drill — 読み物の区切りから素振り台(games/cli-drill/)の練習へ入る枠(BL-278)。
@@ -114,6 +117,8 @@
     {ja, en} の片方しか無ければある方)。知らない ID はビルドを止める。
   ・枠には お題ごとのボタンが並び、押すとその下に素振り台が開く(../_cli-drill/?drill=<ID>&embed=1&lang=<ページの言語>。
     高さは素振り台が知らせる中身の高さに合わせる)。素振り台の置き場= reading/_cli-drill/(cli_drill.py build が写す)。
+    ポータル(8899)から開いた時は、ワークスペース(8897)の /drill/ に届けばそちらで開く= XR のお題を実機(XRd)で打てる(BL-289・
+    topologies/xr_drill_live.py)。届かなければ ../_cli-drill/(シミュレータ)。
     置き場が無い・お題が素振り台の束に無い時は警告する(cli_drill.py build で作り直す)。
   ・置く所は節の終わり(その節のコマンドを打ち終えた所)。2 言語の本は両方の版の同じ位置に置く(切替の位置合わせ= 子の数をそろえる)。
   ・持ち出しの 1 枚(Drive)では落とす(素振り台は配信している時だけ動く)。file:// で開いた時も隠す。
@@ -222,6 +227,49 @@ body.reading code{ padding:0 .22em; }
 .rn-sp{ flex:1; }
 .rn-step{ font-size:1.05rem; padding:.1rem .45rem; border-radius:4px; }
 .rn-step:hover{ background:#eef2f7; } .rn-step.off{ color:#c3c7cd; }
+
+/* ---- 単元の目次(BL-292)= 左に固定。広い画面(html.rs-wide)では本文を右へ寄せ、狭い画面では左上のボタンで上に重ねる ---- */
+.rside{ position:fixed; left:0; top:0; bottom:var(--rs-bottom, 2.8rem); z-index:15; width:15rem; box-sizing:border-box;
+  display:flex; flex-direction:column; background:#f7f8fa; border-right:1px solid #dde1e7;
+  font-size:.8rem; line-height:1.45; letter-spacing:0; }
+.rs-head{ flex:none; display:flex; align-items:flex-start; gap:.4rem; padding:.7rem .5rem .55rem .9rem;
+  border-bottom:1px solid #dde1e7; }
+.rs-unit{ flex:1; min-width:0; font-weight:600; color:#1d2733; }
+.rs-code{ display:inline-block; margin-right:.35rem; padding:0 .35rem; border-radius:3px; background:#e3e8ef;
+  font:600 .74rem/1.5 "Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace; color:#3f6286; }
+.rs-x, .rs-tab{ font:inherit; cursor:pointer; color:#3a4452; background:#fff; border:1px solid #c9ced6; border-radius:4px; }
+.rs-x{ flex:none; padding:0 .45rem; line-height:1.5; }
+.rs-x:hover, .rs-tab:hover{ background:#e9ecf0; }
+.rs-list{ flex:1; min-height:0; overflow:auto; padding:.35rem 0 1rem; overscroll-behavior:contain; }
+.rs-list a{ display:block; text-decoration:none; color:#4a5361; }
+.rs-list a:hover{ background:#eaeef3; color:#111; }
+.rs-p{ padding:.3rem .8rem .3rem .9rem; }
+.rs-p.cur{ color:#111; font-weight:600; }
+.rs-here{ margin:.15rem 0 .3rem; background:#fff; border-top:1px solid #e3e6eb; border-bottom:1px solid #e3e6eb; }
+.rs-s2{ padding:.24rem .8rem .24rem 1.3rem; border-left:3px solid transparent; }
+.rs-s3{ padding:.16rem .8rem .16rem 2.1rem; border-left:3px solid transparent; font-size:.95em; color:#69717d; }
+.rs-list a.in{ color:#1d2733; }
+.rs-list a.on{ color:#111; font-weight:600; background:#e3ebf6; border-left-color:#3f7fbf; }
+.rs-tab{ position:fixed; left:.6rem; top:.45rem; z-index:14; font-size:.82rem; padding:.2rem .6rem; }
+html.rs-wide:not(.rs-off) .rs-tab{ display:none; }
+html.rs-wide:not(.rs-off) body.reading{ padding-left:15rem; }
+html.rs-wide.rs-off .rside{ display:none; }
+html:not(.rs-wide) .rside{ visibility:hidden; transform:translateX(-102%); box-shadow:none;
+  transition:transform .16s ease, visibility 0s linear .16s; width:min(19rem, 86vw); }
+html:not(.rs-wide).rs-open .rside{ visibility:visible; transform:none; box-shadow:4px 0 22px rgba(20,30,45,.2);
+  transition:transform .16s ease; }
+body.reading [data-sec]{ scroll-margin-top:.9rem; }
+/*  目次から飛んだ後に出る「読んでいた所へ戻る」(ナビ帯の少し上・本文の真ん中) */
+.rs-back{ position:fixed; z-index:16; bottom:calc(var(--rs-bottom, 2.8rem) + .7rem); left:50%; transform:translateX(-50%);
+  max-width:calc(100vw - 2rem); box-sizing:border-box; display:flex; align-items:center; gap:.4rem; cursor:pointer;
+  font:inherit; font-size:.82rem; line-height:1.4; padding:.32rem .85rem; color:#1d3f6e; background:#eef4fb;
+  border:1px solid #9bb8de; border-radius:999px; box-shadow:0 2px 10px rgba(20,30,45,.16); }
+html.rs-wide:not(.rs-off) .rs-back{ left:calc(50% + 7.5rem); }
+.rs-back[hidden]{ display:none; }
+.rs-back:hover{ background:#e2ecf8; }
+.rs-back > span:first-child{ flex:none; white-space:nowrap; }
+.rs-bt{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#4a5f7c; }
+@media print{ .rside, .rs-tab, .rs-back{ display:none !important; } html.rs-wide body.reading{ padding-left:0 !important; } }
 
 /* ---- 盤面の小窓(BL-284)= ナビ帯のボタンで開く・見出しをつかんで動かす・右下の角で大きさを変える ---- */
 .rn-board, .bd-fab{ font:inherit; display:flex; align-items:center; gap:.4rem; flex:none; cursor:pointer; white-space:nowrap;
@@ -1149,7 +1197,19 @@ DRILL_JS = r"""
   var boxes = document.querySelectorAll('.drillbreak');
   if(!boxes.length) return;
   if(location.protocol === 'file:'){ boxes.forEach(function(b){ b.style.display = 'none'; }); return; }
-  var BASE = '../_cli-drill/';
+  // ポータル(8899)から開いた時は、ワークスペース(8897)の /drill/ に届けばそちらで開く= XR のお題を実機(XRd)で打てる(BL-289)。
+  // 届かなければ、今までどおりポータルの素振り台(シミュレータ)。/drill/ の画面も、XR 以外のお題・実機が使えない時はシミュレータになる
+  var SIM = '../_cli-drill/', WS_PORT = '8897', base = null;
+  function pickBase(){
+    if(base) return Promise.resolve(base);
+    if(location.port !== '8899' || !window.fetch) return Promise.resolve(base = SIM);
+    var ws = location.protocol + '//' + location.hostname + ':' + WS_PORT + '/drill/';
+    var ac = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function(){ if(ac) ac.abort(); }, 1500);
+    return fetch(ws + 'bundle.json', {mode: 'no-cors', cache: 'no-store', signal: ac ? ac.signal : undefined})
+      .then(function(){ return (base = ws); }, function(){ return (base = SIM); })
+      .then(function(b){ clearTimeout(timer); return b; });
+  }
   boxes.forEach(function(box){
     var fr = box.querySelector('iframe'), btns = box.querySelectorAll('button[data-drill]'), cur = '';
     btns.forEach(function(b){
@@ -1157,11 +1217,13 @@ DRILL_JS = r"""
         var id = b.dataset.drill, open = !(cur === id && !fr.hidden);
         btns.forEach(function(x){ x.setAttribute('aria-pressed', open && x === b ? 'true' : 'false'); });
         if(!open){ fr.hidden = true; return; }
+        fr.hidden = false;
         if(cur !== id){
           cur = id; fr.style.height = '';
-          fr.src = BASE + '?drill=' + encodeURIComponent(id) + '&embed=1&lang=' + (box.dataset.dl || 'ja');
+          pickBase().then(function(B){
+            if(cur === id) fr.src = B + '?drill=' + encodeURIComponent(id) + '&embed=1&lang=' + (box.dataset.dl || 'ja');
+          });
         }
-        fr.hidden = false;
       });
     });
   });
@@ -1219,11 +1281,15 @@ _LANG = "ja"
 _WORDS = {"ja": {"toc": "目次", "back": "↑ 目次へ", "note": "訳注", "sic": "原典の誤り", "orig": "原文", "try": "やってみる", "portal": "‹ ポータル",
                  "prev": "前のページ", "next": "次のページ", "reading": "読み物",
                  "config": "設定例", "copy": "コピー", "copied": "コピーしました", "open": "(クリックで開く)",
-                 "glossary": "用語集", "board": "盤面を見る"},
+                 "glossary": "用語集", "board": "盤面を見る",
+                 "side": "この単元", "side_open": "単元の目次を開く", "side_close": "目次をしまう",
+                 "side_back": "↩ 読んでいた所へ戻る"},
           "en": {"toc": "Contents", "back": "↑ Contents", "note": "Note", "sic": "Error in the source", "orig": "Original", "try": "Try it",
                  "portal": "‹ Portal", "prev": "Previous page", "next": "Next page", "reading": "Reading",
                  "config": "Configuration", "copy": "Copy", "copied": "Copied", "open": "(click to open)",
-                 "glossary": "Glossary", "board": "Topology"}}
+                 "glossary": "Glossary", "board": "Topology",
+                 "side": "This unit", "side_open": "Show the unit's contents", "side_close": "Hide the contents",
+                 "side_back": "↩ Back to where you were"}}
 
 
 def set_lang(meta, lang=None):
@@ -2298,6 +2364,171 @@ def reading_nav(meta, i, board=None):
             f'<span class="rn-sp"></span>{prev_}{next_}</nav>\n<script>{READ_NAV_JS}</script>')
 
 
+# 単元の目次(BL-292・2026-11-28 ユーザ要望「1 ページが長く、前の項目を確認したい時にスクロールが多い」)。左に固定:
+#   単元の名前 → 同じ単元のページ → いまのページだけ節(h2・h3)まで開く(ユーザ選択「単元のページ＋節」)。
+#   ・読んでいる節に印(画面の上から 3 割の線を越えた最後の見出し)。いまの版(body の data-lang)の見出しで数える。
+#   ・節を押すと飛び、画面の下に「読んでいた所へ戻る」が出る(前の項目を確かめて戻る、が要望の使い方)。戻る位置は
+#     版の箱の何番目の要素かで持つ(言語を切り替えても同じ所へ戻る。LANG_JS と同じ考え)。読んでいた所の近くまで
+#     自分で戻れば消える。
+#   ・本文 40rem＋欄が入る幅(html.rs-wide= 54rem 以上。rem は画面の倍率に付いてくる)では左に置いて本文を右へ寄せ、
+#     左上の ‹ でしまえる(しまったことは localStorage に覚える)。狭い画面(スマホ・ワークスペースの枠)では左上の
+#     ボタンで上に重ねて開き、節を押すか外を押すと閉じる。
+#   ★下の ☰ メニュー(reading_nav)には節を足さない(2026-10-18 ユーザ指示「目線が散る」)。節はこの欄だけに出す。
+#   ★束ねた 1 枚(bundle)には付けない(1 枚の頭に目次がある)。
+SIDE_MIN_REM = 54
+SIDE_EARLY = ("<script>(function(){var d=document.documentElement;"
+              "try{if(localStorage.getItem('ccnp-rside')==='off')d.classList.add('rs-off');}catch(_e){}"
+              "function fit(){var r=parseFloat(getComputedStyle(d).fontSize)||16;"
+              f"d.classList.toggle('rs-wide',window.innerWidth/r>={SIDE_MIN_REM});}}"
+              "fit();window.ccnpSideFit=fit;})();</script>")
+SIDE_JS = r"""
+(function(){
+  var d = document.documentElement, side = document.getElementById('rside'); if(!side) return;
+  var tab = document.querySelector('.rs-tab'), x = side.querySelector('.rs-x'), list = side.querySelector('.rs-list');
+  var back = document.querySelector('.rs-back'), bt = back.querySelector('.rs-bt');
+  var KEY = 'ccnp-rside', saved = null, curSec, ticking = false;
+  var fit = window.ccnpSideFit || function(){};
+  var links = list.querySelectorAll('a[data-to]'), byTo = {};
+  links.forEach(function(a){ byTo[a.dataset.to] = a; });
+  function wide(){ return d.classList.contains('rs-wide'); }
+  function store(v){ try{ localStorage.setItem(KEY, v); }catch(_e){} }
+  function bottom(){ var n = document.querySelector('.rnav'); d.style.setProperty('--rs-bottom', (n ? n.offsetHeight : 0) + 'px'); }
+  function open(){ if(wide()){ d.classList.remove('rs-off'); store('on'); } else d.classList.add('rs-open'); spy(true); }
+  function shut(){ if(wide()){ d.classList.add('rs-off'); store('off'); } d.classList.remove('rs-open'); }
+  tab.addEventListener('click', function(ev){ ev.stopPropagation(); if(!wide() && d.classList.contains('rs-open')) shut(); else open(); });
+  x.addEventListener('click', function(){ shut(); tab.focus(); });
+  document.addEventListener('click', function(ev){
+    if(!wide() && d.classList.contains('rs-open') && !side.contains(ev.target)) d.classList.remove('rs-open');
+  });
+  document.addEventListener('keydown', function(ev){
+    if(ev.key === 'Escape' && !wide() && d.classList.contains('rs-open')){ d.classList.remove('rs-open'); tab.focus(); }
+  });
+  /* いまの版の本文(2 版のページは版の箱・1 版のページは main) */
+  function root(){
+    var l = document.body.dataset.lang;
+    return (l && document.querySelector('.lv[data-l="' + l + '"]')) || document.querySelector('main') || document.body;
+  }
+  function spy(force){
+    var hs = root().querySelectorAll('h2[data-sec], h3[data-sec]'), lim = Math.max(80, window.innerHeight * 0.3), cur = null;
+    for(var k = 0; k < hs.length; k++){ if(hs[k].getBoundingClientRect().top <= lim) cur = hs[k].dataset.sec; else break; }
+    if(cur === curSec && !force) return;
+    curSec = cur;
+    links.forEach(function(a){ a.classList.remove('on', 'in'); });
+    var a = cur && byTo[cur];
+    if(!a) return;
+    a.classList.add('on');
+    var top = cur.split('-')[0];
+    if(top !== cur && byTo[top]) byTo[top].classList.add('in');
+    /* いまの節が欄の外に出たら、欄の中だけを送る(ページは動かさない) */
+    var lr = list.getBoundingClientRect(), r = a.getBoundingClientRect();
+    if(lr.height && (r.top < lr.top + 8 || r.bottom > lr.bottom - 8)) list.scrollTop += r.top - lr.top - lr.height / 3;
+  }
+  /* 読んでいた所= 版の箱で画面の上端にある要素の番目と上端からのずれ */
+  function mark(){
+    var kids = root().children;
+    for(var k = 0; k < kids.length; k++){
+      var r = kids[k].getBoundingClientRect();
+      if(r.bottom > 0) return {i: k, n: kids.length, top: r.top, sec: curSec};
+    }
+    return {y: window.scrollY, sec: curSec};
+  }
+  function savedEl(){
+    if(!saved || saved.i === undefined) return null;
+    var kids = root().children;
+    return kids.length === saved.n ? kids[saved.i] : null;
+  }
+  function remember(){
+    if(saved) return;                         /* 続けて飛んでも、最初に読んでいた所へ戻る */
+    saved = mark();
+    var a = saved.sec && byTo[saved.sec];
+    bt.innerHTML = a ? a.innerHTML : '';
+  }
+  function near(){                            /* 読んでいた所の近くまで戻っている */
+    var el = savedEl();
+    var dy = el ? el.getBoundingClientRect().top - saved.top : (saved.y === undefined ? 0 : window.scrollY - saved.y);
+    return Math.abs(dy) < window.innerHeight * 0.4;
+  }
+  function goBack(){
+    if(!saved) return;
+    var el = savedEl();
+    if(el) window.scrollBy(0, el.getBoundingClientRect().top - saved.top);
+    else if(saved.y !== undefined) window.scrollTo(0, saved.y);
+    saved = null; back.hidden = true;
+  }
+  back.addEventListener('click', goBack);
+  list.addEventListener('click', function(ev){
+    var a = ev.target.closest('a');
+    if(!a || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || ev.button) return;
+    if(a.dataset.to){
+      var h = root().querySelector('[data-sec="' + a.dataset.to + '"]');
+      if(!h) return;
+      ev.preventDefault(); remember();
+      h.scrollIntoView({block: 'start'});
+      history.replaceState(null, '', '#' + a.dataset.to);
+    }else if(a.classList.contains('cur')){     /* いまのページの題名= ページの頭へ */
+      ev.preventDefault(); remember();
+      window.scrollTo(0, 0);
+      history.replaceState(null, '', location.pathname + location.search);
+    }else return;
+    back.hidden = near();
+    if(back.hidden) saved = null;
+    if(!wide()) d.classList.remove('rs-open');
+  });
+  window.addEventListener('scroll', function(){
+    if(ticking) return;
+    ticking = true;
+    requestAnimationFrame(function(){
+      ticking = false; spy();
+      if(saved && !back.hidden && near()){ saved = null; back.hidden = true; }
+    });
+  }, {passive: true});
+  window.addEventListener('resize', function(){ fit(); bottom(); spy(true); });
+  new MutationObserver(function(){ spy(true); }).observe(document.body, {attributes: true, attributeFilter: ['data-lang']});
+  fit(); bottom(); spy(true);
+  window.addEventListener('load', function(){ fit(); bottom(); spy(true); });
+})();
+"""
+
+
+def reading_side(meta, i):
+    pages, langs = meta["pages"], meta["_langs"]
+    p = pages[i]
+    ls = langs if len(langs) == 2 and p["_alt_path"] else langs[:1]   # 1 版で出すページは片方の言語だけ
+
+    def both(by_lang):             # 言語ごとの文字 → 片方だけ見える span(無い言語はある方で埋める)
+        vals = {l: html.escape(by_lang.get(l) or next((v for v in by_lang.values() if v), "")) for l in ls}
+        return vals[ls[0]] if len(ls) == 1 else "".join(f'<span data-l="{l}">{vals[l]}</span>' for l in ls)
+
+    ch = _chapter_of(p)
+    chapters = meta.get("chapters") or {}
+    heads = {l: _unit_head(_pick(chapters.get(ch), l, "") or _pick(meta.get("title"), l)) for l in ls}
+    unit = ((f'<b class="rs-code">{both({l: heads[l][0] for l in ls})}</b>' if any(heads[l][0] for l in ls) else "")
+            + both({l: heads[l][1] for l in ls}))
+    rows = []
+    for j, pg in enumerate(pages):
+        if _chapter_of(pg) != ch:
+            continue
+        t = {}
+        for l in ls:
+            s = _short_title(pg["_titles"].get(l) or pg["title"], heads[l][0])
+            t[l] = _WORDS[l]["reading"] if s.casefold() == heads[l][1].casefold() else s   # 目次のカードと同じ呼び方
+        if j != i:
+            rows.append(f'<a class="rs-p" href="{pg["html"]}">{both(t)}</a>')
+            continue
+        secs = "".join(f'<a class="rs-s{3 if "-" in sec else 2}" href="#{sec}" data-to="{sec}">{both(by)}</a>'
+                       for sec, by in (p.get("_sections") or {}).items())
+        rows.append(f'<div class="rs-here"><a class="rs-p cur" href="{pg["html"]}" aria-current="page">{both(t)}</a>'
+                    f'{secs}</div>')
+    w = lambda k: html.escape(_WORDS[ls[0]][k])
+    word = lambda k: both({l: _WORDS[l][k] for l in ls})
+    return (f'<aside class="rside" id="rside" aria-label="{w("side")}">'
+            f'<div class="rs-head"><span class="rs-unit">{unit}</span>'
+            f'<button type="button" class="rs-x" title="{w("side_close")}" aria-label="{w("side_close")}">‹</button></div>'
+            f'<nav class="rs-list">{"".join(rows)}</nav></aside>'
+            f'<button type="button" class="rs-tab" aria-controls="rside" title="{w("side_open")}">› {word("side")}</button>'
+            f'<button type="button" class="rs-back" hidden><span>{word("side_back")}</span><span class="rs-bt"></span></button>')
+
+
 def build_page(src, meta, i, out_dir, mermaid_mode):
     pages, langs = meta["pages"], meta["_langs"]
     p = pages[i]
@@ -2324,7 +2555,10 @@ def build_page(src, meta, i, out_dir, mermaid_mode):
     drill_js = f"<script>{DRILL_JS}</script>\n" if 'class="drillbreak"' in out else ""
     board = board_for(meta, p.get("_board"), langs)      # 盤面の小窓(BL-284)。用語集の拾い出しの後に足す
     board_js = f"{board}\n<script>{BOARD_JS}</script>\n" if board else ""
-    out = out.replace("</body>", f"{reading_nav(meta, i, p['_board'] if board else None)}\n{board_js}<script>{READ_JS}</script>\n<script>{CFG_JS}</script>\n<script>{FIG_JS}</script>\n<script>{WALK_JS}</script>\n{drill_js}{gl_tail}</body>", 1)
+    # 単元の目次(BL-292)は body の頭に置く(先に幅を測って本文を寄せる= 読み込みの途中で本文が横へ跳ねない)。
+    # 用語集の拾い出しの後に足す(欄の文字に吹き出しを付けない)
+    out = re.sub(r"<body[^>]*>", lambda m: m.group(0) + SIDE_EARLY + reading_side(meta, i), out, count=1)
+    out = out.replace("</body>", f"{reading_nav(meta, i, p['_board'] if board else None)}\n{board_js}<script>{READ_JS}</script>\n<script>{SIDE_JS}</script>\n<script>{CFG_JS}</script>\n<script>{FIG_JS}</script>\n<script>{WALK_JS}</script>\n{drill_js}{gl_tail}</body>", 1)
     out = _finish_lang(lazy_images(wrap_tables(termify(out))))
     dst = os.path.join(out_dir, p["html"])
     with open(dst, "w", encoding="utf-8") as fh:

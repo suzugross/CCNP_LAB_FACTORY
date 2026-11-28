@@ -1,0 +1,92 @@
+
+######## 12:59:24 v1: 優先の高い path-option を足しても再最適化まで動かないか(足す前後と 25 秒後を比べる)
+==== 足す前
+    path option 10,  type dynamic  (Basis for Setup, path weight 30)
+    Instance: 2, Signaling Area: IS-IS CORE level-2
+          Strict, 10.0.13.3
+          Strict, 10.0.34.4
+          Strict, 10.0.24.2
+          Strict, 10.255.0.2
+==== 足して 25 秒後(再最適化の前)
+    path option 10,  type dynamic  (Basis for Setup, path weight 30)
+    Instance: 2, Signaling Area: IS-IS CORE level-2
+          Strict, 10.0.13.3
+          Strict, 10.0.34.4
+          Strict, 10.0.24.2
+          Strict, 10.255.0.2
+==== 再最適化の後
+    path option 5,  type explicit VIA-P3-P4 (Basis for Setup, path weight 60)
+    Instance: 3, Signaling Area: IS-IS CORE level-2
+          Strict, 10.0.15.5
+          Strict, 10.0.56.6
+          Strict, 10.0.26.2
+          Strict, 10.255.0.2
+==== 戻した後
+    path option 10,  type dynamic  (Basis for Setup, path weight 30)
+    Instance: 4, Signaling Area: IS-IS CORE level-2
+          Strict, 10.0.13.3
+          Strict, 10.0.34.4
+          Strict, 10.0.24.2
+          Strict, 10.255.0.2
+
+######## 13:01:05 v2: XR の affinity の消し方(値まで書く)
+==== 入れた後
+ affinity 0x0 mask 0x1
+==== 値まで書いて消した後(何も出なければ消えている)
+Affinity: 0x0/0xffff
+
+######## 13:01:22 v3: IOS XE の読み物の設定(トンネル・静的経路・FA・administrative-weight・優先度・明示経路・path-selection・再最適化の周期)
+    Admin: up         Oper: up     Path: valid       Signalling: connected
+    path option 5, type explicit VIA-P4 (Basis for Setup, path weight 40)
+    path option 10, type dynamic
+    Bandwidth: 5000     kbps (Global)  Priority: 5  3   Affinity: 0x0/0xFFFF
+    State: explicit path option 5 is active
+  Next Hop : 10.0.56.6
+      My Address: 10.0.56.5   
+      Explicit Route: 10.0.56.6 10.0.26.2 10.255.0.2 
+    Explicit Route: 10.0.35.3 10.0.34.4 10.0.24.2 10.255.0.2 
+==== 静的経路
+  Known via "static", distance 1, metric 0 (connected)
+  * directly connected, via Tunnel1
+==== autoroute と FA の併記
+tunnel mpls traffic-eng forwarding-adjacency
+ tunnel mpls traffic-eng autoroute announce
+ tunnel mpls traffic-eng forwarding-adjacency
+no tunnel mpls traffic-eng forwarding-adjacency
+tunnel mpls traffic-eng forwarding-adjacency
+ tunnel mpls traffic-eng forwarding-adjacency
+no tunnel mpls traffic-eng forwarding-adjacency
+==== administrative-weight
+    Admin. Weight: 20
+    Admin. Weight: 10
+  Metric: 20         IS-Extended P4.00
+    Admin. Weight: 50
+==== path-selection・再最適化の周期
+tunnel mpls traffic-eng path-selection metric igp
+ tunnel mpls traffic-eng path-selection metric igp
+no tunnel mpls traffic-eng path-selection metric igp
+mpls traffic-eng reoptimize timers frequency 600
+mpls traffic-eng reoptimize timers frequency 600
+no mpls traffic-eng reoptimize timers frequency 600
+==== FRR の要求
+tunnel mpls traffic-eng fast-reroute node-protect
+ tunnel mpls traffic-eng fast-reroute node-protect
+no tunnel mpls traffic-eng fast-reroute
+
+######## 13:02:38 v4: PLR= P3(IOL)の故障中の FRR の状態とラベル(te1 を P3→P4 の明示経路に固定)
+==== 故障の前
+10.255.0.1 1 [5]               16       Et0/2:19         Tu103:19         ready 
+  1 172.16.1.254 3 msec
+  2 10.0.15.5 [MPLS: Label 16 Exp 0] 3 msec
+  3 10.0.56.6 [MPLS: Label 19 Exp 0] 2 msec
+  4 10.0.26.2 3 msec
+  5 172.16.2.1 3 msec
+==== 故障中
+10.255.0.1 1 [5]               16       Et0/2:19         Tu103:19         active
+  1 172.16.1.254 3 msec
+  2 10.0.15.5 [MPLS: Label 16 Exp 0] 5 msec
+  3 10.0.35.3 [MPLS: Labels 24001/19 Exp 0] 4 msec
+  4 10.0.34.4 [MPLS: Labels 24001/19 Exp 0] 4 msec
+  5 10.0.46.6 [MPLS: Label 19 Exp 0] 3 msec
+  6 10.0.26.2 4 msec
+  7 172.16.2.1 4 msec

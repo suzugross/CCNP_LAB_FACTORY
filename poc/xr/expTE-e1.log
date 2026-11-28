@@ -1,0 +1,129 @@
+
+######## 09:35:17 e1: 明示の経路(PE1→P3→P4→PE2・IOL が中継)。優先の高い path-option を足す
+terminal length 0
+Mon Nov 23 09:35:21.003 UTC
+RP/0/RP0/CPU0:PE1#
+configure
+Mon Nov 23 09:35:21.415 UTC
+RP/0/RP0/CPU0:PE1(config)#
+explicit-path name VIA-P3-P4
+RP/0/RP0/CPU0:PE1(config-expl-path)#
+index 10 next-address strict ipv4 unicast 1$ ipv4 unicast 10                          .0.15.5index 10 next-address strict ipv4 unicast $
+RP/0/RP0/CPU0:PE1(config-expl-path)#
+index 20 next-address strict ipv4 unicast 1$ ipv4 unicast 10                          .0.56.6index 20 next-address strict ipv4 unicast $
+RP/0/RP0/CPU0:PE1(config-expl-path)#
+index 30 next-address strict ipv4 unicast 1$ ipv4 unicast 10                          .0.26.2index 30 next-address strict ipv4 unicast $
+RP/0/RP0/CPU0:PE1(config-expl-path)#
+root
+RP/0/RP0/CPU0:PE1(config)#
+interface tunnel-te1
+RP/0/RP0/CPU0:PE1(config-if)#
+path-option 5 explicit name VIA-P3-P4
+RP/0/RP0/CPU0:PE1(config-if)#
+commit
+Mon Nov 23 09:35:24.761 UTC
+RP/0/RP0/CPU0:PE1(config-if)#
+show configuration failed
+Mon Nov 23 09:35:25.682 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-if)#
+end
+RP/0/RP0/CPU0:PE1#
+==== 足した直後(再最適化の前)
+terminal length 0
+Mon Nov 23 09:35:38.664 UTC
+RP/0/RP0/CPU0:PE1#
+show mpls traffic-eng tunnels 1 detail | include path option|$s 1 detail | include path option|S                          trict|Instanceshow mpls traffic-eng tunnels 1 detail | include path option$
+show mpls traffic-eng tunnels 1 detail | include path option|Strict|Instance
+                                                             ^                 
+
+% Invalid input detected at '^' marker.
+RP/0/RP0/CPU0:PE1#
+terminal length 0
+Mon Nov 23 09:35:40.597 UTC
+RP/0/RP0/CPU0:PE1#
+mpls traffic-eng reoptimize 1
+Mon Nov 23 09:35:41.005 UTC
+RP/0/RP0/CPU0:PE1#
+==== 再最適化の後
+terminal length 0
+Mon Nov 23 09:35:57.590 UTC
+RP/0/RP0/CPU0:PE1#
+show mpls traffic-eng tunnels 1 detail | include path option|$s 1 detail | include path option|S                          trict|Instance|Accumulativ$ption|Strict|Instance|Accumulative                          show mpls traffic-eng tunnels 1 detail | include path option$
+show mpls traffic-eng tunnels 1 detail | include path option|Strict|Instance|Ac
+                                                             ^                 
+cumulative
+
+% Invalid input detected at '^' marker.
+RP/0/RP0/CPU0:PE1#
+==== P3
+terminal length 0
+P3#
+show mpls forwarding-table
+Local      Outgoing   Prefix           Bytes Label   Outgoing   Next Hop    
+Label      Label      or Tunnel Id     Switched      interface              
+16    [T]  Pop Label  1/1[TE-Bind]     0             Tu1        point2point 
+17         16         10.255.0.1 1 [3] 0             Et0/2      10.0.56.6   
+
+[T]	Forwarding through a LSP tunnel.
+	View additional labelling info with the 'detail' option
+P3#
+show ip rsvp reservation
+To              From            Pro DPort Sport Next Hop        I/F      Fi Serv BPS
+10.255.0.2      10.255.0.1      0   1     3     10.0.56.6       Et0/2    SE LOAD 10M
+10.255.0.2      10.255.0.5      0   1     1     10.0.35.3       Et0/1    SE LOAD 5M
+P3#
+==== P4
+terminal length 0
+P4#
+show mpls forwarding-table
+Local      Outgoing   Prefix           Bytes Label   Outgoing   Next Hop    
+Label      Label      or Tunnel Id     Switched      interface              
+16         Pop Label  10.255.0.1 1 [3] 0             Et0/2      10.0.26.2   
+P4#
+show ip rsvp reservation
+To              From            Pro DPort Sport Next Hop        I/F      Fi Serv BPS
+10.255.0.2      10.255.0.1      0   1     3     10.0.26.2       Et0/2    SE LOAD 10M
+P4#
+terminal length 0
+CE1#
+ping 172.16.2.1 source 172.16.1.1 repeat 200 timeout 1
+Type escape sequence to abort.
+Sending 200, 100-byte ICMP Echos to 172.16.2.1, timeout is 1 seconds:
+Packet sent with a source address of 172.16.1.1 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+Success rate is 100 percent (200/200), round-trip min/avg/max = 2/3/7 ms
+CE1#
+traceroute 172.16.2.1 source 172.16.1.1 probe 1 timeout 2
+Type escape sequence to abort.
+Tracing the route to 172.16.2.1
+VRF info: (vrf in name/id, vrf out name/id)
+  1 172.16.1.254 5 msec
+  2 10.0.15.5 [MPLS: Label 17 Exp 0] 4 msec
+  3 10.0.56.6 [MPLS: Label 16 Exp 0] 3 msec
+  4 10.0.26.2 3 msec
+  5 172.16.2.1 5 msec
+CE1#
+==== P3
+terminal length 0
+P3#
+show mpls forwarding-table
+Local      Outgoing   Prefix           Bytes Label   Outgoing   Next Hop    
+Label      Label      or Tunnel Id     Switched      interface              
+16    [T]  Pop Label  1/1[TE-Bind]     0             Tu1        point2point 
+17         16         10.255.0.1 1 [3] 23738         Et0/2      10.0.56.6   
+
+[T]	Forwarding through a LSP tunnel.
+	View additional labelling info with the 'detail' option
+P3#
+==== P4
+terminal length 0
+P4#
+show mpls forwarding-table
+Local      Outgoing   Prefix           Bytes Label   Outgoing   Next Hop    
+Label      Label      or Tunnel Id     Switched      interface              
+16         Pop Label  10.255.0.1 1 [3] 23066         Et0/2      10.0.26.2   
+P4#

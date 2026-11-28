@@ -174,6 +174,8 @@ router isis CORE
 !
 :::
 
+:::drill xr-m10-5
+
 ## 3. Speed depends on detection
 
 How fast a repair works depends on how fast the failure is detected. In CML, a failed link does not take the interface
@@ -242,6 +244,8 @@ router isis CORE
  !
 !
 :::
+
+:::drill xr-m10-6
 
 ## 5. Command names
 

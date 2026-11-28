@@ -1,0 +1,285 @@
+# IOS XR の素振り台の練習: XR トラック M8 追補(Unified MPLS)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-08 の XR01(境界)の初めの設定(XRT-07 の M8-1〜5 を解き終えた設定+アクセスの IF+前任者の BGP ラベル付き
+# ユニキャスト)。相手の RT01〜RT05(IOL)はこの盤面に無いので、IS-IS の隣接・LDP・BGP のセッションは上がらない。
+# 確かめは、XR01 だけで読める表示(自分の LSP の中身・BGP のローカル ラベル)で行う。
+# 値(アクセスのメトリック・ポリシーの名前・新しいアクセスの PE・ラベルを付ける範囲)は学習ラボの課題(M8-6〜8)と読み物の例からずらしてある。
+
+unit: { ja: M8 追補, en: M8 supplement }
+title: { ja: Unified MPLS, en: Unified MPLS }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-08, node: XR01 }
+topology: { problem: XRT-08 }
+
+x-access: &access
+  label: ACCESS-IGP
+  lines: |-
+    router isis ACCESS
+     is-type level-2-only
+     net 49.0002.0100.0000.0001.00
+     address-family ipv4 unicast
+      metric-style wide
+     interface GigabitEthernet0/0/0/2
+      point-to-point
+      address-family ipv4 unicast
+       metric 10
+    mpls ldp
+     interface GigabitEthernet0/0/0/2
+x-enforce: &enforce
+  label: LU-NHS
+  lines: |-
+    router bgp 65000
+     ibgp policy out enforce-modifications
+x-alloc-all: &alloc-all
+  label: LU-ALLOC
+  lines: |-
+    router bgp 65000
+     address-family ipv4 unicast
+      allocate-label all
+
+sections:
+  - id: m8xa
+    title: { ja: 2 つの IGP ドメインにまたがる境界, en: The border in two IGP domains }
+    page: 82-m8-unified-mpls
+    drills:
+      - id: xr-m8x-1
+        title: { ja: 2 つ目の IS-IS インスタンス, en: A second IS-IS instance }
+        device: XR01
+        task:
+          ja: |-
+            XR01 を、ACCESS-1(GigabitEthernet0/0/0/2)の先のアクセス網に参加させます。2 つ目の IS-IS インスタンス ACCESS を作り、
+            NET は 49.0002.0100.0000.0001.00、レベル 2 だけ、ワイド メトリックにします。GigabitEthernet0/0/0/2 はポイントツーポイントで、
+            メトリックは 30 です。このリンクでは LDP も動かして commit してください。
+            その後、ACCESS の中の XR01 自身の LSP を詳しく表示し、リンクのネットワークがメトリック 30 で載っていることを確かめてください。
+          en: |-
+            Have XR01 join the access network behind ACCESS-1 (GigabitEthernet0/0/0/2). Create a second IS-IS instance, ACCESS, with the
+            NET 49.0002.0100.0000.0001.00, level 2 only and wide metrics. GigabitEthernet0/0/0/2 is point-to-point with the metric 30.
+            Run LDP on this link too, and commit.
+            Then display XR01's own LSP in ACCESS in detail, and check that the link network is in it with the metric 30.
+        want:
+          - router isis ACCESS is-type level-2-only
+          - router isis ACCESS net 49.0002.0100.0000.0001.00
+          - router isis ACCESS address-family ipv4 unicast metric-style wide
+          - router isis ACCESS interface GigabitEthernet0/0/0/2 point-to-point
+          - router isis ACCESS interface GigabitEthernet0/0/0/2 address-family ipv4 unicast metric 30
+          - mpls ldp interface GigabitEthernet0/0/0/2
+        forbid:
+          - router isis CORE interface GigabitEthernet0/0/0/2 **
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+inst\w*\s+ACCESS\s+data\w*\s+(verbose|detail)'
+            say: { ja: ACCESS の LSP を詳しく表示した, en: You displayed the LSPs of ACCESS in detail }
+            sayNg: { ja: ACCESS の LSP(show isis instance ACCESS database verbose XR01.00-00)を表示していない, en: You did not display the LSPs of ACCESS (show isis instance ACCESS database verbose XR01.00-00) }
+        show:
+          - cmd: show isis instance ACCESS database verbose XR01.00-00
+            match: 'Metric: 30\s+IP-Extended 10\.0\.14\.0/24'
+            say: { ja: 10.0.14.0/24 がメトリック 30 で載っている, en: 10.0.14.0/24 is in it with the metric 30 }
+            sayNg: { ja: 10.0.14.0/24 がメトリック 30 で載っていない, en: 10.0.14.0/24 is not in it with the metric 30 }
+        answer: |-
+          configure
+          router isis ACCESS
+           is-type level-2-only
+           net 49.0002.0100.0000.0001.00
+           address-family ipv4 unicast
+            metric-style wide
+            root
+          router isis ACCESS
+           interface GigabitEthernet0/0/0/2
+            point-to-point
+            address-family ipv4 unicast
+             metric 30
+             root
+          mpls ldp
+           interface GigabitEthernet0/0/0/2
+           commit
+           end
+          show isis instance ACCESS database verbose XR01.00-00
+
+      - id: xr-m8x-2
+        title: { ja: 境界のループバックだけをアクセス網へ, en: Only the border's loopback into the access network }
+        device: XR01
+        setupCommits: [*access]
+        task:
+          ja: |-
+            アクセス網のルータは、XR01 の Loopback0(10.255.0.1/32)へのルートを必要とします。10.255.0.1/32 だけを通すルート ポリシー
+            BORDER-LO0 を作り、それで接続ルートを IS-IS の ACCESS に再配送して commit してください。Loopback1 と Loopback100 は載せません。
+            その後、ACCESS の中の XR01 自身の LSP を詳しく表示し、ループバックが外部のフラグ付きで載っていることを確かめてください。
+          en: |-
+            The access routers need a route to XR01's Loopback0 (10.255.0.1/32). Create the route policy BORDER-LO0 that passes only
+            10.255.0.1/32, redistribute the connected routes into the IS-IS instance ACCESS with it, and commit. Do not put Loopback1 or
+            Loopback100 in. Then display XR01's own LSP in ACCESS in detail, and check that the loopback is there with the external flag.
+        want:
+          - router isis ACCESS address-family ipv4 unicast redistribute connected route-policy BORDER-LO0
+          - - route-policy BORDER-LO0 if destination in (10.255.0.1/32) then pass
+            - all:   # 名前付きの prefix-set で書いてもよい(BL-291)
+                - route-policy BORDER-LO0 if destination in $PSET then pass
+                - prefix-set $PSET 10.255.0.1/32
+        forbid:
+          - router isis ACCESS address-family ipv4 unicast redistribute connected
+        show:
+          - cmd: show isis instance ACCESS database verbose XR01.00-00
+            match: 'IP-Extended 10\.255\.0\.1/32\s+Prefix Attribute Flags: X:1'
+            say: { ja: 10.255.0.1/32 が外部のフラグ(X:1)付きで載っている, en: 10.255.0.1/32 is there with the external flag (X:1) }
+            sayNg: { ja: 10.255.0.1/32 が外部のフラグ付きで載っていない, en: 10.255.0.1/32 is not there with the external flag }
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            configure
+            prefix-set LO0
+              10.255.0.1/32
+            end-set
+            route-policy BORDER-LO0
+             if destination in LO0 then
+              pass
+             endif
+             end-policy
+            router isis ACCESS
+             address-family ipv4 unicast
+              redistribute connected route-policy BORDER-LO0
+              commit
+              end
+            sh isis instance ACCESS database verbose XR01.00-00
+        answer: |-
+          configure
+          route-policy BORDER-LO0
+           if destination in (10.255.0.1/32) then
+            pass
+           endif
+           end-policy
+          router isis ACCESS
+           address-family ipv4 unicast
+            redistribute connected route-policy BORDER-LO0
+            commit
+            end
+          show isis instance ACCESS database verbose XR01.00-00
+
+  - id: m8xb
+    title: { ja: BGP ラベル付きユニキャスト, en: BGP labeled unicast }
+    page: 82-m8-unified-mpls
+    drills:
+      - id: xr-m8x-3
+        title: { ja: 新しいアクセスの PE と、リフレクトするルートのネクスト ホップ, en: A new access PE and the next hop of reflected routes }
+        device: XR01
+        task:
+          ja: |-
+            アクセス網に 2 台目の PE(Loopback0 は 10.255.0.16)が加わります。XR01 の Loopback0 から iBGP のネイバーにし、ラベル付き
+            ユニキャストだけを交換するルート リフレクタのクライアントにします。XR01 は、このネイバーと既存のネイバーにリフレクトする
+            ラベル付きのルートでも、自分をネクスト ホップにする必要があります。commit してください。
+          en: |-
+            A second PE joins the access network (its Loopback0 is 10.255.0.16). Make it an iBGP neighbour from XR01's Loopback0, and a
+            route-reflector client that exchanges only labeled unicast. XR01 must set itself as the next hop on the labeled routes it
+            reflects to this neighbour and to the existing ones too. Commit.
+        want:
+          - router bgp 65000 neighbor 10.255.0.16 remote-as 65000
+          - router bgp 65000 neighbor 10.255.0.16 update-source Loopback0
+          - router bgp 65000 neighbor 10.255.0.16 address-family ipv4 labeled-unicast route-reflector-client
+          - router bgp 65000 neighbor 10.255.0.16 address-family ipv4 labeled-unicast next-hop-self
+          - router bgp 65000 ibgp policy out enforce-modifications
+        forbid:
+          - router bgp 65000 neighbor 10.255.0.16 address-family ipv4 unicast **
+        answer: |-
+          configure
+          router bgp 65000
+           ibgp policy out enforce-modifications
+           neighbor 10.255.0.16
+            remote-as 65000
+            update-source Loopback0
+            address-family ipv4 labeled-unicast
+             route-reflector-client
+             next-hop-self
+             commit
+             end
+
+      - id: xr-m8x-4
+        title: { ja: すべてのルートに BGP のラベル, en: A BGP label for every route }
+        device: XR01
+        setupCommits: [*enforce]
+        task:
+          ja: |-
+            XR01 は、自分をネクスト ホップにしてリフレクトするラベル付きのルートに、自分のラベルを持つ必要があります。BGP の IPv4 の
+            テーブルのすべてのルートにローカル ラベルを割り当てるようにして commit してください。
+            その後、ラベル付きユニキャストのラベルの一覧を表示し、XR01 自身の 10.30.0.0/16 のローカル ラベルを確かめてください
+            (盤面を作った直後は、BGP の表がそろうまで一覧が空のことがあります。少し待って表示し直してください)。
+          en: |-
+            XR01 needs a label of its own on the labeled routes it reflects with itself as next hop. Have it allocate a local label to every
+            route in the BGP IPv4 table, and commit.
+            Then display the label list of labeled unicast, and check the local label of XR01's own 10.30.0.0/16 (right after the board is
+            built, the list can stay empty until the BGP table is ready; wait a little and display it again).
+        want:
+          - router bgp 65000 address-family ipv4 unicast allocate-label all
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+ipv4\s+labeled-unicast\s+labels'
+            say: { ja: ラベル付きユニキャストのラベルを表示した, en: You displayed the labels of labeled unicast }
+            sayNg: { ja: ラベルの一覧(show bgp ipv4 labeled-unicast labels)を表示していない, en: You did not display the labels (show bgp ipv4 labeled-unicast labels) }
+        # ★show の確かめは置かない: 実機(XRd 26.1.1)で、ローカル ラベルが一覧に出るのは commit の 10 秒後の時も、
+        #   34 秒たっても空の時もあった(盤面を作り直した直後の BGP の表の準備による)。出た時の形= `*> 10.30.0.0/16  0.0.0.0  nolabel  3`
+        answer: |-
+          configure
+          router bgp 65000
+           address-family ipv4 unicast
+            allocate-label all
+            commit
+            end
+          show bgp ipv4 labeled-unicast labels
+
+  - id: m8xc
+    title: { ja: その上に載るサービス, en: Services on top }
+    page: 82-m8-unified-mpls
+    drills:
+      - id: xr-m8x-5
+        title: { ja: ループバックだけにラベル, en: Labels for the loopbacks only }
+        device: XR01
+        setupCommits: [*enforce, *alloc-all]
+        task:
+          ja: |-
+            XR01 が BGP のラベルを割り当てるのを、10.255.0.0/16 の範囲の /32 のルートだけにします。それだけを通すルート ポリシー
+            LU-PE-LO を作り、すべてのルートに割り当てる今の形を置き換えて commit してください。
+            その後、ラベル付きユニキャストのラベルの一覧を表示し、XR01 自身の 10.30.0.0/16 のローカル ラベルがどうなったかを確かめてください
+            (ラベルの付け外しは commit の数秒後に表示に出ます)。
+          en: |-
+            Have XR01 allocate BGP labels only for the /32 routes in 10.255.0.0/16. Create the route policy LU-PE-LO that passes only
+            those, replace the current allocation for every route with it, and commit.
+            Then display the label list of labeled unicast, and see what became of the local label of XR01's own 10.30.0.0/16 (the
+            change shows a few seconds after the commit).
+        want:
+          - router bgp 65000 address-family ipv4 unicast allocate-label route-policy LU-PE-LO
+          - - route-policy LU-PE-LO if destination in (10.255.0.0/16 eq 32) then pass
+            - route-policy LU-PE-LO if destination in (10.255.0.0/16 ge 32) then pass   # /32 より長いものは無いので同じ(BL-291)
+            - route-policy LU-PE-LO if destination in (10.255.0.0/16 ge 32 le 32) then pass
+            - all:   # 名前付きの prefix-set で書いてもよい
+                - route-policy LU-PE-LO if destination in $PSET then pass
+                - [prefix-set $PSET 10.255.0.0/16 eq 32, prefix-set $PSET 10.255.0.0/16 ge 32, prefix-set $PSET 10.255.0.0/16 ge 32 le 32]
+        forbid:
+          - router bgp 65000 address-family ipv4 unicast allocate-label all
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+ipv4\s+labeled-unicast\s+labels'
+            say: { ja: ラベル付きユニキャストのラベルを表示した, en: You displayed the labels of labeled unicast }
+            sayNg: { ja: ラベルの一覧(show bgp ipv4 labeled-unicast labels)を表示していない, en: You did not display the labels (show bgp ipv4 labeled-unicast labels) }
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            configure
+            route-policy LU-PE-LO
+             if destination in (10.255.0.0/16 ge 32) then
+              pass
+             endif
+             end-policy
+            router bgp 65000
+             address-family ipv4 unicast
+              no allocate-label all
+              allocate-label route-policy LU-PE-LO
+              commit
+              end
+            sh bgp ipv4 lab labels
+        answer: |-
+          configure
+          route-policy LU-PE-LO
+           if destination in (10.255.0.0/16 eq 32) then
+            pass
+           endif
+           end-policy
+          router bgp 65000
+           address-family ipv4 unicast
+            no allocate-label all
+            allocate-label route-policy LU-PE-LO
+            commit
+            end
+          show bgp ipv4 labeled-unicast labels

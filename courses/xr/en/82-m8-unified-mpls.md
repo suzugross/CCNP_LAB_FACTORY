@@ -109,6 +109,8 @@ several instances can share an interface if they have different instance IDs. IO
 Cisco's Unified MPLS document instead (section 2.2).
 :::
 
+:::drill xr-m8x-1
+
 ### 2.2 The border's own loopback
 
 The access routers need one address of XR01: its Loopback0. LDP opens its TCP session to the neighbour's transport
@@ -164,6 +166,8 @@ and RT05 closed after about two and a half minutes. Customer A's traffic stopped
 reach 10.255.0.1, the next hop of RT02's loopback. After the line went back, the LDP and BGP sessions with RT04 and
 RT05 came up within seconds, and the iBGP session between RT02 and RT05 with them.
 :::
+
+:::drill xr-m8x-2
 
 ## 3. BGP labeled unicast
 
@@ -231,6 +235,8 @@ still showed as up, because its hold time had not run out. After the line went b
 label 24003 again within seconds, and the ping went through.
 :::
 
+:::drill xr-m8x-3
+
 ### 3.3 Allocating labels
 
 When XR01 sets itself as the next hop, it has to advertise a label of its own. IOS XR does not allocate BGP labels by
@@ -277,6 +283,8 @@ An example result: XR01 showed `Not advertised to any peer` for 10.255.0.15/32, 
 not reach, and the ping lost every packet. After the line went back, both returned with XR01's labels (24003 and 24006),
 and the ping went through.
 :::
+
+:::drill xr-m8x-4
 
 ### 3.4 Following the labels
 
@@ -360,6 +368,8 @@ XR01's own 10.30.0.0/16 loses its label as well. It still reaches RT02 in the pl
 which is how the two families on one neighbour work on IOS XR. The Seamless MPLS draft states the border's job in the
 same terms: the border "MUST set then BGP NEXT-HOP to its own loopback" and "MUST allocate a new local MPLS label for
 each labeled iBGP FEC that it reflects".
+
+:::drill xr-m8x-5
 
 ## 5. Checking the path
 

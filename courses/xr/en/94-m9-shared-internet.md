@@ -354,6 +354,8 @@ router bgp 65000
 !
 :::
 
+:::drill xr-m9-6
+
 ### 3.2 Internet access
 
 This configuration runs eBGP with INET in the global table and leaks routes between CUST-A and the global table.
@@ -399,6 +401,8 @@ router bgp 65000
 !
 :::
 
+:::drill xr-m9-7
+
 ### 3.3 Handing over with a static route
 
 For a single prefix, a VRF's static route can have its next hop in the global table:
@@ -416,6 +420,8 @@ router static
 In this form the default route only enters XR01's routing table for CUST-A: unless it is redistributed into the VRF's
 BGP, it does not reach the sites behind RT02. The way back (the public segments into the global table) has to be
 provided separately.
+
+:::drill xr-m9-8
 
 ## Practice
 

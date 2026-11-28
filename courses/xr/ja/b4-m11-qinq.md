@@ -97,6 +97,8 @@ interface GigabitEthernet0/0/0/2.403 l2transport
 !
 :::
 
+:::drill xr-m11-7 xr-m11-8
+
 ### 3.2 読み方と落とし穴
 
 拾う形の間違いは、E-Line を DN にしません。`show l2vpn xconnect` は UP のまま、運ぶフレームの範囲だけが違います。

@@ -1,0 +1,139 @@
+
+######## 09:33:53 t4: IOL がヘッドエンド(P3→PE2・動的・autoroute)
+terminal length 0
+P3#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+P3(config)#
+interface Tunnel1
+P3(config-if)#
+ip unnumbered Loopback0
+P3(config-if)#
+tunnel mode mpls traffic-eng
+P3(config-if)#
+tunnel destination 10.255.0.2
+P3(config-if)#
+tunnel mpls traffic-eng bandwidth 5000
+P3(config-if)#
+tunnel mpls traffic-eng path-option 10 dynamic
+P3(config-if)#
+tunnel mpls traffic-eng autoroute announce
+P3(config-if)#
+end
+P3#
+terminal length 0
+P3#
+show mpls traffic-eng tunnels Tunnel1
+
+Name: P3_t1                               (Tunnel1) Destination: 10.255.0.2
+  Status:
+    Admin: up         Oper: up     Path: valid       Signalling: connected
+    path option 10, type dynamic (Basis for Setup, path weight 30)
+
+  Config Parameters:
+    Bandwidth: 5000     kbps (Global)  Priority: 7  7   Affinity: 0x0/0xFFFF
+    Metric Type: TE (default)
+    Path-selection Tiebreaker:
+      Global: not set   Tunnel Specific: not set   Effective: min-fill (default)
+    Hop Limit: disabled
+    Cost Limit: disabled
+    Path-invalidation timeout: 10000 msec (default), Action: Tear
+    AutoRoute: enabled  LockDown: disabled Loadshare: 5000 [400000] bw-based
+    auto-bw: disabled
+    Fault-OAM: disabled, Wrap-Protection: disabled, Wrap-Capable: No
+  Active Path Option Parameters:
+    State: dynamic path option 10 is active
+    BandwidthOverride: disabled  LockDown: disabled  Verbatim: disabled
+  Node Hop Count: 3
+
+  InLabel  :  -
+  OutLabel : Ethernet0/1, 24002
+  Next Hop : 10.0.35.3
+  RSVP Signalling Info:
+       Src 10.255.0.5, Dst 10.255.0.2, Tun_Id 1, Tun_Instance 1
+    RSVP Path Info:
+      My Address: 10.0.35.5   
+      Explicit Route: 10.0.35.3 10.0.34.4 10.0.24.2 10.255.0.2 
+      Record   Route:   NONE
+      Tspec: ave rate=5000 kbits, burst=1000 bytes, peak rate=5000 kbits
+    RSVP Resv Info:
+      Record   Route:   NONE
+      Fspec: ave rate=5000 kbits, burst=1000 bytes, peak rate=5000 kbits
+  Shortest Unconstrained Path Info:
+    Path Weight: 30 (TE)
+    Explicit Route: 10.0.35.3 10.0.34.4 10.0.24.2 10.255.0.2 
+
+  History:
+    Tunnel:
+      Time since created: 24 seconds
+      Time since path change: 22 seconds
+      Number of LSP IDs (Tun_Instances) used: 1
+    Current LSP: [ID: 1]
+      Uptime: 22 seconds
+P3#
+show ip route 172.16.2.0
+Routing entry for 172.16.2.0/24
+  Known via "isis", distance 115, metric 30, type level-2
+  Redistributing via isis CORE
+  Last update from 10.255.0.2 on Tunnel1, 00:00:22 ago
+  Routing Descriptor Blocks:
+  * 10.255.0.2, from 10.255.0.2, 00:00:22 ago, via Tunnel1
+      Route metric is 30, traffic share count is 1
+P3#
+show mpls forwarding-table
+Local      Outgoing   Prefix           Bytes Label   Outgoing   Next Hop    
+Label      Label      or Tunnel Id     Switched      interface              
+16    [T]  Pop Label  1/1[TE-Bind]     0             Tu1        point2point 
+
+[T]	Forwarding through a LSP tunnel.
+	View additional labelling info with the 'detail' option
+P3#
+ping 172.16.2.1 source Loopback0 repeat 100 timeout 1
+Type escape sequence to abort.
+Sending 100, 100-byte ICMP Echos to 172.16.2.1, timeout is 1 seconds:
+Packet sent with a source address of 10.255.0.5 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+Success rate is 100 percent (100/100), round-trip min/avg/max = 2/2/4 ms
+P3#
+traceroute 172.16.2.1 source Loopback0 probe 1 timeout 2
+Type escape sequence to abort.
+Tracing the route to 172.16.2.1
+VRF info: (vrf in name/id, vrf out name/id)
+  1 10.0.35.3 [MPLS: Label 24002 Exp 0] 2 msec
+  2 10.0.34.4 [MPLS: Label 24002 Exp 0] 2 msec
+  3 10.0.24.2 3 msec
+  4  * 
+  5  * 
+  6  * 
+  7  * 
+  8  * 
+  9  * 
+ 10  * 
+ 11  * 
+ 12  * 
+ 13  * 
+ 14  * 
+ 15  * 
+ 16  * 
+ 17  * 
+ 18  * 
+ 19  * 
+ 20  * 
+ 21  * 
+ 22  * 
+ 23  * 
+ 24  * 
+ 25  * 
+ 26  * 
+ 27  * 
+ 28  * 
+ 29  * 
+ 30  * 
+P3#
+show interfaces Tunnel1 | include packets
+  5 minute input rate 0 bits/sec, 0 packets/sec
+  5 minute output rate 0 bits/sec, 0 packets/sec
+     0 packets input, 0 bytes, 0 no buffer
+     130 packets output, 10840 bytes, 0 underruns
+P3#

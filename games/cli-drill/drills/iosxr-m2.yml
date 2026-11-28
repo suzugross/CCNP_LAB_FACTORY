@@ -1,0 +1,321 @@
+# IOS XR の素振り台の練習: XR トラック M2(管理プレーンの保護)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-02 の XR01 の初めの設定(学習ラボのテンプレートから cli_drill.py が描く)。学習ラボでは XRv9000、素振りは XRd。
+# RT01・RT02・SRV01 はこの盤面に無い(図には学習ラボの全体を出す)。サーバに届くかは確かめられないので、確かめは設定と、
+# 相手が要らない表示(show tacacs・show mgmt-plane・show access-lists)に限る。
+# 値は学習ラボの課題(noc1・NOC-TG・TACACS+ 10.0.50.10・GUEST-IN など)からずらしてある。
+# ★素振り用ラボの管理(MgmtEth・vrf MGMT・ssh server・line console/default・default の方式リスト)はお題にしない。
+#   MPP のお題は、前置きで管理インターフェイスの SSH を許可しておき、データ側の口だけを打たせる(締め出さないため)。
+#   開始ボタンは管理まわりの行を元の形(keep-<機器>.cfg)へ戻すので、お題で作ったユーザや回線テンプレートは次のお題へ残らない。
+# XRd 26.1.1 で弾かれるので扱わない: telnet サーバ・LPTS のポリサー(lpts pifib hardware police)= M2 の 4 節。
+# 確かめ方(want/forbid/cmd/show)は iosxr-m0m1.yml・iosxr-m15.yml と同じ。
+
+unit: { ja: M2, en: M2 }
+title: { ja: 管理プレーンの保護, en: Protecting the management plane }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-02, node: XR01 }
+topology: { problem: XRT-02 }
+
+x-audit: &audit
+  label: AUDIT-BASE
+  lines: |-
+    taskgroup AUDIT-TG
+     task read rib
+     task read ospf
+     task read interface
+    usergroup AUDIT
+     taskgroup AUDIT-TG
+x-mpp-oob: &mpp-oob
+  label: MPP-OOB
+  lines: |-
+    control-plane
+     management-plane
+      out-of-band
+       vrf MGMT
+       interface MgmtEth0/RP0/CPU0/0
+        allow SSH
+x-tac: &tac
+  label: TAC-BASE
+  lines: |-
+    tacacs-server host 10.0.50.20 port 49
+     key Drill-Tac-Key
+    tacacs source-interface Loopback0 vrf default
+    aaa group server tacacs+ TAC-B
+     server 10.0.50.20
+
+sections:
+  - id: s1
+    title: { ja: 権限はタスク ID, en: Rights are task IDs }
+    page: 20-m2-management-plane
+    drills:
+      - id: xr-m2-1
+        title: { ja: 見るだけのアカウントを組む, en: Build an account that can only look }
+        device: XR01
+        task:
+          ja: |-
+            ルーティング テーブル・OSPF・インターフェイスを表示できるだけの監査用アカウント audit1(パスワード Audit1-Pass)を作ります。
+            タスク グループ AUDIT-TG に rib・ospf・interface の読み取りの権限を入れ、ユーザ グループ AUDIT が AUDIT-TG を使い、
+            audit1 を AUDIT のメンバーにして commit してください。定義済みのユーザ グループ(root-lr・operator など)は使いません。
+          en: |-
+            Create the audit account audit1 (password Audit1-Pass) that can only display the routing table, OSPF and the interfaces.
+            Put the read permission for rib, ospf and interface in the task group AUDIT-TG, have the user group AUDIT use AUDIT-TG,
+            make audit1 a member of AUDIT, and commit. Do not use a predefined user group (root-lr, operator and so on).
+        want:
+          - taskgroup AUDIT-TG task read rib
+          - taskgroup AUDIT-TG task read ospf
+          - taskgroup AUDIT-TG task read interface
+          - usergroup AUDIT taskgroup AUDIT-TG
+          - username audit1 group AUDIT
+          - username audit1 secret **
+        forbid:
+          - username audit1 group root-lr
+          - username audit1 group netadmin
+          - username audit1 group sysadmin
+          - username audit1 group operator
+          - username audit1 group read-only-tg
+          - username audit1 group cisco-support
+          - taskgroup AUDIT-TG task write **
+        answer: |-
+          configure
+          taskgroup AUDIT-TG
+           task read rib
+           task read ospf
+           task read interface
+           root
+          usergroup AUDIT
+           taskgroup AUDIT-TG
+           root
+          username audit1
+           group AUDIT
+           secret Audit1-Pass
+           commit
+           end
+
+      - id: xr-m2-2
+        title: { ja: コマンドに要るタスクを describe で調べる, en: Find the task a command needs with describe }
+        device: XR01
+        setupCommits: [*audit]
+        task:
+          ja: |-
+            audit1 の仲間に、インターフェイスのカウンタのクリア(clear counters interface GigabitEthernet0/0/0/0)もさせます。
+            まず、そのコマンドを実行せずに、必要なタスク ID と権限を describe で表示して調べてください。
+            次に、新しいタスク グループ CLEAR-TG に、調べたタスク ID と権限を入れ、AUDIT-TG も継承(inherit)させます。
+            ユーザ グループ AUDIT が CLEAR-TG を使うようにして commit してください。
+          en: |-
+            Let the colleagues of audit1 also clear the interface counters (clear counters interface GigabitEthernet0/0/0/0).
+            First, without running that command, display the task ID and the permission it needs with describe.
+            Then put that task ID and permission in a new task group CLEAR-TG, and have it inherit AUDIT-TG as well.
+            Have the user group AUDIT use CLEAR-TG, and commit.
+        want:
+          - taskgroup CLEAR-TG task execute interface
+          - taskgroup CLEAR-TG inherit taskgroup AUDIT-TG
+          - usergroup AUDIT taskgroup CLEAR-TG
+        cmd:
+          - line: '^\s*(do\s+)?describe\s+clear\s+counters\b'
+            say: { ja: clear counters に要るタスクを describe で調べた, en: You looked up the task that clear counters needs with describe }
+            sayNg: { ja: clear counters に要るタスクを describe で調べていない, en: You did not look up the task that clear counters needs with describe }
+        answer: |-
+          describe clear counters interface GigabitEthernet0/0/0/0
+          configure
+          taskgroup CLEAR-TG
+           task execute interface
+           inherit taskgroup AUDIT-TG
+           root
+          usergroup AUDIT
+           taskgroup CLEAR-TG
+           commit
+           end
+
+  - id: s2
+    title: { ja: 管理セッションを受け付ける場所, en: Where management sessions are accepted }
+    page: 20-m2-management-plane
+    drills:
+      - id: xr-m2-3
+        title: { ja: データ側の口で 1 つの相手だけ SSH を受け付ける, en: Accept SSH from one peer on a data interface }
+        device: XR01
+        setupCommits: [*mpp-oob]
+        task:
+          ja: |-
+            XR01 はすでに、SSH を管理インターフェイス(vrf MGMT の MgmtEth0/RP0/CPU0/0)でだけ受け付けています。
+            データ側からは、LINK2(GigabitEthernet0/0/0/2)で、相手 10.0.21.2 からの SSH だけを受け付けるようにします。
+            締め出されても戻るように commit confirmed で入れ、管理プレーンの設定をインターフェイスごとに表示して確かめてから、
+            確定してください。
+          en: |-
+            XR01 already accepts SSH only on the management interface (MgmtEth0/RP0/CPU0/0 in vrf MGMT).
+            From the data side, accept SSH only from the peer 10.0.21.2 on LINK2 (GigabitEthernet0/0/0/2).
+            Enter it with commit confirmed so that a lockout undoes itself, display the management-plane configuration per interface
+            and check it, and then confirm the commit.
+        want:
+          - control-plane management-plane inband interface GigabitEthernet0/0/0/2 allow SSH peer address ipv4 10.0.21.2
+          - control-plane management-plane out-of-band interface MgmtEth0/RP0/CPU0/0 allow SSH
+        trialDone: true
+        show:
+          - cmd: show lpts bindings brief
+            match: 'TCP\s+default\s+Gi0/0/0/2\s+any,22\s+10\.0\.21\.2'
+            say: { ja: SSH(22)が LINK2 で相手 10.0.21.2 にだけ待ち受けている, en: SSH (22) listens on LINK2 for the peer 10.0.21.2 only }
+            sayNg: { ja: LINK2 に相手 10.0.21.2 の SSH の待ち受けが無い, en: There is no SSH binding for the peer 10.0.21.2 on LINK2 }
+        cmd:
+          - line: '^\s*commit\s+confirmed\b'
+            say: { ja: commit confirmed で入れた, en: You entered it with commit confirmed }
+            sayNg: { ja: commit confirmed で入れていない, en: You did not enter it with commit confirmed }
+          - line: '^\s*(do\s+)?show\s+mgmt-plane\b'
+            say: { ja: 管理プレーンの設定を表示した, en: You displayed the management-plane configuration }
+            sayNg: { ja: 管理プレーンの設定(show mgmt-plane)を表示していない, en: You did not display the management-plane configuration (show mgmt-plane) }
+        answer: |-
+          configure
+          control-plane
+           management-plane
+            inband
+             interface GigabitEthernet0/0/0/2
+              allow SSH peer
+               address ipv4 10.0.21.2
+               commit confirmed 120
+               do show mgmt-plane
+               commit
+               end
+
+  - id: s3
+    title: { ja: AAA サーバでのログイン, en: Logging in through an AAA server }
+    page: 20-m2-management-plane
+    drills:
+      - id: xr-m2-4
+        title: { ja: TACACS+ のサーバ・グループ・送信元, en: "A TACACS+ server, its group and the source address" }
+        device: XR01
+        task:
+          ja: |-
+            TACACS+ サーバ 10.0.50.20(ポート 49・鍵 Drill-Tac-Key)を定義し、サーバ グループ TAC-B にまとめます。
+            サーバは XR01 をループバックで知っているので、要求の送信元を Loopback0(vrf default)にして commit してください。
+            その後、XR01 が知っている TACACS+ サーバの状態を表示して確かめてください。
+          en: |-
+            Define the TACACS+ server 10.0.50.20 (port 49, key Drill-Tac-Key) and collect it in the server group TAC-B.
+            The server knows XR01 by its loopback, so make Loopback0 (vrf default) the source of the requests, and commit.
+            Then display the state of the TACACS+ servers that XR01 knows, and check it.
+        want:
+          - tacacs-server host 10.0.50.20 port 49 key 7 *
+          - tacacs source-interface Loopback0 vrf default
+          - aaa group server tacacs+ TAC-B server 10.0.50.20
+        show:
+          - cmd: show tacacs
+            match: 'Server: 10\.0\.50\.20/49'
+            say: { ja: XR01 が TACACS+ サーバ 10.0.50.20 を知っている, en: XR01 knows the TACACS+ server 10.0.50.20 }
+            sayNg: { ja: show tacacs に 10.0.50.20 が出ていない, en: show tacacs does not list 10.0.50.20 }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+tacacs\b'
+            say: { ja: TACACS+ サーバの状態を表示した, en: You displayed the state of the TACACS+ servers }
+            sayNg: { ja: TACACS+ サーバの状態(show tacacs)を表示していない, en: You did not display the state of the TACACS+ servers (show tacacs) }
+        answer: |-
+          configure
+          tacacs-server host 10.0.50.20 port 49
+           key Drill-Tac-Key
+           root
+          tacacs source-interface Loopback0 vrf default
+          aaa group server tacacs+ TAC-B
+           server 10.0.50.20
+           commit
+           end
+          show tacacs
+
+      - id: xr-m2-5
+        title: { ja: 名前付きの方式リストを回線テンプレートから指す, en: Point a line template at named method lists }
+        device: XR01
+        setupCommits: [*tac]
+        task:
+          ja: |-
+            方式リスト VTY-AUTH を作ります。ログインの認証はサーバ グループ TAC-B で行い、TAC-B がエラーを返した時だけローカル アカウントを使います。
+            exec の認可も同じ名前・同じ順で作ります。回線テンプレート OPS-LINE を作り、認証と認可の両方で VTY-AUTH を指して commit してください。
+            default の方式リストと、line console・line default は変えません。
+          en: |-
+            Create the method list VTY-AUTH. Login authentication uses the server group TAC-B, and uses the local accounts only when TAC-B
+            returns an error. Create the exec authorization with the same name and the same order. Create the line template OPS-LINE, point it
+            at VTY-AUTH for both authentication and authorization, and commit. Do not change the default method lists, line console or line default.
+        want:
+          - aaa authentication login VTY-AUTH group TAC-B local
+          - aaa authorization exec VTY-AUTH group TAC-B local
+          - line template OPS-LINE login authentication VTY-AUTH
+          - line template OPS-LINE authorization exec VTY-AUTH
+        forbid:
+          - aaa authentication login default **
+          - aaa authorization exec default **
+          - line console login **
+          - line default login **
+        answer: |-
+          configure
+          aaa authentication login VTY-AUTH group TAC-B local
+          aaa authorization exec VTY-AUTH group TAC-B local
+          line template OPS-LINE
+           login authentication VTY-AUTH
+           authorization exec VTY-AUTH
+           commit
+           end
+
+  - id: s5
+    title: { ja: アクセス リスト, en: Access lists }
+    page: 20-m2-management-plane
+    drills:
+      - id: xr-m2-6
+        title: { ja: 行番号つきの入力 ACL, en: An inbound ACL with line numbers }
+        device: XR01
+        task:
+          ja: |-
+            LINK2(GigabitEthernet0/0/0/2)から入る、192.0.2.0/24 を送信元とするトラフィックを破棄し、ほかはすべて通します。
+            ACL の名前は LINK2-IN、行番号は 10 と 20 を明示して書き、LINK2 の入力に適用して commit してください。
+            その後、ACL を表示して確かめてください。
+          en: |-
+            Drop the traffic that enters LINK2 (GigabitEthernet0/0/0/2) from the source 192.0.2.0/24, and let everything else through.
+            Name the ACL LINK2-IN, write the line numbers 10 and 20 explicitly, apply it inbound on LINK2, and commit.
+            Then display the ACL and check it.
+        want:
+          - [ipv4 access-list LINK2-IN 10 deny ipv4 192.0.2.0/24 any, ipv4 access-list LINK2-IN 10 deny ipv4 192.0.2.0 0.0.0.255 any]
+          - ipv4 access-list LINK2-IN 20 permit ipv4 any any
+          - interface GigabitEthernet0/0/0/2 ipv4 access-group LINK2-IN ingress
+        show:
+          - cmd: show access-lists ipv4 LINK2-IN
+            match: '10 deny ipv4 192\.0\.2\.0 0\.0\.0\.255 any'
+            say: { ja: LINK2-IN の 10 行目が 192.0.2.0/24 を拒否している, en: Line 10 of LINK2-IN denies 192.0.2.0/24 }
+            sayNg: { ja: LINK2-IN の 10 行目が 192.0.2.0/24 を拒否していない, en: Line 10 of LINK2-IN does not deny 192.0.2.0/24 }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+access-lists?\b'
+            say: { ja: ACL を表示した, en: You displayed the ACL }
+            sayNg: { ja: ACL(show access-lists)を表示していない, en: You did not display the ACL (show access-lists) }
+        answer: |-
+          configure
+          ipv4 access-list LINK2-IN
+           10 deny ipv4 192.0.2.0 0.0.0.255 any
+           20 permit ipv4 any any
+           root
+          interface GigabitEthernet0/0/0/2
+           ipv4 access-group LINK2-IN ingress
+           commit
+           end
+          show access-lists ipv4 LINK2-IN
+
+      - id: xr-m2-7
+        title: { ja: 行番号を省いて書く・出力の ACL, en: "Leave out the line numbers, and an outbound ACL" }
+        device: XR01
+        task:
+          ja: |-
+            SERVERS(GigabitEthernet0/0/0/1)へ出ていく Telnet(TCP 23)を拒否し、ほかはすべて通す ACL SRV-OUT を作ります。
+            行番号は書かずに打ち、SERVERS の出力に適用して commit してください。その後、XR が振った行番号を ACL の表示で確かめてください。
+          en: |-
+            Create the ACL SRV-OUT that denies Telnet (TCP 23) going out to SERVERS (GigabitEthernet0/0/0/1) and lets everything else through.
+            Type it without line numbers, apply it outbound on SERVERS, and commit. Then check in the ACL display the line numbers that XR gave.
+        want:
+          - [ipv4 access-list SRV-OUT 10 deny tcp any any eq telnet, ipv4 access-list SRV-OUT 10 deny tcp any any eq 23]
+          - ipv4 access-list SRV-OUT 20 permit ipv4 any any
+          - interface GigabitEthernet0/0/0/1 ipv4 access-group SRV-OUT egress
+        cmd:
+          - line: '^\s*(do\s+)?show\s+access-lists?\b'
+            say: { ja: ACL を表示した, en: You displayed the ACL }
+            sayNg: { ja: ACL(show access-lists)を表示していない, en: You did not display the ACL (show access-lists) }
+        answer: |-
+          configure
+          ipv4 access-list SRV-OUT
+           deny tcp any any eq telnet
+           permit ipv4 any any
+           root
+          interface GigabitEthernet0/0/0/1
+           ipv4 access-group SRV-OUT egress
+           commit
+           end
+          show access-lists ipv4 SRV-OUT

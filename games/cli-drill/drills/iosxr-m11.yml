@@ -1,0 +1,383 @@
+# IOS XR の素振り台の練習: XR トラック M11(L2VPN とキャリア イーサネット)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-11 の XR01・XR02・XR03 の初めの設定(学習ラボのテンプレートから cli_drill.py が描く)。お題で打つ機器 1 台だけを
+# 素振り用ラボに置く。学習ラボの XR01・XR03 は XRv 9000 だが、素振りは XRd で打つ。XRd は l2transport のサブインタフェース・
+# 疑似回線・EVPN-VPWS の設定を受け付けるが、L2 のフレームは転送しない(XR-TRACK.design.md §24.3)。相手の PE もこの盤面に
+# 無いので、疑似回線は上がらない。確かめは、片側だけで読める表示(クロスコネクトの行・AC の MTU・PW タイプ・EVI の RD と RT)で行う。
+# E-LAN・マルチホーム・Ethernet OAM(b7・b9・bb)は IOS XE の盤面なので対象外。
+# 値(VLAN・PW ID・EVI・AC 識別子・ルート ターゲット)は学習ラボの課題(M11-1〜5)と読み物の例からずらしてある。
+
+unit: { ja: M11, en: M11 }
+title: { ja: L2VPN とキャリア イーサネット, en: L2VPN and Carrier Ethernet }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-11, node: XR01 }
+  XR02: { problem: XRT-11, node: XR02 }
+  XR03: { problem: XRT-11, node: XR03 }
+topology: { problem: XRT-11 }
+
+x-b300-raw: &b300-raw
+  label: ELINE-300
+  lines: |-
+    interface GigabitEthernet0/0/0/1.300 l2transport
+     encapsulation dot1q 300
+    l2vpn
+     xconnect group CUST-B
+      p2p B-300
+       interface GigabitEthernet0/0/0/1.300
+       neighbor ipv4 10.255.0.12 pw-id 300
+x-b300: &b300
+  label: ELINE-300
+  lines: |-
+    interface GigabitEthernet0/0/0/1.300 l2transport
+     encapsulation dot1q 300
+     rewrite ingress tag pop 1 symmetric
+    l2vpn
+     xconnect group CUST-B
+      p2p B-300
+       interface GigabitEthernet0/0/0/1.300
+       neighbor ipv4 10.255.0.12 pw-id 300
+x-xr03-bgp: &xr03-bgp
+  label: EVPN-BGP
+  lines: |-
+    router bgp 65000
+     bgp router-id 10.255.0.3
+     address-family l2vpn evpn
+     neighbor 10.255.0.21
+      remote-as 65000
+      update-source Loopback0
+      address-family l2vpn evpn
+x-b410: &b410
+  label: EVPN-410
+  lines: |-
+    interface GigabitEthernet0/0/0/1.41 l2transport
+     encapsulation dot1q 41
+     rewrite ingress tag pop 1 symmetric
+    l2vpn
+     xconnect group CUST-B
+      p2p B-410
+       interface GigabitEthernet0/0/0/1.41
+       neighbor evpn evi 410 target 1 source 3
+
+sections:
+  - id: m11a
+    title: { ja: E-Line と疑似回線, en: E-Line and pseudowires }
+    page: b0-m11-e-line
+    drills:
+      - id: xr-m11-1
+        title: { ja: LDP の疑似回線で E-Line を作る, en: Build an E-Line over an LDP pseudowire }
+        device: XR03
+        task:
+          ja: |-
+            XR03 の GigabitEthernet0/0/0/1 で VLAN 300 のフレームを拾う AC を作り、タグを外して運ぶようにします(出るときは付け直す)。
+            その AC を、RT02(10.255.0.12)との PW ID 300 の疑似回線につなぐ E-Line B-300 を、クロスコネクトのグループ CUST-B の中に
+            作って commit してください。その後、クロスコネクトの一覧を表示して確かめてください(この盤面に RT02 は無いので、
+            疑似回線は上がりません)。
+          en: |-
+            On GigabitEthernet0/0/0/1 of XR03, create an AC that picks the frames of VLAN 300, and have it carry them with the tag removed
+            (put back on the way out). Connect the AC to the pseudowire with PW ID 300 to RT02 (10.255.0.12) in the E-Line B-300, in the
+            xconnect group CUST-B, and commit. Then display the list of xconnects and check it (RT02 is not on this board, so the
+            pseudowire does not come up).
+        want:
+          - interface GigabitEthernet0/0/0/1.300 l2transport encapsulation dot1q 300
+          - interface GigabitEthernet0/0/0/1.300 l2transport rewrite ingress tag pop 1 symmetric
+          - l2vpn xconnect group CUST-B p2p B-300 interface GigabitEthernet0/0/0/1.300
+          - l2vpn xconnect group CUST-B p2p B-300 neighbor ipv4 10.255.0.12 pw-id 300
+        cmd:
+          - line: '^\s*(do\s+)?show\s+l2vpn\s+xc\w*'
+            say: { ja: クロスコネクトを表示した, en: You displayed the xconnects }
+            sayNg: { ja: クロスコネクトの一覧(show l2vpn xconnect)を表示していない, en: You did not display the xconnects (show l2vpn xconnect) }
+        show:
+          - cmd: show l2vpn xconnect
+            match: 'CUST-B\s+B-300\s'
+            say: { ja: CUST-B の B-300 がクロスコネクトにある, en: B-300 of CUST-B is in the xconnects }
+            sayNg: { ja: CUST-B の B-300 がクロスコネクトに無い, en: B-300 of CUST-B is not in the xconnects }
+        answer: |-
+          configure
+          interface GigabitEthernet0/0/0/1.300 l2transport
+           encapsulation dot1q 300
+           rewrite ingress tag pop 1 symmetric
+           root
+          l2vpn
+           xconnect group CUST-B
+            p2p B-300
+             interface GigabitEthernet0/0/0/1.300
+             neighbor ipv4 10.255.0.12 pw-id 300
+             commit
+             end
+          show l2vpn xconnect
+
+      - id: xr-m11-2
+        title: { ja: AC の MTU をそろえる, en: Match the MTU of the AC }
+        device: XR03
+        setupCommits: [*b300-raw]
+        task:
+          ja: |-
+            E-Line B-300 の AC(GigabitEthernet0/0/0/1.300)は、VLAN のタグを付けたまま運んでいます。相手の RT02 は AC の MTU を 1500 と
+            伝えてくるので、このままでは疑似回線が上がりません。AC がタグを外して運ぶ(出るときは付け直す)ように直して commit してください。
+            その後、クロスコネクトの詳細を表示し、疑似回線の Local の MTU を確かめてください。
+          en: |-
+            The AC of the E-Line B-300 (GigabitEthernet0/0/0/1.300) carries the frames with their VLAN tag. RT02 at the other end announces
+            an AC MTU of 1500, so the pseudowire cannot come up as it is. Have the AC carry the frames with the tag removed (put back on the
+            way out), and commit. Then display the details of the xconnects, and check the Local MTU of the pseudowire.
+        want:
+          - interface GigabitEthernet0/0/0/1.300 l2transport rewrite ingress tag pop 1 symmetric
+        cmd:
+          - line: '^\s*(do\s+)?show\s+l2vpn\s+xc\w*\s+.*det\w*'
+            say: { ja: クロスコネクトの詳細を表示した, en: You displayed the details of the xconnects }
+            sayNg: { ja: クロスコネクトの詳細(show l2vpn xconnect detail)を表示していない, en: You did not display the details (show l2vpn xconnect detail) }
+        show:
+          - cmd: show l2vpn xconnect detail
+            match: 'MTU\s+1500\s'
+            say: { ja: 疑似回線の Local の MTU が 1500, en: The Local MTU of the pseudowire is 1500 }
+            sayNg: { ja: 疑似回線の Local の MTU が 1500 になっていない, en: The Local MTU of the pseudowire is not 1500 }
+        answer: |-
+          configure
+          interface GigabitEthernet0/0/0/1.300 l2transport
+           rewrite ingress tag pop 1 symmetric
+           commit
+           end
+          show l2vpn xconnect detail
+
+      - id: xr-m11-3
+        title: { ja: PW タイプを Ethernet VLAN にする, en: Make the PW type Ethernet VLAN }
+        device: XR03
+        setupCommits: [*b300]
+        task:
+          ja: |-
+            RT02 の運用チームが、E-Line B-300 の疑似回線を PW タイプ 4(Ethernet VLAN)で運ぶことを求めています。疑似回線の取り決めを
+            まとめた pw-class の PW-VLAN を作ってその形にし、B-300 の疑似回線に当てて commit してください。
+            その後、クロスコネクトの詳細を表示し、Local の PW タイプを確かめてください。
+          en: |-
+            The operations team of RT02 asks for the pseudowire of the E-Line B-300 to use PW type 4 (Ethernet VLAN). Create the pw-class
+            PW-VLAN that holds the pseudowire settings, give it that form, apply it to the pseudowire of B-300, and commit.
+            Then display the details of the xconnects, and check the Local PW type.
+        want:
+          - l2vpn pw-class PW-VLAN encapsulation mpls transport-mode vlan
+          - l2vpn xconnect group CUST-B p2p B-300 neighbor ipv4 10.255.0.12 pw-id 300 pw-class PW-VLAN
+        cmd:
+          - line: '^\s*(do\s+)?show\s+l2vpn\s+xc\w*\s+.*det\w*'
+            say: { ja: クロスコネクトの詳細を表示した, en: You displayed the details of the xconnects }
+            sayNg: { ja: クロスコネクトの詳細(show l2vpn xconnect detail)を表示していない, en: You did not display the details (show l2vpn xconnect detail) }
+        show:
+          - cmd: show l2vpn xconnect detail
+            match: 'PW type\s+Ethernet VLAN'
+            say: { ja: PW タイプが Ethernet VLAN, en: The PW type is Ethernet VLAN }
+            sayNg: { ja: PW タイプが Ethernet VLAN になっていない, en: The PW type is not Ethernet VLAN }
+        answer: |-
+          configure
+          l2vpn
+           pw-class PW-VLAN
+            encapsulation mpls
+             transport-mode vlan
+             root
+          l2vpn
+           xconnect group CUST-B
+            p2p B-300
+             neighbor ipv4 10.255.0.12 pw-id 300
+              pw-class PW-VLAN
+              commit
+              end
+          show l2vpn xconnect detail
+
+  - id: m11b
+    title: { ja: EVPN-VPWS, en: EVPN-VPWS }
+    page: b2-m11-evpn-vpws
+    drills:
+      - id: xr-m11-4
+        title: { ja: ルート リフレクタに EVPN を足す, en: Add EVPN to the route reflector }
+        device: XR02
+        task:
+          ja: |-
+            ルート リフレクタの XR02 に、EVPN の経路もリフレクトさせます。BGP 全体で l2vpn evpn のアドレス ファミリーを使い、
+            XR01(10.255.0.1)との今のセッションで EVPN の経路も交換して、XR01 をそのクライアントにします。あわせて、新しい PE の
+            XR03(10.255.0.3)を、Loopback0 から張る iBGP のネイバーとして、EVPN だけのクライアントにして commit してください。
+          en: |-
+            Have the route reflector XR02 reflect EVPN routes too. Use the l2vpn evpn address family in BGP as a whole, exchange EVPN routes
+            on the current session with XR01 (10.255.0.1) as well, and make XR01 a client for them. Also make the new PE XR03 (10.255.0.3)
+            an iBGP neighbour from Loopback0 and a client for EVPN only, and commit.
+        want:
+          - router bgp 65000 address-family l2vpn evpn
+          - router bgp 65000 neighbor 10.255.0.1 address-family l2vpn evpn route-reflector-client
+          - router bgp 65000 neighbor 10.255.0.3 remote-as 65000
+          - router bgp 65000 neighbor 10.255.0.3 update-source Loopback0
+          - router bgp 65000 neighbor 10.255.0.3 address-family l2vpn evpn route-reflector-client
+        forbid:
+          - router bgp 65000 neighbor 10.255.0.3 address-family vpnv4 unicast **
+          - router bgp 65000 neighbor 10.255.0.3 address-family ipv4 unicast **
+        answer: |-
+          configure
+          router bgp 65000
+           address-family l2vpn evpn
+           neighbor 10.255.0.1
+            address-family l2vpn evpn
+             route-reflector-client
+             root
+          router bgp 65000
+           neighbor 10.255.0.3
+            remote-as 65000
+            update-source Loopback0
+            address-family l2vpn evpn
+             route-reflector-client
+             commit
+             end
+
+      - id: xr-m11-5
+        title: { ja: EVPN-VPWS の E-Line を作る, en: Build an EVPN-VPWS E-Line }
+        device: XR03
+        task:
+          ja: |-
+            XR03 で、初めて BGP を動かします。AS 65000、ルータ ID は 10.255.0.3 で、ルート リフレクタの XR02(10.255.0.21)と Loopback0 から
+            iBGP を張り、EVPN の経路だけを交換します。GigabitEthernet0/0/0/1 で VLAN 41 のフレームを拾い、タグを外して運ぶ AC を作り、
+            EVI 410 の EVPN-VPWS の E-Line B-410(グループ CUST-B)につないでください。この端の AC 識別子は 3、相手(XR01)の端は 1 です。
+            commit したら、クロスコネクトの一覧を表示して確かめてください(この盤面に XR01 は無いので、E-Line は上がりません)。
+          en: |-
+            Run BGP on XR03 for the first time: AS 65000 with the router ID 10.255.0.3, iBGP from Loopback0 to the route reflector XR02
+            (10.255.0.21), exchanging EVPN routes only. On GigabitEthernet0/0/0/1, create an AC that picks the frames of VLAN 41 and carries
+            them with the tag removed, and connect it to the EVPN-VPWS E-Line B-410 of EVI 410 (group CUST-B). The AC ID of this end is 3,
+            and that of the other end (XR01) is 1. After the commit, display the list of xconnects and check it (XR01 is not on this board,
+            so the E-Line does not come up).
+        want:
+          - router bgp 65000 bgp router-id 10.255.0.3
+          - router bgp 65000 address-family l2vpn evpn
+          - router bgp 65000 neighbor 10.255.0.21 remote-as 65000
+          - router bgp 65000 neighbor 10.255.0.21 update-source Loopback0
+          - router bgp 65000 neighbor 10.255.0.21 address-family l2vpn evpn
+          - interface GigabitEthernet0/0/0/1.41 l2transport encapsulation dot1q 41
+          - interface GigabitEthernet0/0/0/1.41 l2transport rewrite ingress tag pop 1 symmetric
+          - l2vpn xconnect group CUST-B p2p B-410 interface GigabitEthernet0/0/0/1.41
+          - l2vpn xconnect group CUST-B p2p B-410 neighbor evpn evi 410 target 1 source 3
+        forbid:
+          - router bgp 65000 neighbor 10.255.0.21 address-family vpnv4 unicast **
+        cmd:
+          - line: '^\s*(do\s+)?show\s+l2vpn\s+xc\w*'
+            say: { ja: クロスコネクトを表示した, en: You displayed the xconnects }
+            sayNg: { ja: クロスコネクトの一覧(show l2vpn xconnect)を表示していない, en: You did not display the xconnects (show l2vpn xconnect) }
+        show:
+          - cmd: show l2vpn xconnect
+            match: 'CUST-B\s+B-410\s[\s\S]*EVPN 410,1,'
+            say: { ja: B-410 の相手の端が EVI 410・AC 識別子 1, en: The other end of B-410 is EVI 410 with the AC ID 1 }
+            sayNg: { ja: B-410 の相手の端が EVI 410・AC 識別子 1 になっていない, en: The other end of B-410 is not EVI 410 with the AC ID 1 }
+        answer: |-
+          configure
+          router bgp 65000
+           bgp router-id 10.255.0.3
+           address-family l2vpn evpn
+           neighbor 10.255.0.21
+            remote-as 65000
+            update-source Loopback0
+            address-family l2vpn evpn
+            root
+          interface GigabitEthernet0/0/0/1.41 l2transport
+           encapsulation dot1q 41
+           rewrite ingress tag pop 1 symmetric
+           root
+          l2vpn
+           xconnect group CUST-B
+            p2p B-410
+             interface GigabitEthernet0/0/0/1.41
+             neighbor evpn evi 410 target 1 source 3
+             commit
+             end
+          show l2vpn xconnect
+
+      - id: xr-m11-6
+        title: { ja: EVI のルート ターゲットを決め打ちする, en: Pin the route target of an EVI }
+        device: XR03
+        setupCommits: [*xr03-bgp, *b410]
+        task:
+          ja: |-
+            EVI 410 は、自動で作られた RD とルート ターゲットで動いています。ルート ターゲットを自動の値ではなく 65000:4410 に
+            決め打ちし(import と export の両方)、commit してください。
+            その後、EVI 410 の詳細を表示し、RD とルート ターゲットを確かめてください。
+          en: |-
+            EVI 410 runs with the RD and route target made automatically. Pin the route target to 65000:4410 instead of the automatic value
+            (both import and export), and commit. Then display the details of EVI 410, and check the RD and the route target.
+        want:
+          - evpn evi 410 bgp route-target import 65000:4410
+          - evpn evi 410 bgp route-target export 65000:4410
+        cmd:
+          - line: '^\s*(do\s+)?show\s+evpn\s+evi\s+vpn-id\s+410\b'
+            say: { ja: EVI 410 を表示した, en: You displayed EVI 410 }
+            sayNg: { ja: EVI 410 の詳細(show evpn evi vpn-id 410 detail)を表示していない, en: You did not display the details of EVI 410 (show evpn evi vpn-id 410 detail) }
+        show:
+          - cmd: show evpn evi vpn-id 410 detail
+            # 「Route Targets in Use」の表(XRd 26.1.1)。自動の値は RT Auto の行に残る
+            match: '65000:4410\s+Import'
+            say: { ja: EVI 410 のルート ターゲットが 65000:4410, en: The route target of EVI 410 is 65000:4410 }
+            sayNg: { ja: EVI 410 のルート ターゲットが 65000:4410 になっていない, en: The route target of EVI 410 is not 65000:4410 }
+        answer: |-
+          configure
+          evpn
+           evi 410
+            bgp
+             route-target import 65000:4410
+             route-target export 65000:4410
+             commit
+             end
+          show evpn evi vpn-id 410 detail
+
+  - id: m11c
+    title: { ja: Q-in-Q, en: Q-in-Q }
+    page: b4-m11-qinq
+    drills:
+      - id: xr-m11-7
+        title: { ja: 外側の VLAN の中を内側を問わず運ぶ, en: Carry an outer VLAN whatever the inner tag }
+        device: XR03
+        setupCommits: [*xr03-bgp]
+        task:
+          ja: |-
+            XR03 の GigabitEthernet0/0/0/1 で、外側のタグが 510 の二重タグのフレームだけを、内側のタグを問わずに拾う AC を作ります。
+            単一タグの 510 は拾いません。外側のタグだけを外して運び(出るときは付け直す)、EVI 510 の EVPN-VPWS の E-Line B-510
+            (グループ CUST-B。この端の AC 識別子は 3、相手の端は 1)につないで commit してください。
+          en: |-
+            On GigabitEthernet0/0/0/1 of XR03, create an AC that picks only the double-tagged frames with the outer tag 510, whatever the
+            inner tag. It does not pick single-tagged 510 frames. Have it remove only the outer tag (put back on the way out), connect it to
+            the EVPN-VPWS E-Line B-510 of EVI 510 (group CUST-B; the AC ID of this end is 3, that of the other end 1), and commit.
+        want:
+          - interface GigabitEthernet0/0/0/1.510 l2transport encapsulation dot1q 510 second-dot1q any
+          - interface GigabitEthernet0/0/0/1.510 l2transport rewrite ingress tag pop 1 symmetric
+          - l2vpn xconnect group CUST-B p2p B-510 interface GigabitEthernet0/0/0/1.510
+          - l2vpn xconnect group CUST-B p2p B-510 neighbor evpn evi 510 target 1 source 3
+        answer: |-
+          configure
+          interface GigabitEthernet0/0/0/1.510 l2transport
+           encapsulation dot1q 510 second-dot1q any
+           rewrite ingress tag pop 1 symmetric
+           root
+          l2vpn
+           xconnect group CUST-B
+            p2p B-510
+             interface GigabitEthernet0/0/0/1.510
+             neighbor evpn evi 510 target 1 source 3
+             commit
+             end
+
+      - id: xr-m11-8
+        title: { ja: 外側のタグが 802.1ad のとき, en: When the outer tag is 802.1ad }
+        device: XR03
+        task:
+          ja: |-
+            XR03 の GigabitEthernet0/0/0/1 に、2 つの AC を作って commit します。
+            ・.421 は、外側が 802.1ad(0x88a8)の 421、内側が 802.1Q の 21 のフレームを拾い、外側のタグだけを外します。
+            ・.423 は、単一タグの 423 を拾い、外側に 802.1ad の 520 を足した 2 枚のタグに付け替えます(出るときは逆の操作)。
+          en: |-
+            Create two ACs on GigabitEthernet0/0/0/1 of XR03, and commit.
+            - .421 picks the frames with the outer tag 802.1ad (0x88a8) 421 and the inner tag 802.1Q 21, and removes only the outer tag.
+            - .423 picks single-tagged 423 frames, and translates them to two tags, adding 802.1ad 520 outside (the reverse on the way out).
+        want:
+          - interface GigabitEthernet0/0/0/1.421 l2transport encapsulation dot1ad 421 dot1q 21
+          - interface GigabitEthernet0/0/0/1.421 l2transport rewrite ingress tag pop 1 symmetric
+          - interface GigabitEthernet0/0/0/1.423 l2transport encapsulation dot1q 423
+          - interface GigabitEthernet0/0/0/1.423 l2transport rewrite ingress tag translate 1-to-2 dot1ad 520 dot1q 423 symmetric
+        answer: |-
+          configure
+          interface GigabitEthernet0/0/0/1.421 l2transport
+           encapsulation dot1ad 421 dot1q 21
+           rewrite ingress tag pop 1 symmetric
+           root
+          interface GigabitEthernet0/0/0/1.423 l2transport
+           encapsulation dot1q 423
+           rewrite ingress tag translate 1-to-2 dot1ad 520 dot1q 423 symmetric
+           commit
+           end

@@ -282,6 +282,8 @@ Neighbor        Spk    AS MsgRcvd MsgSent       TblVer  InQ OutQ  Up/Down  St/Pf
 172.16.3.1        0 65100     113     170          334    0    0 00:00:37          2
 ```
 
+:::drill xr-m6x-3
+
 ### 3.2 MD5 の設定例
 
 IOS XR はネイバーの `password`、IOS XE は `neighbor … password` で、両側に同じ文字列を書きます。IOS XR の `clear` は、
@@ -339,6 +341,8 @@ router bgp 65000
  !
 !
 ```
+
+:::drill xr-m6x-4
 
 ### 3.3 TCP-AO の設定例
 
@@ -454,6 +458,8 @@ tcp ao
  !
 !
 ```
+
+:::drill xr-m6x-5
 
 ### 3.4 出力の読み方と落とし穴
 

@@ -179,9 +179,16 @@ CSS = """
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:@@PAPER@@;color:#111}
 body{font-family:"Segoe UI","Yu Gothic UI",Meiryo,"Hiragino Kaku Gothic ProN",system-ui,sans-serif;
-     font-size:15px;line-height:1.5}
+     font-size:.9375rem;line-height:1.5}
+/* 画素の細かい広い画面(MacBook など)では、ページ全体を 100%→150% に大きくする(2026-11-24 ユーザ要望。読み物・ワークスペースと
+   同じ条件と曲線= 幅 1000px 以上かつ 2dppx 以上で、1000px で 100%、1200px 以上で 150%)。rem の基準を上げる= ブラウザで拡大したのと
+   同じ見え方。★このため文字や幅は px でなく rem で書く(15px= .9375rem・640px= 40rem)。ブラウザで 150% に拡大したままでも、
+   拡大後の幅は約 1000px なので二重には大きくならない */
+@media (min-width:1000px) and (min-resolution:2dppx), (min-width:1000px) and (-webkit-min-device-pixel-ratio:2){
+  html{font-size:clamp(100%, calc(4vw - 24px), 150%)}
+}
 a{color:#0645ad;text-decoration:none} a:hover{text-decoration:underline}
-main{max-width:640px;margin:0 auto;padding:1.2rem 1rem 4rem}
+main{max-width:40rem;margin:0 auto;padding:1.2rem 1rem 4rem}
 header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:.8rem}
 h1{font-size:1.2rem;font-weight:600;margin:0}
 label{font-size:.85rem;color:#666;cursor:pointer}

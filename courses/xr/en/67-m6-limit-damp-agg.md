@@ -461,6 +461,8 @@ RP/0/RP0/CPU0:PE1#show bgp neighbor 172.16.1.1
   1 prefixes dropped after exceeding user configured limit
 ```
 
+:::drill xr-m6x-6
+
 ### 3.2 The dampening configuration
 
 Dampening goes in the process's address family. Without values, the defaults apply.
@@ -518,6 +520,8 @@ Paths: (1 available, best #1)
     172.16.2.1 from 172.16.2.1 (10.100.255.1)
       Origin IGP, metric 0, localpref 200, valid, external, best, group-best
 ```
+
+:::drill xr-m6x-7
 
 ### 3.3 The aggregation configuration
 
@@ -649,6 +653,8 @@ Total number of prefixes 2
 In IOS XE, stopping only some routes is the `suppress-map` of `aggregate-address`, and sending suppressed routes to
 particular neighbors is `neighbor … unsuppress-map`; both take a route map (IP Routing Configuration Guide, Cisco
 IOS XE 17.x). IOS XR has neither command.
+
+:::drill xr-m6x-8
 
 ### 3.4 Reading the output, and pitfalls
 

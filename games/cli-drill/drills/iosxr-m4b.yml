@@ -1,0 +1,249 @@
+# IOS XR の素振り台の練習: XR トラック M4 の 2 ページ目(IS-IS をさらに深く= 認証・DIS・集約・エリア)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-05 の XR01 の初めの設定(XRT-04 の M4-1〜4 を解き終えた形・SVC-LAN の Gi0/0/0/3 はアドレスだけ)。1 ページ目(iosxr-m4.yml)は
+# XRT-04 の盤面なので、機器の名前(XR01)が重ならないよう単元のファイルを分けた。
+# RT01〜RT03(IOL)はこの盤面に無いので、隣接・DIS の選出は起きない。確かめは XR01 だけで出る表示(show key chain・自分の LSP・
+# インターフェイスの表示・集約の破棄ルート・show isis)で行う。
+# 値は学習ラボの課題(ISIS-L2・キー 1・優先度 100・10.11.0.0/16・エリア 49.0010)と読み物の例からずらしてある。
+
+unit: { ja: M4(続き), en: M4 (continued) }
+title: { ja: IS-IS をさらに深く, en: IS-IS in more depth }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-05, node: XR01 }
+topology: { problem: XRT-05 }
+
+# 前置きの塊= 使える状態のキー チェーン(xr-m4b-1 の答えと同じ形)
+x-keychain: &keychain
+  label: KEYCHAIN
+  lines: |-
+    key chain ISIS-CORE
+     key 2
+      key-string clear Core-Key-77
+      cryptographic-algorithm HMAC-MD5
+      accept-lifetime 00:00:00 march 01 2026 infinite
+      send-lifetime 00:00:00 march 01 2026 infinite
+
+sections:
+  - id: m4b
+    title: { ja: IS-IS をさらに深く, en: IS-IS in more depth }
+    page: 42-m4-isis-deeper
+    drills:
+      - id: xr-m4b-1
+        title: { ja: 使えるキー チェーンを作る, en: Build a usable key chain }
+        device: XR01
+        task:
+          ja: |-
+            バックボーンの認証に使うキー チェーン ISIS-CORE を作ります。キー 2 にキー文字列 Core-Key-77 を平文で与え、アルゴリズムは
+            HMAC-MD5、送信と受信の有効期間はどちらも 2026 年 3 月 1 日 00:00 から期限なしにして commit してください。
+            その後、キー チェーンを表示し、キーが送信にも受信にも使える状態([Valid now])であることを確かめてください。
+          en: |-
+            Build the key chain ISIS-CORE for the authentication of the backbone. Give key 2 the key string Core-Key-77 in clear text,
+            use the algorithm HMAC-MD5, make both the send and the accept lifetime start at 00:00 on 1 March 2026 with no end, and commit.
+            Then display the key chain, and check that the key can be used for both sending and accepting ([Valid now]).
+        want:
+          - key chain ISIS-CORE key 2 key-string password *
+          - key chain ISIS-CORE key 2 cryptographic-algorithm HMAC-MD5
+          - key chain ISIS-CORE key 2 accept-lifetime 00:00:00 march 01 2026 infinite
+          - key chain ISIS-CORE key 2 send-lifetime 00:00:00 march 01 2026 infinite
+        cmd:
+          - line: '^\s*(do\s+)?show\s+key\s+chain'
+            say: { ja: キー チェーンを表示した, en: You displayed the key chain }
+            sayNg: { ja: キー チェーン(show key chain)を表示していない, en: You did not display the key chain (show key chain) }
+        show:
+          - cmd: show key chain ISIS-CORE
+            match: 'Send lifetime[^\n]*\[Valid now\]'
+            say: { ja: "送信に使える([Valid now])", en: "It can be used for sending ([Valid now])" }
+            sayNg: { ja: "送信の有効期間に [Valid now] が付いていない(キーは使われない)", en: "The send lifetime is not [Valid now] (the key is not used)" }
+          - cmd: show key chain ISIS-CORE
+            match: 'Accept lifetime[^\n]*\[Valid now\]'
+            say: { ja: "受信に使える([Valid now])", en: "It can be used for accepting ([Valid now])" }
+            sayNg: { ja: "受信の有効期間に [Valid now] が付いていない(キーは使われない)", en: "The accept lifetime is not [Valid now] (the key is not used)" }
+        answer: |-
+          configure
+          key chain ISIS-CORE
+           key 2
+            key-string clear Core-Key-77
+            cryptographic-algorithm HMAC-MD5
+            accept-lifetime 00:00:00 march 01 2026 infinite
+            send-lifetime 00:00:00 march 01 2026 infinite
+            commit
+            end
+          show key chain ISIS-CORE
+
+      - id: xr-m4b-2
+        title: { ja: レベル 2 だけを認証する, en: Authenticate Level 2 only }
+        device: XR01
+        setupCommits: [*keychain]
+        task:
+          ja: |-
+            キー チェーン ISIS-CORE はできています。バックボーンに合わせて、レベル 2 の LSP とシーケンス番号 PDU をこのキー チェーンで
+            認証し、CORE-A と CORE-B(GigabitEthernet0/0/0/1・0/0/0/2)のハローも認証して commit してください。エリアのネイバー
+            (RT01)は認証していないので、レベル 1 は認証しません。
+            その後、XR01 自身のレベル 2 の LSP を詳しく表示し、認証の値(Auth)が付いていることを確かめてください。
+          en: |-
+            The key chain ISIS-CORE is in place. To match the backbone, authenticate the Level 2 LSPs and sequence number PDUs with
+            this key chain, authenticate the hellos on CORE-A and CORE-B (GigabitEthernet0/0/0/1 and 0/0/0/2) as well, and commit.
+            The neighbour in the area (RT01) does not authenticate, so do not authenticate Level 1.
+            Then display XR01's own Level 2 LSP in detail, and check that it carries the authentication value (Auth).
+        want:
+          - router isis CORE lsp-password keychain ISIS-CORE level 2
+          - router isis CORE interface GigabitEthernet0/0/0/1 hello-password keychain ISIS-CORE
+          - router isis CORE interface GigabitEthernet0/0/0/2 hello-password keychain ISIS-CORE
+        forbid:
+          - router isis CORE lsp-password keychain ISIS-CORE
+          - router isis CORE lsp-password keychain ISIS-CORE level 1
+          - router isis CORE interface GigabitEthernet0/0/0/0 hello-password **
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+data\w*\s+det\w*'
+            say: { ja: LSP を詳しく表示した, en: You displayed the LSPs in detail }
+            sayNg: { ja: LSP を詳しく(show isis database detail)表示していない, en: You did not display the LSPs in detail (show isis database detail) }
+        show:
+          - cmd: show isis database detail level 2 XR01.00-00
+            match: 'Auth:\s+Algorithm HMAC-MD5'
+            wait: 10
+            say: { ja: レベル 2 の LSP に HMAC-MD5 の認証の値が付いている, en: The Level 2 LSP carries an HMAC-MD5 authentication value }
+            sayNg: { ja: レベル 2 の LSP に認証の値が付いていない, en: The Level 2 LSP carries no authentication value }
+          - cmd: show isis database detail level 1 XR01.00-00
+            match: 'ATT/P/OL\s*\n\s*XR01\.00-00[^\n]*\n\s+Area Address:'
+            say: { ja: レベル 1 の LSP には認証の値が無い, en: The Level 1 LSP carries no authentication value }
+            sayNg: { ja: レベル 1 の LSP にも認証の値が付いている(レベルを付けない lsp-password はレベル 1 にも効く), en: "The Level 1 LSP carries an authentication value too (lsp-password without a level covers Level 1)" }
+        answer: |-
+          configure
+          router isis CORE
+           lsp-password keychain ISIS-CORE level 2
+           interface GigabitEthernet0/0/0/1
+            hello-password keychain ISIS-CORE
+           interface GigabitEthernet0/0/0/2
+            hello-password keychain ISIS-CORE
+            commit
+            end
+          show isis database detail level 2 XR01.00-00
+
+      - id: xr-m4b-3
+        title: { ja: 共有セグメントの DIS を取る, en: Take the DIS role on a shared segment }
+        device: XR01
+        task:
+          ja: |-
+            共有セグメント SVC-LAN(GigabitEthernet0/0/0/3)で、IPv4 と IPv6 の IS-IS を動かします。SVC-LAN はレベル 2 だけを運び、
+            XR01 はそこでレベル 1 のハローを送りません。RT02 と RT03 の優先度は 80 と 64 です。XR01 がレベル 2 の DIS になり、
+            相手が再起動しても役割を保つよう、レベル 2 の優先度を 120 にして commit してください。リンクはブロードキャストのままです。
+            その後、SVC-LAN の IS-IS のインターフェイスを表示し、メディア タイプと XR01 の優先度を確かめてください。
+          en: |-
+            Run IS-IS for IPv4 and IPv6 on the shared segment SVC-LAN (GigabitEthernet0/0/0/3). SVC-LAN carries Level 2 only, and
+            XR01 sends no Level 1 hellos there. RT02 and RT03 have the priorities 80 and 64. So that XR01 becomes the Level 2 DIS and
+            keeps the role when a neighbour restarts, set its Level 2 priority to 120, and commit. The link stays broadcast.
+            Then display the IS-IS interface for SVC-LAN, and check the media type and XR01's priority.
+        want:
+          - router isis CORE interface GigabitEthernet0/0/0/3 circuit-type level-2-only
+          - - router isis CORE interface GigabitEthernet0/0/0/3 priority 120 level 2
+            - router isis CORE interface GigabitEthernet0/0/0/3 priority 120
+          - router isis CORE interface GigabitEthernet0/0/0/3 address-family ipv4 unicast
+          - router isis CORE interface GigabitEthernet0/0/0/3 address-family ipv6 unicast
+        forbid:
+          - router isis CORE interface GigabitEthernet0/0/0/3 point-to-point
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+int\w*\s+(Gi\w*0/0/0/3|br\w*)'
+            say: { ja: SVC-LAN の IS-IS のインターフェイスを表示した, en: You displayed the IS-IS interface for SVC-LAN }
+            sayNg: { ja: SVC-LAN の IS-IS のインターフェイス(show isis interface GigabitEthernet0/0/0/3)を表示していない, en: You did not display the IS-IS interface for SVC-LAN (show isis interface GigabitEthernet0/0/0/3) }
+        show:
+          - cmd: show isis interface GigabitEthernet0/0/0/3
+            match: 'Media Type:\s+LAN'
+            say: { ja: SVC-LAN はブロードキャスト(LAN)のまま, en: SVC-LAN stays broadcast (LAN) }
+            sayNg: { ja: SVC-LAN がブロードキャスト(LAN)になっていない, en: SVC-LAN is not broadcast (LAN) }
+          - cmd: show isis interface GigabitEthernet0/0/0/3
+            match: 'Priority \(Local/DIS\):\s+120/'
+            say: { ja: XR01 の優先度は 120, en: "XR01's priority is 120" }
+            sayNg: { ja: XR01 の(レベル 2 の)優先度が 120 になっていない, en: "XR01's (Level 2) priority is not 120" }
+        answer: |-
+          configure
+          router isis CORE
+           interface GigabitEthernet0/0/0/3
+            circuit-type level-2-only
+            priority 120 level 2
+            address-family ipv4 unicast
+            address-family ipv6 unicast
+            commit
+            end
+          show isis interface GigabitEthernet0/0/0/3
+
+      - id: xr-m4b-4
+        title: { ja: バックボーンへは範囲で出す, en: Give the backbone a range }
+        device: XR01
+        task:
+          ja: |-
+            ACCESS 側のリンクは 10.0.10.0/23 と 2001:db8:10::/47 から割り当てています。バックボーン(レベル 2)へは、この中の
+            プレフィックスを個別に出さず、範囲 10.0.10.0/23 と 2001:db8:10::/47 として出すようにして commit してください。
+            エリア(レベル 1)の中では個別のプレフィックスのままにします。
+            その後、IPv4 の範囲が XR01 のルーティング テーブルにどう入ったかを表示し、破棄ルート(Null0 向け)であることを確かめてください。
+          en: |-
+            The ACCESS-side links are assigned from 10.0.10.0/23 and 2001:db8:10::/47. Give the backbone (Level 2) these ranges,
+            10.0.10.0/23 and 2001:db8:10::/47, instead of the individual prefixes inside them, and commit. Inside the area (Level 1),
+            keep the individual prefixes.
+            Then display how the IPv4 range entered XR01's routing table, and check that it is a discard route (towards Null0).
+        want:
+          - router isis CORE address-family ipv4 unicast summary-prefix 10.0.10.0/23 level 2
+          - router isis CORE address-family ipv6 unicast summary-prefix 2001:db8:10::/47 level 2
+        cmd:
+          - line: '^\s*(do\s+)?show\s+route\s+(ipv4\s+)?10\.0\.10\.0/23'
+            say: { ja: IPv4 の範囲の経路を表示した, en: You displayed the route for the IPv4 range }
+            sayNg: { ja: IPv4 の範囲の経路(show route ipv4 10.0.10.0/23)を表示していない, en: You did not display the route for the IPv4 range (show route ipv4 10.0.10.0/23) }
+        show:
+          - cmd: show route ipv4 10.0.10.0/23
+            match: 'type manual summary'
+            wait: 15
+            say: { ja: 10.0.10.0/23 は集約経路(manual summary)として入っている, en: 10.0.10.0/23 is installed as a summary route (manual summary) }
+            sayNg: { ja: 10.0.10.0/23 が集約経路として入っていない, en: 10.0.10.0/23 is not installed as a summary route }
+          - cmd: show route ipv4 10.0.10.0/23
+            match: 'via Null0'
+            say: { ja: 範囲は Null0 向けの破棄ルート, en: The range is a discard route towards Null0 }
+            sayNg: { ja: 範囲が Null0 向けになっていない, en: The range does not point to Null0 }
+          - cmd: show isis database detail level 2 XR01.00-00
+            match: 'IPv6-External 2001:db8:10::/47'
+            say: { ja: レベル 2 の LSP に IPv6 の範囲が載っている, en: The Level 2 LSP carries the IPv6 range }
+            sayNg: { ja: レベル 2 の LSP に IPv6 の範囲 2001:db8:10::/47 が無い, en: The Level 2 LSP does not carry the IPv6 range 2001:db8:10::/47 }
+        answer: |-
+          configure
+          router isis CORE
+           address-family ipv4 unicast
+            summary-prefix 10.0.10.0/23 level 2
+           address-family ipv6 unicast
+            summary-prefix 2001:db8:10::/47 level 2
+            commit
+            end
+          show route ipv4 10.0.10.0/23
+
+      - id: xr-m4b-5
+        title: { ja: エリアを 2 回の commit で付け替える, en: Renumber the area in two commits }
+        device: XR01
+        task:
+          ja: |-
+            エリア 49.0001 を 49.0020 に付け替えます。XR01 のシステム ID は変えません。隣接を 1 つも落とさないよう 2 回の commit に分け、
+            1 回目で新しいエリアを足して label AREA-ADD を、2 回目で古いエリアを外して label AREA-DEL を付けて commit してください。
+            その後、XR01 に設定されているエリアが 49.0020 だけになったことを show isis で確かめてください。
+          en: |-
+            Renumber area 49.0001 to 49.0020. Do not change XR01's system ID. So that no adjacency goes down, use two commits: add
+            the new area in the first and commit it with the label AREA-ADD, then remove the old area in the second and commit it
+            with the label AREA-DEL.
+            Then check with show isis that 49.0020 is the only area configured on XR01.
+        want:
+          - router isis CORE net 49.0020.0102.5500.0001.00
+        forbid:
+          - router isis CORE net 49.0001.0102.5500.0001.00
+        commits:
+          - { label: AREA-ADD }
+          - { label: AREA-DEL, after: AREA-ADD }
+        show:
+          - cmd: show isis
+            match: 'Manual area address\(es\):\s*\n\s*49\.0020\s*\n\s*Routing'
+            say: { ja: XR01 のエリアは 49.0020 だけ, en: The only area of XR01 is 49.0020 }
+            sayNg: { ja: XR01 のエリアが 49.0020 だけになっていない, en: The area of XR01 is not 49.0020 alone }
+        answer: |-
+          configure
+          router isis CORE
+           net 49.0020.0102.5500.0001.00
+           commit label AREA-ADD
+           no net 49.0001.0102.5500.0001.00
+           commit label AREA-DEL
+           end
+          show isis

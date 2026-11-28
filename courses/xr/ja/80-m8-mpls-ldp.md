@@ -116,6 +116,8 @@ GigabitEthernet0/0/0/1     Yes      No       No       Yes
 すべての IS-IS インターフェイスで LDP を動作させることもできます。このとき `show mpls ldp interface brief` は、
 `IGP-Auto-Cfg` 列が 1 で `Config` が `N` のインターフェイスを表示します。
 
+:::drill xr-m8-1 xr-m8-2
+
 ### 2.3 LDP ID とトランスポート アドレス
 
 IOS XR は LDP ID を次の順で選びます。`mpls ldp` の下の `router-id`、次にシステムのルータ ID です。システムのルータ ID は
@@ -144,6 +146,8 @@ RP/0/RP0/CPU0:XR01#show mpls ldp parameters
 
 LDP ID は正しく見えます。トランスポート アドレスだけが、IS-IS が運んでいないループバックを指しています。通常のルールは、
 両方に 1 つのループバックを使い、それを /32 として IGP にアドバタイズすることです。
+
+:::drill xr-m8-3
 
 ## 3. ラベル配布の保護
 
@@ -182,6 +186,8 @@ IOS では、キーは `mpls ldp neighbor <address> password <key>` で、`mpls 
 からです。顧客 A のトラフィックは、行を外すまで止まりました。
 :::
 
+:::drill xr-m8-4 xr-m8-5
+
 ### 3.2 ラベルを受け取るプレフィックス
 
 既定では LDP は、BGP が入れたものを除くルーティング テーブルのすべてのプレフィックスに、ローカル ラベルを結び付けます。
@@ -216,6 +222,8 @@ Prefix              Local      Advertised  Remote Bindings
 リンクのネットワークのリモート バインディングは残ります。RT01 と RT03 から来たもので、両者はまだそれにラベルを割り当てて
 います。XR01 がもうアドバタイズしないローカル ラベルは、数分後に転送テーブルから消えます。IOS で同じ絞り込みをするのは、
 `mpls ldp label` の下の `allocate global host-routes` です。
+
+:::drill xr-m8-6
 
 ## 4. LDP と IS-IS の同期
 
@@ -302,6 +310,8 @@ RT01 のトラフィックを遠ざけます。IOS では、`router isis` の下
 インターフェイスで有効になります。RT01 にはこれが入っているので、XR01 がまだ LDP をまったく動作させていない間から、RT01 は
 XR01 へのリンクを 16777214 でアドバタイズします。
 
+:::drill xr-m8-7
+
 ## 5. セッション保護
 
 ### 5.1 ターゲット hello でセッションを保つ
@@ -346,6 +356,8 @@ RP/0/RP0/CPU0:XR01#show mpls ldp neighbor 10.255.0.11:0 detail
 
 ターゲット hello を受け入れない RT03 に対しては、状態は `Incomplete` のままで、`show mpls ldp discovery` はそのターゲット
 hello を `xmit` だけと表示します。
+
+:::drill xr-m8-8
 
 ### 5.2 保護と同期を組み合わせる
 
@@ -450,6 +462,8 @@ XR01 のコミットから RT01 が `Pop Label` から `explicit-n` に切り替
 応答は戻ってきませんでした。付け替えるラベル 0 があると、RT01 の応答は XR01 を経由して RT02 に届きました。RT01 自身は
 顧客 A へのルートを持っていません。
 :::
+
+:::drill xr-m8-9
 
 ### 6.3 ラベルと MTU
 

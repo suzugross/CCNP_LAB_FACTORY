@@ -491,6 +491,8 @@ it into a VRF created in the same commit can leave it unable to reach its neighb
 the customer interfaces have no address, so `vrf` and `ipv4 address` go in together.
 :::
 
+:::drill xr-m9-1
+
 ### 3.2 The commit checks the order
 
 IOS XR checks the order of these parts when you commit. BGP needs `address-family vpnv4 unicast` at its top before any
@@ -507,6 +509,8 @@ The first comes from a VPNv4 neighbour, the second from a VRF's address family, 
 top. A failed commit is undone as a whole, so a VRF without an RD never sits there advertising nothing. Newer guides
 also show `rd` directly under `vrf <name>`, and IOS XR 26.1.1 accepts it there too; this page keeps the RD in BGP, the
 form of the command references.
+
+:::drill xr-m9-2
 
 ### 3.3 The session with the CE
 
@@ -551,6 +555,8 @@ counted CEB1's route under `No policy: 1`, and CEB1's BGP routes were gone: it r
 (`State/PfxRcd 0`). Within 30 seconds of the lines going back, XR01 accepted the route again and CEB1 had its routes
 back.
 :::
+
+:::drill xr-m9-3
 
 ### 3.4 Route-target filtering
 

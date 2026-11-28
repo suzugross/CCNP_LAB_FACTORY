@@ -1,0 +1,29 @@
+# M15-4: 優先度と定期の再最適化。白紙= なし → 0 点。
+# 確認は poc/xr/gen_grading_xrt18.py で組んだ(中身を直したら組み直す)。道具= topologies/te_probe.py。
+problem: XRT-18
+total_points: 100
+checks:
+- name: M15-4 tunnel-te40 (100 Mbps, priority 4/4) is up on the path through P1 and P2
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 40 detail'
+  raw:
+  - regex: 'Name: tunnel-te40\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?Bandwidth:\s+100000 kbps \(CT0\) Priority:\s+4\s+4'
+  - regex: 'Name: tunnel-te40\s+Destination: 10\.255\.0\.2[\s\S]*?[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict, 10\.0\.24\.2\s+Strict, 10\.255\.0\.2'
+  points: 45
+- name: M15-4 tunnel-te50 (120 Mbps, default priority) is up on the path through P3 and P4
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 50 detail'
+  raw:
+  - regex: 'Name: tunnel-te50\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?Bandwidth:\s+120000 kbps \(CT0\) Priority:\s+7\s+7'
+  - regex: 'Name: tunnel-te50\s+Destination: 10\.255\.0\.2[\s\S]*?[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2'
+  points: 35
+- name: M15-4 PE1 reoptimizes its tunnels every 300 seconds
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show running-config mpls traffic-eng' --step 'show:PE1:show mpls traffic-eng tunnels 40 detail'
+  raw:
+  - regex: reoptimize 300
+  - regex: 'Name: tunnel-te40\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up'
+  points: 20

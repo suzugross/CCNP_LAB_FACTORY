@@ -1,0 +1,65 @@
+
+######## 09:48:22 fl: 予約の変化はいつ広告されるか(しきい値と手動の flood)
+terminal length 0
+Mon Nov 23 09:48:23.810 UTC
+RP/0/RP0/CPU0:P1#
+show mpls traffic-eng link-management bandwidth-allocation interface GigabitEthernet0/0/0/1
+Mon Nov 23 09:48:24.215 UTC
+
+  System Information:: 
+      Links Count         : 3
+      Bandwidth Hold time : 15 seconds
+
+  Link ID:: GigabitEthernet0/0/0/1 (10.0.34.3)
+    Local Intf ID: 4
+    Ifhandle: 0x00000038
+    Link Status:
+
+      Link Label Type          : PSC
+      Physical BW              : 1000000 kbits/sec
+      BCID                     : RDM 
+      Max Reservable BW        : 100000 kbits/sec (reserved: 10% in, 10% out)
+      Flooded Max Reservable BW: 100000 kbits/sec
+      BC0 (Res. Global BW)     : 100000 kbits/sec (reserved: 10% in, 10% out)
+      BC1 (Res. Sub BW)        : 0 kbits/sec (reserved: 100% in, 100% out)
+      MPLS TE Link State       : MPLS TE on, RSVP on, admin-up
+      Flooded in areas         : IS-IS CORE level 2
+      IGP Neighbor Count       : 1
+      BW Descriptors      : 1 (including 0 BC0 descriptors)
+      Up Thresholds       : 15 30 45 60 75 80 85 90 95 96 97 98 99 100 (default)
+      Down Thresholds     : 100 99 98 97 96 95 90 85 80 75 60 45 30 15 (default)
+
+      Bandwidth Information::
+
+        Downstream BC0 (kbits/sec):
+
+        KEEP PRIORITY BW HELD    BW TOTAL HELD BW LOCKED  BW TOTAL LOCKED
+        ------------- ---------- ------------- ---------- ---------------
+                    0          0             0          0               0
+                    1          0             0          0               0
+                    2          0             0          0               0
+                    3          0             0          0               0
+                    4          0             0          0               0
+                    5          0             0          0               0
+                    6          0             0          0               0
+                    7          0             0      10000           10000
+
+        Downstream BC1 (kbits/sec):
+show rsvp interface GigabitEthernet0/0/0/1
+GigabitEthernet0/0/0/1           100M           100M           10M ( 10%)            0 
+==== P3 から見た P1→P2(手動の flood の前)
+      [0]:   100000 kbits/sec, [1]:   100000 kbits/sec
+      [6]:   100000 kbits/sec, [7]:    90000 kbits/sec
+==== 手動の flood の後
+      [0]:   100000 kbits/sec, [1]:   100000 kbits/sec
+      [6]:   100000 kbits/sec, [7]:    90000 kbits/sec
+show rsvp interface GigabitEthernet0/0/0/1
+GigabitEthernet0/0/0/1           100M           100M           30M ( 30%)            0 
+==== 20M を足した後(35%= しきい値をまたぐ・手動の flood なし)
+      [0]:   100000 kbits/sec, [1]:   100000 kbits/sec
+      [6]:   100000 kbits/sec, [7]:    70000 kbits/sec
+show rsvp interface GigabitEthernet0/0/0/1
+GigabitEthernet0/0/0/1           100M           100M           10M ( 10%)            0 
+==== 20M を外した後(手動の flood なし)
+      [0]:   100000 kbits/sec, [1]:   100000 kbits/sec
+      [6]:   100000 kbits/sec, [7]:    90000 kbits/sec

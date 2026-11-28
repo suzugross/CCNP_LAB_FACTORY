@@ -31,6 +31,8 @@ router bgp 65000
 - セッションの設定(相手の AS、送信元、タイマー、パスワード)はネイバーの直下に置きます。ルートに関わる設定
   (ポリシー、next-hop-self、コミュニティの送信、プレフィックスの上限)は、ネイバーのアドレス ファミリの下に置きます。
 
+:::drill xr-m6-1
+
 ## 2. ループバック間の iBGP
 
 社内のピアは、ふつうループバックの間で張ります。リンクが 1 本落ちてもセッションが残るようにするためです。必要なものは 2 つで、
@@ -60,6 +62,8 @@ IGP で運んでも動きますが、外部のアドレスを社内のルーテ�
 - ルートは**コミュニティ**を持ったまま届きました。XR01 は iBGP ネイバーには既定でコミュニティを送ります。
   `send-community-ebgp` が要るのは eBGP ネイバーだけです。
 
+:::drill xr-m6-2
+
 ## 3. 再配送
 
 ほかのプロトコルのルートは、プロセスのアドレス ファミリの下の `redistribute` で BGP に入ります。ほかのアタッチ ポイントと同じく
@@ -83,6 +87,8 @@ RP/0/RP0/CPU0:XR01#show bgp ipv4 unicast 203.0.113.128/26
 
 再配送したルートが次にどこへ行くかは、発信ポリシーが決めます。`ge` も `le` も付けずに書いた prefix-set のエントリは、
 そのプレフィックスだけに一致します。したがって `203.0.113.0/24` の発信フィルタは、/26 のプレフィックスを外に出しません。
+
+:::drill xr-m6-3
 
 ## 4. プリペンドと、apply の罠
 
@@ -109,6 +115,8 @@ end-policy
 - apply したポリシーを条件として使う: `if apply ISP-OUT(1002) then prepend as-path own-as 3 endif`。
   この条件は、apply したポリシーが pass したルートについて真になります。
 - プリペンドをフィルタのポリシー自体に入れ、回数をパラメータにする。
+
+:::drill xr-m6-4
 
 ## 5. テンプレート
 
@@ -142,6 +150,8 @@ neighbor 10.0.11.2
 `show bgp neighbor-group 名前 configuration` と `show bgp af-group 名前 configuration` は、テンプレートを同じように表示します。
 パラメータ付きのポリシー(M5)とテンプレートは組み合わせて使えます。テンプレートがすべてのプロバイダに共通のものを持ち、
 各ネイバーが自身の値を渡したポリシーを持ちます。
+
+:::drill xr-m6-5 xr-m6-6
 
 ## 6. パスの見方とコマンドの名前
 
@@ -177,6 +187,8 @@ RP/0/RP0/CPU0:XR01#show bgp ipv4 unicast 11.0.0.0/8 bestpath-compare
 | `neighbor X activate` | ネイバーの下のアドレス ファミリ |
 | `neighbor X maximum-prefix 1000 80` | ネイバーのアドレス ファミリの下の `maximum-prefix 1000 80` |
 | `neighbor X peer-group G` | `use neighbor-group G` |
+
+:::drill xr-m6-7
 
 ## 実践
 

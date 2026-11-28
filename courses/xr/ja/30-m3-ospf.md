@@ -69,6 +69,8 @@ Gi0/0/0/2          1     0               10.0.21.1/24       1     P2P   0/0
 Gi0/0/0/3          1     1               10.0.23.1/24       1     P2P   0/0
 ```
 
+:::drill xr-m3-1 xr-m3-2
+
 ## 3. OSPFv3
 
 OSPFv3 は別のプロセス `router ospfv3` で、同じ 3 つの階層と同じ継承を持ちます。
@@ -85,6 +87,8 @@ RP/0/RP0/CPU0:XR01#show route ipv6 2001:db8::2/128
 Routing entry for 2001:db8::2/128
   Known via "ospf 1", distance 110, metric 1, type intra area
 ```
+
+:::drill xr-m3-3
 
 ## 4. エリア
 
@@ -106,6 +110,8 @@ O IA     2.2.2.2 [110/12] via 10.0.23.1, 00:00:31, Ethernet0/0
 
 実行コンフィギュレーションは、ところどころ既定値を表示します。オプションなしで打った `range` は `range … advertise` と表示されます。
 
+:::drill xr-m3-4
+
 ## 5. コマンドの名前
 
 | IOS では | IOS XR では |
@@ -118,6 +124,8 @@ O IA     2.2.2.2 [110/12] via 10.0.23.1, 00:00:31, Ethernet0/0
 | `show ipv6 route` | `show route ipv6` |
 
 OSPF への再配送とルートのフィルタは、IOS XR ではルート ポリシーで行います。M5 で扱います。
+
+:::drill xr-m3-5
 
 ## 実践
 

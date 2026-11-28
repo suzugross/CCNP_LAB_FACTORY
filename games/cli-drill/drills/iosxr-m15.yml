@@ -1,0 +1,671 @@
+# IOS XR の素振り台の練習: XR トラック M15(RSVP-TE・BL-288)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-18 の PE1 と P1 の初めの設定(学習ラボのテンプレートから cli_drill.py が描く)。PE1 を素振り用ラボの 1 台目、P1 を 2 台目に
+# 置き、学習ラボと同じ Gi0/0/0/0 同士の線だけを通す(xr_drill_live.py)。トンネルの行き先を P1 にすると、実機で本当に上がる。
+# P2・PE2・P3・P4 はこの盤面に無い(図には学習ラボの全体を出す)。
+# 値は学習ラボの課題(tunnel-te10〜50・200 Mbps など)と読み物の設定例からずらしてある。
+# 確かめ方(want/forbid/cmd)は iosxr-m0m1.yml と同じ。show= 実機の show の出力に正規表現が合うか(合うまで wait 秒まで取り直す)。
+# setupCommits= お題の機器の前置き・peerSetup= ほかの機器の前置き({機器: [コミット …]})。
+
+unit: { ja: M15, en: M15 }
+title: { ja: トラフィック エンジニアリング(RSVP-TE), en: Traffic engineering (RSVP-TE) }
+os: iosxr
+course: xr
+devices:
+  PE1: { problem: XRT-18, node: PE1 }
+  P1: { problem: XRT-18, node: P1 }
+topology: { problem: XRT-18 }
+
+# 前置きの塊(YAML のアンカー)= TE の土台。PE1 と P1 の間のリンク(Gi0/0/0/0)だけを TE のリンクにする
+x-te-pe1: &te-pe1
+  label: TE-BASE
+  lines: |-
+    rsvp
+     interface GigabitEthernet0/0/0/0
+      bandwidth 100000
+    mpls traffic-eng
+     interface GigabitEthernet0/0/0/0
+    router isis CORE
+     address-family ipv4 unicast
+      mpls traffic-eng level-2-only
+      mpls traffic-eng router-id Loopback0
+x-te-p1: &te-p1
+  label: TE-BASE
+  lines: |-
+    rsvp
+     interface GigabitEthernet0/0/0/0
+      bandwidth 100000
+    mpls traffic-eng
+     interface GigabitEthernet0/0/0/0
+    router isis CORE
+     address-family ipv4 unicast
+      mpls traffic-eng level-2-only
+      mpls traffic-eng router-id Loopback0
+x-t7: &t7
+  label: TUNNEL-7
+  lines: |-
+    interface tunnel-te7
+     ipv4 unnumbered Loopback0
+     destination 10.255.0.3
+     signalled-bandwidth 15000
+     path-option 10 dynamic
+
+sections:
+  - id: g0
+    title: { ja: TE の土台(IGP の拡張と CSPF), en: "TE foundations (IGP extensions and CSPF)" }
+    page: g0-m15-igp-cspf
+    drills:
+      - id: xr-m15-1
+        title: { ja: リンクを TE のリンクにする, en: Make a link a TE link }
+        device: P1
+        task:
+          ja: |-
+            P1 の PE1 向けのインターフェイス(GigabitEthernet0/0/0/0)を TE のリンクにし、RSVP で 60 Mbps を予約できるようにします。
+            IS-IS(CORE)がレベル 2 で TE の情報を運び、TE ルータ ID には Loopback0 を使うようにして commit してください。
+            その後、RSVP が予約できる帯域を表示して確かめてください。
+          en: |-
+            On P1, make the interface towards PE1 (GigabitEthernet0/0/0/0) a TE link, and allow RSVP to reserve 60 Mbps on it.
+            Have IS-IS (CORE) carry the TE information at level 2 and use Loopback0 as the TE router ID, and commit.
+            Then display the bandwidth that RSVP can reserve, and check it.
+        want:
+          - rsvp interface GigabitEthernet0/0/0/0 bandwidth 60000
+          - mpls traffic-eng interface GigabitEthernet0/0/0/0
+          - router isis CORE address-family ipv4 unicast mpls traffic-eng level-2-only
+          - router isis CORE address-family ipv4 unicast mpls traffic-eng router-id Loopback0
+        cmd:
+          - line: '^\s*(do\s+)?show\s+rsvp\s+int\w*'
+            say: { ja: RSVP のインターフェイスを表示した, en: You displayed the RSVP interfaces }
+            sayNg: { ja: RSVP が予約できる帯域(show rsvp interface)を表示していない, en: You did not display the bandwidth RSVP can reserve (show rsvp interface) }
+        answer: |-
+          configure
+          rsvp
+           interface GigabitEthernet0/0/0/0
+            bandwidth 60000
+            root
+          mpls traffic-eng
+           interface GigabitEthernet0/0/0/0
+           root
+          router isis CORE
+           address-family ipv4 unicast
+            mpls traffic-eng level-2-only
+            mpls traffic-eng router-id Loopback0
+            commit
+            end
+          show rsvp interface
+
+      - id: xr-m15-2
+        title: { ja: 片方の向きの TE メトリック, en: The TE metric of one direction }
+        device: P1
+        setupCommits: [*te-p1]
+        peerSetup: { PE1: [*te-pe1] }
+        task:
+          ja: |-
+            P1 から PE1 への向きの TE メトリックを 25 にして commit します。IS-IS のメトリック(10)は変えません。
+            その後、P1 の TE トポロジを短い形で表示し、P1 から PE1 へのリンクの TE メトリックを確かめてください。
+          en: |-
+            Set the TE metric of the direction from P1 to PE1 to 25, and commit. Do not change the IS-IS metric (10).
+            Then display the TE topology of P1 in the brief form, and check the TE metric of the link from P1 to PE1.
+        want:
+          - mpls traffic-eng interface GigabitEthernet0/0/0/0 admin-weight 25
+          - router isis CORE interface GigabitEthernet0/0/0/0 address-family ipv4 unicast metric 10
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+traffic-eng\s+topo\w*\s+br\w*'
+            say: { ja: TE トポロジを短い形で表示した, en: You displayed the TE topology in the brief form }
+            sayNg: { ja: TE トポロジ(show mpls traffic-eng topology brief)を表示していない, en: You did not display the TE topology (show mpls traffic-eng topology brief) }
+        answer: |-
+          configure
+          mpls traffic-eng
+           interface GigabitEthernet0/0/0/0
+            admin-weight 25
+            commit
+            end
+          show mpls traffic-eng topology brief
+
+      - id: xr-m15-12
+        title: { ja: IS-IS のメトリックで道を計算させる, en: Compute the path with the IS-IS metric }
+        device: PE1
+        setupCommits:
+          - *te-pe1
+          - label: TE-METRIC-40
+            lines: |-
+              mpls traffic-eng
+               interface GigabitEthernet0/0/0/0
+                admin-weight 40
+        peerSetup: { P1: [*te-p1] }
+        task:
+          ja: |-
+            PE1 から P1 への向きの TE メトリックは 40 です(IS-IS のメトリックは 10)。P1(10.255.0.3)へのトンネル tunnel-te6 を作ります。
+            Loopback0 のアドレスを使い、8 Mbps を要求し、道は動的に計算させます。計算には TE メトリックでなく IS-IS のメトリックを
+            使わせて commit してください。TE メトリックは変えません。その後、tunnel-te6 の path weight と、計算に使ったメトリックの
+            種類を表示して確かめてください。
+          en: |-
+            The TE metric of the direction from PE1 to P1 is 40 (the IS-IS metric is 10). Create tunnel-te6 to P1 (10.255.0.3). Have it
+            use the address of Loopback0, request 8 Mbps, and compute the path dynamically. Have the computation use the IS-IS metric
+            instead of the TE metric, and commit. Do not change the TE metric. Then display the path weight of tunnel-te6 and the kind
+            of metric used for the computation, and check them.
+        want:
+          - interface tunnel-te6 ipv4 unnumbered Loopback0
+          - interface tunnel-te6 destination 10.255.0.3
+          - interface tunnel-te6 signalled-bandwidth 8000
+          - interface tunnel-te6 path-selection metric igp
+          - interface tunnel-te6 path-option * dynamic
+          - mpls traffic-eng interface GigabitEthernet0/0/0/0 admin-weight 40
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+traffic-eng\s+tun\w*\s+(6|tunnel-te6)\b'
+            say: { ja: トンネル 6 の状態を表示した, en: You displayed the state of tunnel 6 }
+            sayNg: { ja: トンネル 6 の状態(show mpls traffic-eng tunnels 6)を表示していない, en: You did not display the state of tunnel 6 (show mpls traffic-eng tunnels 6) }
+        show:
+          # ★実機(XRd 26.1.1・2026-11-25): TE 40 のリンクでも path weight は IGP の 10、Metric Type: IGP (interface)。
+          #   道が 1 本しかないので、既にあるトンネルに後から足すと path weight が 10 に変わるまで数十秒かかった(新しく作れば最初から 10)
+          - cmd: show mpls traffic-eng tunnels 6
+            match: 'path weight 10\)'
+            wait: 30
+            say: { ja: path weight は IS-IS のメトリックの 10, en: The path weight is 10 (the IS-IS metric) }
+            sayNg: { ja: path weight が 10 でない(TE メトリックで計算している), en: The path weight is not 10 (the path is computed with the TE metric) }
+          - cmd: show mpls traffic-eng tunnels 6
+            match: 'Metric Type: IGP'
+            say: { ja: 計算に使うメトリックは IGP, en: The metric type is IGP }
+            sayNg: { ja: 計算に使うメトリックが IGP になっていない, en: The metric type is not IGP }
+        answer: |-
+          configure
+          interface tunnel-te6
+           ipv4 unnumbered Loopback0
+           destination 10.255.0.3
+           signalled-bandwidth 8000
+           path-selection metric igp
+           path-option 10 dynamic
+           commit
+           end
+          show mpls traffic-eng tunnels 6
+
+  - id: g2
+    title: { ja: トンネルを張る(RSVP とトラフィックの誘導), en: "Bringing up a tunnel (RSVP and steering traffic)" }
+    page: g2-m15-rsvp-tunnel
+    drills:
+      - id: xr-m15-3
+        title: { ja: トンネルを張って、上がったかを見る, en: Bring up a tunnel and see that it is up }
+        device: PE1
+        setupCommits: [*te-pe1]
+        peerSetup: { P1: [*te-p1] }
+        task:
+          ja: |-
+            PE1 から P1 の Loopback0(10.255.0.3)へのトンネル tunnel-te7 を作ります。トンネルには Loopback0 のアドレスを使わせ、
+            15 Mbps を要求し、道は CSPF に任せます(path-option 10)。commit した後、トンネルが上がったことを表示して確かめてください。
+          en: |-
+            Create tunnel-te7 from PE1 to the Loopback0 of P1 (10.255.0.3). Have the tunnel use the address of Loopback0, request
+            15 Mbps, and leave the path to CSPF (path-option 10). After the commit, display the tunnel and check that it is up.
+        want:
+          - interface tunnel-te7 ipv4 unnumbered Loopback0
+          - interface tunnel-te7 destination 10.255.0.3
+          - interface tunnel-te7 signalled-bandwidth 15000
+          - interface tunnel-te7 path-option 10 dynamic
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+traffic-eng\s+tun\w*\s+(7|tunnel-te7)\b'
+            say: { ja: トンネル 7 の状態を表示した, en: You displayed the state of tunnel 7 }
+            sayNg: { ja: トンネル 7 の状態(show mpls traffic-eng tunnels 7)を表示していない, en: You did not display the state of tunnel 7 (show mpls traffic-eng tunnels 7) }
+        show:
+          - cmd: show mpls traffic-eng tunnels 7
+            match: 'Oper:\s*up'
+            wait: 30
+            say: { ja: tunnel-te7 が上がっている(Oper up), en: tunnel-te7 is up (Oper up) }
+            sayNg: { ja: tunnel-te7 が上がっていない, en: tunnel-te7 is not up }
+        answer: |-
+          configure
+          interface tunnel-te7
+           ipv4 unnumbered Loopback0
+           destination 10.255.0.3
+           signalled-bandwidth 15000
+           path-option 10 dynamic
+           commit
+           end
+          show mpls traffic-eng tunnels 7
+
+      - id: xr-m15-10
+        title: { ja: autoroute でトンネルに経路を向ける, en: Steer routes into the tunnel with autoroute }
+        device: PE1
+        setupCommits: [*te-pe1, *t7]
+        peerSetup: { P1: [*te-p1] }
+        ready:      # tunnel-te7 が上がってから渡す(盤面を作り終えた時点ではまだ上がっていない)
+          - cmd: show mpls traffic-eng tunnels 7
+            match: 'Oper:\s*up'
+            wait: 75
+        task:
+          ja: |-
+            tunnel-te7 は上がっていますが、まだトラフィックは入っていません。PE1 の IS-IS が経路の計算で tunnel-te7 を使うようにして
+            commit してください。トンネルを IS-IS のリンクとして広告はしません。その後、PE1 の IS-IS の経路を表示し、
+            P1 の Loopback0(10.255.0.3)への出口を確かめてください。
+          en: |-
+            tunnel-te7 is up but carries no traffic yet. Have IS-IS on PE1 use tunnel-te7 when it computes routes, and commit. Do not
+            advertise the tunnel as an IS-IS link. Then display the IS-IS routes of PE1, and check the exit towards the Loopback0 of P1
+            (10.255.0.3).
+        want:
+          - interface tunnel-te7 autoroute announce
+        forbid:
+          - interface tunnel-te7 forwarding-adjacency **
+          - router static **
+        cmd:
+          - line: '^\s*(do\s+)?show\s+route\b'
+            say: { ja: 経路を表示した, en: You displayed the routes }
+            sayNg: { ja: 経路(show route isis)を表示していない, en: You did not display the routes (show route isis) }
+        show:
+          # ★実機(XRd 26.1.1・2026-11-25): 10.255.0.3/32 が via 10.255.0.3, tunnel-te7 に変わる(P1 の先の IS-IS の経路も同じ)
+          - cmd: show route 10.255.0.3/32
+            match: 'via tunnel-te7'
+            wait: 30
+            say: { ja: P1 の Loopback0 への出口が tunnel-te7, en: The exit towards the Loopback0 of P1 is tunnel-te7 }
+            sayNg: { ja: P1 の Loopback0 への出口が tunnel-te7 になっていない, en: The exit towards the Loopback0 of P1 is not tunnel-te7 }
+        answer: |-
+          configure
+          interface tunnel-te7
+           autoroute announce
+           commit
+           end
+          show route isis
+
+      - id: xr-m15-11
+        title: { ja: 1 つの宛先だけをトンネルへ, en: Send only one destination into the tunnel }
+        device: PE1
+        setupCommits: [*te-pe1, *t7]
+        peerSetup: { P1: [*te-p1] }
+        ready:      # tunnel-te7 が上がってから渡す(トンネルが up になるまで静的経路は経路表に入らない)
+          - cmd: show mpls traffic-eng tunnels 7
+            match: 'Oper:\s*up'
+            wait: 75
+        task:
+          ja: |-
+            PE1 で、172.18.9.0/24 宛てのトラフィックだけを tunnel-te7 に入れて commit してください。ほかの宛先の出口は変えず、
+            この経路はアドバタイズしません。その後、PE1 で 172.18.9.0/24 と P1 の Loopback0(10.255.0.3)の経路を表示し、
+            出口を比べてください。
+          en: |-
+            On PE1, send only the traffic to 172.18.9.0/24 into tunnel-te7, and commit. Do not change the exit of any other destination,
+            and do not advertise this route. Then display the routes to 172.18.9.0/24 and to the Loopback0 of P1 (10.255.0.3) on PE1,
+            and compare their exits.
+        want:
+          - router static address-family ipv4 unicast 172.18.9.0/24 tunnel-te7
+        forbid:
+          - interface tunnel-te7 autoroute **
+          - interface tunnel-te7 forwarding-adjacency **
+          - router isis CORE address-family ipv4 unicast redistribute **
+        cmd:
+          - line: '^\s*(do\s+)?show\s+route\s+(ipv4\s+)?172\.18\.9\.0'
+            say: { ja: 172.18.9.0/24 の経路を表示した, en: You displayed the route to 172.18.9.0/24 }
+            sayNg: { ja: 172.18.9.0/24 の経路(show route 172.18.9.0/24)を表示していない, en: You did not display the route to 172.18.9.0/24 (show route 172.18.9.0/24) }
+        show:
+          # ★実機(XRd 26.1.1・2026-11-25): directly connected, via tunnel-te7。10.255.0.3 は Gi0/0/0/0 のまま。P1 には載らない
+          - cmd: show route 172.18.9.0/24
+            match: 'via tunnel-te7'
+            wait: 20
+            say: { ja: 172.18.9.0/24 の出口が tunnel-te7, en: The exit for 172.18.9.0/24 is tunnel-te7 }
+            sayNg: { ja: 172.18.9.0/24 の出口が tunnel-te7 になっていない, en: The exit for 172.18.9.0/24 is not tunnel-te7 }
+          - cmd: show route 10.255.0.3/32
+            match: 'via GigabitEthernet0/0/0/0'
+            say: { ja: P1 の Loopback0 の出口は物理インターフェイスのまま, en: The exit towards the Loopback0 of P1 is still the physical interface }
+            sayNg: { ja: P1 の Loopback0 の出口まで変わっている, en: The exit towards the Loopback0 of P1 has changed too }
+          - cmd: show route 172.18.9.0/24
+            'on': P1
+            match: 'Network not in table'
+            say: { ja: P1 は 172.18.9.0/24 を知らない(アドバタイズしていない), en: P1 does not know 172.18.9.0/24 (it is not advertised) }
+            sayNg: { ja: P1 が 172.18.9.0/24 を学習している, en: P1 has learned 172.18.9.0/24 }
+        answer: |-
+          configure
+          router static
+           address-family ipv4 unicast
+            172.18.9.0/24 tunnel-te7
+            commit
+            end
+          show route 172.18.9.0/24
+          show route 10.255.0.3/32
+
+      - id: xr-m15-4
+        title: { ja: トンネルを IS-IS のリンクとして広告する, en: Advertise the tunnel as an IS-IS link }
+        device: PE1
+        setupCommits:
+          - *te-pe1
+          - label: TUNNEL-7
+            lines: |-
+              interface tunnel-te7
+               ipv4 unnumbered Loopback0
+               destination 10.255.0.3
+               signalled-bandwidth 15000
+               autoroute announce
+               path-option 10 dynamic
+        peerSetup: { P1: [*te-p1] }
+        task:
+          ja: |-
+            tunnel-te7 は autoroute announce でトラフィックを入れています。これを、トンネルを IS-IS のリンクとして広告する形
+            (forwarding adjacency)に変えて commit してください。
+          en: |-
+            tunnel-te7 takes traffic with autoroute announce. Change it to advertise the tunnel as an IS-IS link (forwarding adjacency),
+            and commit.
+        want:
+          - interface tunnel-te7 forwarding-adjacency
+        forbid:
+          - interface tunnel-te7 autoroute **
+        answer: |-
+          configure
+          interface tunnel-te7
+           no autoroute announce
+           forwarding-adjacency
+           commit
+           end
+
+  - id: g4
+    title: { ja: 道を選ぶ(制約・優先度・再最適化), en: "Choosing the path (constraints, priority, reoptimization)" }
+    page: g4-m15-constraints
+    drills:
+      - id: xr-m15-5
+        title: { ja: まず明示経路、控えに動的な経路, en: An explicit path first and a dynamic path as the fallback }
+        device: PE1
+        setupCommits: [*te-pe1, *t7]
+        peerSetup: { P1: [*te-p1] }
+        task:
+          ja: |-
+            明示経路 TO-P1 を作り、PE1 から P1 へのリンクの P1 のアドレス(10.0.13.3)を厳密に通るようにします。
+            tunnel-te7 は、まず TO-P1 を path-option 5 で試し、張れない時は今の動的な path-option 10 を使うようにして commit してください。
+            その後、トンネルがどの path-option で上がっているかを表示して確かめてください。
+          en: |-
+            Create the explicit path TO-P1 that goes strictly through the address of P1 on the link from PE1 (10.0.13.3).
+            Have tunnel-te7 try TO-P1 first with path-option 5, and use the current dynamic path-option 10 when that fails, and commit.
+            Then display which path-option the tunnel is up on, and check it.
+        want:
+          - explicit-path name TO-P1 index 10 next-address strict ipv4 unicast 10.0.13.3
+          - interface tunnel-te7 path-option 5 explicit name TO-P1
+          - interface tunnel-te7 path-option 10 dynamic
+        show:
+          - cmd: show mpls traffic-eng tunnels 7
+            match: 'path option 5,'
+            wait: 30
+            say: { ja: tunnel-te7 が path-option 5 で上がっている, en: tunnel-te7 is up on path-option 5 }
+            sayNg: { ja: tunnel-te7 が path-option 5 で上がっていない, en: tunnel-te7 is not up on path-option 5 }
+        answer: |-
+          configure
+          explicit-path name TO-P1
+           index 10 next-address strict ipv4 unicast 10.0.13.3
+           root
+          interface tunnel-te7
+           path-option 5 explicit name TO-P1
+           commit
+           end
+          show mpls traffic-eng tunnels 7
+
+      - id: xr-m15-6
+        title: { ja: 優先度と再最適化, en: Priority and reoptimization }
+        device: PE1
+        setupCommits: [*te-pe1]
+        peerSetup: { P1: [*te-p1] }
+        task:
+          ja: |-
+            P1(10.255.0.3)へのトンネル tunnel-te8 を作ります。Loopback0 のアドレスを使い、40 Mbps を要求し、セットアップ優先度と
+            ホールド優先度はどちらも 2、道は動的に計算させます。あわせて、PE1 が 10 分ごとにより良い道を探すようにして commit してください。
+          en: |-
+            Create tunnel-te8 to P1 (10.255.0.3). Have it use the address of Loopback0, request 40 Mbps, use 2 for both the setup and
+            the hold priority, and compute the path dynamically. Also have PE1 look for a better path every 10 minutes, and commit.
+        want:
+          - interface tunnel-te8 ipv4 unnumbered Loopback0
+          - interface tunnel-te8 destination 10.255.0.3
+          - interface tunnel-te8 signalled-bandwidth 40000
+          - interface tunnel-te8 priority 2 2
+          - interface tunnel-te8 path-option * dynamic
+          - mpls traffic-eng reoptimize 600
+        show:
+          - cmd: show mpls traffic-eng tunnels 8
+            match: 'Oper:\s*up'
+            wait: 30
+            say: { ja: tunnel-te8 が上がっている, en: tunnel-te8 is up }
+            sayNg: { ja: tunnel-te8 が上がっていない, en: tunnel-te8 is not up }
+        answer: |-
+          configure
+          interface tunnel-te8
+           ipv4 unnumbered Loopback0
+           destination 10.255.0.3
+           signalled-bandwidth 40000
+           priority 2 2
+           path-option 10 dynamic
+           root
+          mpls traffic-eng
+           reoptimize 600
+           commit
+           end
+
+      - id: xr-m15-7
+        title: { ja: 印の付いたリンクを避ける, en: Avoid a marked link }
+        device: PE1
+        setupCommits: [*te-pe1]
+        peerSetup: { P1: [*te-p1] }
+        task:
+          ja: |-
+            PE1 から P1 への向き(GigabitEthernet0/0/0/0)に属性値 0x8 の印を付けます。P1(10.255.0.3)へのトンネル tunnel-te9
+            (Loopback0 のアドレス・5 Mbps・動的な道)は、この印の付いたリンクを通らないようにして commit してください。
+            P1 へのリンクはこの 1 本だけです。commit した後、tunnel-te9 の状態を表示し、PE1 が道を計算できなかった理由
+            (Last PCALC Error)を確かめてください。トンネルがすでに上がっていた場合は、すぐには落ちない理由も表示から読んでください。
+          en: |-
+            Mark the direction from PE1 to P1 (GigabitEthernet0/0/0/0) with the attribute value 0x8. Have tunnel-te9 to P1 (10.255.0.3)
+            (address of Loopback0, 5 Mbps, dynamic path) avoid the links with this mark, and commit.
+            This is the only link to P1. After the commit, display the state of tunnel-te9 and check why PE1 could not compute a path
+            (Last PCALC Error). If the tunnel was already up, also read from the display why it does not go down at once.
+        want:
+          - mpls traffic-eng interface GigabitEthernet0/0/0/0 attribute-flags 0x8
+          - interface tunnel-te9 affinity 0x0 mask 0x8
+          - interface tunnel-te9 destination 10.255.0.3
+          - interface tunnel-te9 path-option * dynamic
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+traffic-eng\s+tun\w*\s+(9|tunnel-te9)\b'
+            say: { ja: トンネル 9 の状態を表示した, en: You displayed the state of tunnel 9 }
+            sayNg: { ja: トンネル 9 の状態(show mpls traffic-eng tunnels 9)を表示していない, en: You did not display the state of tunnel 9 (show mpls traffic-eng tunnels 9) }
+        show:
+          # ★実機(XRd 26.1.1・2026-11-24): 印とトンネルを同じ commit で入れると、トンネルはいったん上がり、再計算(Reopt)で
+          #   No path to destination になる。XR は Affinity Fail Delayed Tear の 300 秒、古い LSP を残す(Oper は up のまま)。
+          #   印を先に commit した時はトンネルは上がらない。どちらでも PCALC の誤りに No path to destination が出る
+          - cmd: show mpls traffic-eng tunnels 9
+            match: 'No path to destination'
+            wait: 30
+            say: { ja: PE1 は印を避ける道を計算できない(No path to destination), en: PE1 cannot compute a path that avoids the mark (No path to destination) }
+            sayNg: { ja: PE1 が印を避ける道を計算できている(印のリンクを避けていない), en: PE1 computes a path (the tunnel does not avoid the marked link) }
+        answer: |-
+          configure
+          mpls traffic-eng
+           interface GigabitEthernet0/0/0/0
+            attribute-flags 0x8
+            root
+          interface tunnel-te9
+           ipv4 unnumbered Loopback0
+           destination 10.255.0.3
+           signalled-bandwidth 5000
+           affinity 0x0 mask 0x8
+           path-option 10 dynamic
+           commit
+           end
+          show mpls traffic-eng tunnels 9
+
+      - id: xr-m15-13
+        title: { ja: 優先度で帯域を奪う, en: Take the bandwidth with priority }
+        device: PE1
+        setupCommits:
+          - *te-pe1
+          - label: TUNNEL-11
+            lines: |-
+              interface tunnel-te11
+               ipv4 unnumbered Loopback0
+               destination 10.255.0.3
+               signalled-bandwidth 60000
+               path-option 10 dynamic
+        peerSetup: { P1: [*te-p1] }
+        ready:      # tunnel-te11 が上がってから渡す(先に tunnel-te12 を入れると押しのけではなく、te11 が最初から上がらない形になる)
+          - cmd: show mpls traffic-eng tunnels 11
+            match: 'Oper:\s*up'
+            wait: 75
+        task:
+          ja: |-
+            PE1 から P1 へのリンクで RSVP が予約できるのは 100 Mbps です。tunnel-te11 は 60 Mbps を予約していて、優先度は既定のままです。
+            P1(10.255.0.3)へのトンネル tunnel-te12 を作ります。Loopback0 のアドレスを使い、60 Mbps を要求し、道は動的に計算させます。
+            tunnel-te11 が先に上がっていても tunnel-te12 が帯域を得るように、セットアップ優先度とホールド優先度をどちらも 6 にして
+            commit してください。tunnel-te11 は変えません。その後、2 本のトンネルの状態を表示し、上がっていないほうのトンネルの
+            エラー(Last Signalled Error と Last PCALC Error)を読んでください。
+          en: |-
+            RSVP can reserve 100 Mbps on the link from PE1 to P1. tunnel-te11 reserves 60 Mbps and keeps the default priorities.
+            Create tunnel-te12 to P1 (10.255.0.3). Have it use the address of Loopback0, request 60 Mbps, and compute the path dynamically.
+            Use 6 for both its setup and its hold priority so that tunnel-te12 gets the bandwidth even when tunnel-te11 is already up,
+            and commit. Do not change tunnel-te11. Then display the state of the two tunnels, and read the errors of the tunnel that is
+            not up (Last Signalled Error and Last PCALC Error).
+        want:
+          - interface tunnel-te12 ipv4 unnumbered Loopback0
+          - interface tunnel-te12 destination 10.255.0.3
+          - interface tunnel-te12 signalled-bandwidth 60000
+          - interface tunnel-te12 priority 6 6
+          - interface tunnel-te12 path-option * dynamic
+          - interface tunnel-te11 signalled-bandwidth 60000
+        forbid:
+          - interface tunnel-te11 priority **
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+traffic-eng\s+tun\w*\s+(11|tunnel-te11)\b'
+            say: { ja: トンネル 11 の状態を表示した, en: You displayed the state of tunnel 11 }
+            sayNg: { ja: トンネル 11 の状態(show mpls traffic-eng tunnels 11)を表示していない, en: You did not display the state of tunnel 11 (show mpls traffic-eng tunnels 11) }
+        show:
+          # ★実機(XRd 26.1.1・2026-11-25・優先度 5/5 で採取): tunnel-te12 が up、tunnel-te11 は Oper: down。
+          #   tunnel-te11 の Last Signalled Error= PathErr(1,2)-(Error: admission (1), Suberror: bandwidth unavailable (2)) at 10.255.0.1、
+          #   Last PCALC Error= No path to destination, 10.255.0.3 (node unreachable)。予約は 60M のまま(tunnel-te12 の分)
+          - cmd: show mpls traffic-eng tunnels 12
+            match: 'Oper:\s*up'
+            wait: 30
+            say: { ja: tunnel-te12 が上がっている, en: tunnel-te12 is up }
+            sayNg: { ja: tunnel-te12 が上がっていない, en: tunnel-te12 is not up }
+          - cmd: show mpls traffic-eng tunnels 11
+            match: 'Oper:\s*down'
+            wait: 30
+            say: { ja: tunnel-te11 は押しのけられて落ちた, en: tunnel-te11 was preempted and is down }
+            sayNg: { ja: tunnel-te11 が上がったまま(押しのけられていない), en: tunnel-te11 is still up (it was not preempted) }
+        answer: |-
+          configure
+          interface tunnel-te12
+           ipv4 unnumbered Loopback0
+           destination 10.255.0.3
+           signalled-bandwidth 60000
+           priority 6 6
+           path-option 10 dynamic
+           commit
+           end
+          show mpls traffic-eng tunnels brief
+          show mpls traffic-eng tunnels 11
+
+      - id: xr-m15-14
+        title: { ja: 張り替えられない帯域の変更, en: A bandwidth change that cannot be signalled }
+        device: PE1
+        setupCommits: [*te-pe1, *t7]
+        peerSetup: { P1: [*te-p1] }
+        ready:      # tunnel-te7 が上がってから渡す(上がる前に帯域を変えると古い LSP が無く、落ちたままになる)
+          - cmd: show mpls traffic-eng tunnels 7
+            match: 'Oper:\s*up'
+            wait: 75
+        task:
+          ja: |-
+            tunnel-te7 は 15 Mbps を予約して上がっています。PE1 から P1 へのリンクで RSVP が予約できるのは 100 Mbps です。
+            tunnel-te7 の要求を 120 Mbps に変えて commit してください。その後、tunnel-te7 の状態と、PE1 のインターフェイスで RSVP が
+            予約している帯域を表示し、トンネルが上がっているか、予約が何 Mbps か、計算し直した結果(Last PCALC Error)を確かめてください。
+          en: |-
+            tunnel-te7 is up and reserves 15 Mbps. RSVP can reserve 100 Mbps on the link from PE1 to P1. Change the request of tunnel-te7
+            to 120 Mbps, and commit. Then display the state of tunnel-te7 and the bandwidth that RSVP has reserved on the interface of
+            PE1, and check whether the tunnel is up, how many Mbps are reserved, and the result of the new computation (Last PCALC Error).
+        want:
+          - interface tunnel-te7 signalled-bandwidth 120000
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+traffic-eng\s+tun\w*\s+(7|tunnel-te7)\b'
+            say: { ja: トンネル 7 の状態を表示した, en: You displayed the state of tunnel 7 }
+            sayNg: { ja: トンネル 7 の状態(show mpls traffic-eng tunnels 7)を表示していない, en: You did not display the state of tunnel 7 (show mpls traffic-eng tunnels 7) }
+          - line: '^\s*(do\s+)?show\s+rsvp\s+int\w*'
+            say: { ja: RSVP のインターフェイスを表示した, en: You displayed the RSVP interfaces }
+            sayNg: { ja: RSVP が予約している帯域(show rsvp interface)を表示していない, en: You did not display the bandwidth RSVP has reserved (show rsvp interface) }
+        show:
+          # ★実機(XRd 26.1.1・2026-11-25・60M→150M で採取): 古い LSP が残って Oper: up のまま。
+          #   Change in required resources detected: reroute pending・Last PCALC Error [Reopt]: No path to destination。予約は元の帯域のまま
+          - cmd: show mpls traffic-eng tunnels 7
+            match: 'reroute pending'
+            wait: 30
+            say: { ja: 新しい帯域の LSP を張れず、張り替えは保留(reroute pending), en: The LSP for the new bandwidth cannot be set up and the reroute is pending }
+            sayNg: { ja: 張り替えの保留(reroute pending)が出ていない, en: No pending reroute is shown }
+          - cmd: show mpls traffic-eng tunnels 7
+            match: 'Oper:\s*up'
+            say: { ja: tunnel-te7 は古い LSP で上がったまま, en: tunnel-te7 stays up on the old LSP }
+            sayNg: { ja: tunnel-te7 が落ちている, en: tunnel-te7 is down }
+          - cmd: show rsvp interface
+            match: '\b15M \(\s*15%\)'
+            say: { ja: 予約は元の 15 Mbps のまま, en: The reservation is still the original 15 Mbps }
+            sayNg: { ja: 予約が 15 Mbps のままでない, en: The reservation is not the original 15 Mbps }
+        answer: |-
+          configure
+          interface tunnel-te7
+           signalled-bandwidth 120000
+           commit
+           end
+          show rsvp interface
+          show mpls traffic-eng tunnels 7
+
+  - id: g6
+    title: { ja: Fast Reroute, en: Fast Reroute }
+    page: g6-m15-frr
+    drills:
+      - id: xr-m15-8
+        title: { ja: トンネルで FRR を求める, en: Request FRR on a tunnel }
+        device: PE1
+        setupCommits: [*te-pe1, *t7]
+        peerSetup: { P1: [*te-p1] }
+        task:
+          ja: |-
+            tunnel-te7 で、ノード保護つきの Fast Reroute を求めるようにして commit します。
+            その後、トンネルの保護の状態を表示して確かめてください(この盤面にはバックアップ トンネルが無いので、まだ守られてはいません)。
+          en: |-
+            Have tunnel-te7 request Fast Reroute with node protection, and commit.
+            Then display the protection state of the tunnels and check it (there is no backup tunnel on this board, so it is not protected yet).
+        want:
+          - interface tunnel-te7 fast-reroute protect node
+        cmd:
+          - line: '^\s*(do\s+)?show\s+mpls\s+traffic-eng\s+tun\w*\s+prot\w*'
+            say: { ja: トンネルの保護の状態を表示した, en: You displayed the protection state of the tunnels }
+            sayNg: { ja: トンネルの保護の状態(show mpls traffic-eng tunnels protection)を表示していない, en: You did not display the protection state (show mpls traffic-eng tunnels protection) }
+        answer: |-
+          configure
+          interface tunnel-te7
+           fast-reroute protect node
+           commit
+           end
+          show mpls traffic-eng tunnels protection
+
+      - id: xr-m15-9
+        title: { ja: インターフェイスにバックアップ トンネルを割り当てる, en: Assign a backup tunnel to an interface }
+        device: PE1
+        setupCommits: [*te-pe1, *t7]
+        peerSetup: { P1: [*te-p1] }
+        task:
+          ja: |-
+            PE1 の P1 向けのリンク(GigabitEthernet0/0/0/0)を、P3 を通って P1 へ向かうバックアップ トンネル tunnel-te207 で守ります。
+            明示経路 BK-VIA-P3 は、P3 の PE1 向けのアドレス(10.0.15.5)、P1 の P3 向けのアドレス(10.0.35.3)の順に厳密に通ります。
+            tunnel-te207 は Loopback0 のアドレスを使い、帯域は要求しません。commit してください。
+            (この盤面に P3 は無いので、バックアップ トンネルは上がりません。設定の形を打ちます。)
+          en: |-
+            Protect the link of PE1 towards P1 (GigabitEthernet0/0/0/0) with the backup tunnel tunnel-te207 that goes to P1 through P3.
+            The explicit path BK-VIA-P3 goes strictly through the address of P3 towards PE1 (10.0.15.5) and then the address of P1
+            towards P3 (10.0.35.3). tunnel-te207 uses the address of Loopback0 and requests no bandwidth. Commit it.
+            (P3 is not on this board, so the backup tunnel does not come up. You type the shape of the configuration.)
+        want:
+          - explicit-path name BK-VIA-P3 index 10 next-address strict ipv4 unicast 10.0.15.5
+          - explicit-path name BK-VIA-P3 index 20 next-address strict ipv4 unicast 10.0.35.3
+          - interface tunnel-te207 ipv4 unnumbered Loopback0
+          - interface tunnel-te207 destination 10.255.0.3
+          - interface tunnel-te207 path-option * explicit name BK-VIA-P3
+          - mpls traffic-eng interface GigabitEthernet0/0/0/0 backup-path tunnel-te 207
+        forbid:
+          - interface tunnel-te207 signalled-bandwidth **
+        answer: |-
+          configure
+          explicit-path name BK-VIA-P3
+           index 10 next-address strict ipv4 unicast 10.0.15.5
+           index 20 next-address strict ipv4 unicast 10.0.35.3
+           root
+          interface tunnel-te207
+           ipv4 unnumbered Loopback0
+           destination 10.255.0.3
+           path-option 10 explicit name BK-VIA-P3
+           root
+          mpls traffic-eng
+           interface GigabitEthernet0/0/0/0
+            backup-path tunnel-te 207
+            commit
+            end

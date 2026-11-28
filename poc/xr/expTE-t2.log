@@ -1,0 +1,259 @@
+
+######## 09:31:39 t2: autoroute announce(PE1 の経路だけが変わるか・LSP に出るか)
+==== 入れる前の PE1 の LSP(P3 から)
+terminal length 0
+P3#
+show isis database verbose PE1.00-00
+
+Tag CORE:
+
+IS-IS Level-2 LSP PE1.00-00
+LSPID                 LSP Seq Num  LSP Checksum  LSP Holdtime/Rcvd      ATT/P/OL
+PE1.00-00             0x00000008   0x5A1F                1196/1200      0/0/0
+  Area Address: 49.0001
+  TLV Code: 14 Length: 2 (Unsupported)
+  NLPID:        0xCC 
+  Router ID:    10.255.0.1
+  IP Address:   10.255.0.1
+  Hostname: PE1
+  Metric: 10         IS-Extended P1.00
+    Local Interface ID: 6, Remote Interface ID: 3
+    Interface IP Address: 10.0.13.1
+    Neighbor IP Address: 10.0.13.3
+    Affinity: 0x00000000
+    Physical LINK BW: 1000000 kbits/sec
+    Reservable Global Pool BW: 100000 kbits/sec
+    Global Pool BW Unreserved:
+      [0]:   100000 kbits/sec, [1]:   100000 kbits/sec
+      [2]:   100000 kbits/sec, [3]:   100000 kbits/sec
+      [4]:   100000 kbits/sec, [5]:   100000 kbits/sec
+      [6]:   100000 kbits/sec, [7]:    90000 kbits/sec
+    Admin. Weight: 10
+    Sub TLV code: 252 (Unsupported)
+  Metric: 20         IS-Extended P3.00
+    Local Interface ID: 7, Remote Interface ID: 1
+    Interface IP Address: 10.0.15.1
+    Neighbor IP Address: 10.0.15.5
+    Affinity: 0x00000000
+    Physical LINK BW: 1000000 kbits/sec
+    Reservable Global Pool BW: 100000 kbits/sec
+    Global Pool BW Unreserved:
+      [0]:   100000 kbits/sec, [1]:   100000 kbits/sec
+      [2]:   100000 kbits/sec, [3]:   100000 kbits/sec
+      [4]:   100000 kbits/sec, [5]:   100000 kbits/sec
+      [6]:   100000 kbits/sec, [7]:   100000 kbits/sec
+    Admin. Weight: 20
+    Sub TLV code: 252 (Unsupported)
+  Metric: 10         IP 10.0.13.0/24
+    Prefix-attr: X:0 R:0 N:0
+  Metric: 20         IP 10.0.15.0/24
+    Prefix-attr: X:0 R:0 N:0
+  Metric: 0          IP 10.255.0.1/32
+    Prefix-attr: X:0 R:0 N:1
+    Source Router ID: 10.255.0.1
+  Metric: 0          IP 172.16.1.0/24
+    Prefix-attr: X:0 R:0 N:0
+P3#
+terminal length 0
+Mon Nov 23 09:31:45.055 UTC
+RP/0/RP0/CPU0:PE1#
+configure
+Mon Nov 23 09:31:45.463 UTC
+RP/0/RP0/CPU0:PE1(config)#
+interface tunnel-te1
+RP/0/RP0/CPU0:PE1(config-if)#
+autoroute announce
+RP/0/RP0/CPU0:PE1(config-if-tunte-aa)#
+commit
+Mon Nov 23 09:31:46.793 UTC
+RP/0/RP0/CPU0:PE1(config-if-tunte-aa)#
+show configuration failed
+Mon Nov 23 09:31:47.728 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-if-tunte-aa)#
+end
+RP/0/RP0/CPU0:PE1#
+terminal length 0
+Mon Nov 23 09:32:05.839 UTC
+RP/0/RP0/CPU0:PE1#
+show route 172.16.2.0/24
+Mon Nov 23 09:32:06.246 UTC
+
+Routing entry for 172.16.2.0/24
+  Known via "isis CORE", distance 115, metric 30, type level-2
+  Installed Nov 23 09:31:46.915 for 00:00:19
+  Routing Descriptor Blocks
+    10.255.0.2, from 10.255.0.2, via tunnel-te1
+      Route metric is 30
+  No advertising protos. 
+RP/0/RP0/CPU0:PE1#
+show route 10.255.0.2/32
+Mon Nov 23 09:32:06.651 UTC
+
+Routing entry for 10.255.0.2/32
+  Known via "isis CORE", distance 115, metric 30, type level-2
+  Installed Nov 23 09:31:46.915 for 00:00:19
+  Routing Descriptor Blocks
+    10.255.0.2, from 10.255.0.2, via tunnel-te1
+      Route metric is 30
+  No advertising protos. 
+RP/0/RP0/CPU0:PE1#
+show route 10.255.0.4/32
+Mon Nov 23 09:32:07.056 UTC
+
+Routing entry for 10.255.0.4/32
+  Known via "isis CORE", distance 115, metric 20, type level-2
+  Installed Nov 23 09:27:26.520 for 00:04:40
+  Routing Descriptor Blocks
+    10.0.13.3, from 10.255.0.4, via GigabitEthernet0/0/0/0
+      Route metric is 20
+  No advertising protos. 
+RP/0/RP0/CPU0:PE1#
+show cef 172.16.2.0/24
+Mon Nov 23 09:32:07.462 UTC
+172.16.2.0/24, version 28, internal 0x1000001 0x20 (ptr 0xfa069a8) [1], 0x400 (0xfb97b58), 0x0 (0x0)
+ Updated Nov 23 09:31:46.917
+ Prefix Len 24, traffic index 0, precedence n/a, priority 2
+  gateway array (0xfa30f00) reference count 2, flags 0x0, source rib (7), 0 backups
+                [3 type 3 flags 0x8401 (0xfad3eb0) ext 0x0 (0x0)]
+  LW-LDI[type=3, refc=1, ptr=0xfb97b58, sh-ldi=0xfad3eb0]
+  gateway array update type-time 1 Nov 23 09:31:46.917
+ LDI Update time Nov 23 09:31:46.917
+ LW-LDI-TS Nov 23 09:31:46.917
+   via 10.255.0.2/32, tunnel-te1, 5 dependencies, weight 0, class 0 [flags 0x0]
+    path-idx 0 NHID 0x0 [0x10d8b8c0 0x0]
+    next hop 10.255.0.2/32
+    local adjacency
+
+    Load distribution: 0 (refcount 3)
+
+    Hash  OK  Interface                 Address
+    0     Y   tunnel-te1                point2point    
+RP/0/RP0/CPU0:PE1#
+show mpls traffic-eng autoroute
+Mon Nov 23 09:32:07.866 UTC
+  Destination 10.255.0.2 has 1 tunnels in IS-IS CORE level 2
+    tunnel-te1 (traffic share 0, nexthop 10.255.0.2,  metric 0)
+      (IS-IS CORE level-2, IPV4 Unicast)
+      Signalled-Name: PE1_t1
+RP/0/RP0/CPU0:PE1#
+==== 入れた後の PE1 の LSP(P3 から)
+terminal length 0
+P3#
+show isis database verbose PE1.00-00
+
+Tag CORE:
+
+IS-IS Level-2 LSP PE1.00-00
+LSPID                 LSP Seq Num  LSP Checksum  LSP Holdtime/Rcvd      ATT/P/OL
+PE1.00-00             0x00000008   0x5A1F                1170/1200      0/0/0
+  Area Address: 49.0001
+  TLV Code: 14 Length: 2 (Unsupported)
+  NLPID:        0xCC 
+  Router ID:    10.255.0.1
+  IP Address:   10.255.0.1
+  Hostname: PE1
+  Metric: 10         IS-Extended P1.00
+    Local Interface ID: 6, Remote Interface ID: 3
+    Interface IP Address: 10.0.13.1
+    Neighbor IP Address: 10.0.13.3
+    Affinity: 0x00000000
+    Physical LINK BW: 1000000 kbits/sec
+    Reservable Global Pool BW: 100000 kbits/sec
+    Global Pool BW Unreserved:
+      [0]:   100000 kbits/sec, [1]:   100000 kbits/sec
+      [2]:   100000 kbits/sec, [3]:   100000 kbits/sec
+      [4]:   100000 kbits/sec, [5]:   100000 kbits/sec
+      [6]:   100000 kbits/sec, [7]:    90000 kbits/sec
+    Admin. Weight: 10
+    Sub TLV code: 252 (Unsupported)
+  Metric: 20         IS-Extended P3.00
+    Local Interface ID: 7, Remote Interface ID: 1
+    Interface IP Address: 10.0.15.1
+    Neighbor IP Address: 10.0.15.5
+    Affinity: 0x00000000
+    Physical LINK BW: 1000000 kbits/sec
+    Reservable Global Pool BW: 100000 kbits/sec
+    Global Pool BW Unreserved:
+      [0]:   100000 kbits/sec, [1]:   100000 kbits/sec
+      [2]:   100000 kbits/sec, [3]:   100000 kbits/sec
+      [4]:   100000 kbits/sec, [5]:   100000 kbits/sec
+      [6]:   100000 kbits/sec, [7]:   100000 kbits/sec
+    Admin. Weight: 20
+    Sub TLV code: 252 (Unsupported)
+  Metric: 10         IP 10.0.13.0/24
+    Prefix-attr: X:0 R:0 N:0
+  Metric: 20         IP 10.0.15.0/24
+    Prefix-attr: X:0 R:0 N:0
+  Metric: 0          IP 10.255.0.1/32
+    Prefix-attr: X:0 R:0 N:1
+    Source Router ID: 10.255.0.1
+  Metric: 0          IP 172.16.1.0/24
+    Prefix-attr: X:0 R:0 N:0
+P3#
+==== P3 の経路(変わらない見込み)
+terminal length 0
+P3#
+show ip route 172.16.2.0
+Routing entry for 172.16.2.0/24
+  Known via "isis", distance 115, metric 30, type level-2
+  Redistributing via isis CORE
+  Last update from 10.0.35.3 on Ethernet0/1, 00:12:42 ago
+  Routing Descriptor Blocks:
+  * 10.0.35.3, from 10.255.0.2, 00:12:42 ago, via Ethernet0/1
+      Route metric is 30, traffic share count is 1
+P3#
+terminal length 0
+CE1#
+ping 172.16.2.1 source 172.16.1.1 repeat 200 timeout 1
+Type escape sequence to abort.
+Sending 200, 100-byte ICMP Echos to 172.16.2.1, timeout is 1 seconds:
+Packet sent with a source address of 172.16.1.1 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+Success rate is 100 percent (200/200), round-trip min/avg/max = 2/2/7 ms
+CE1#
+traceroute 172.16.2.1 source 172.16.1.1 probe 1 timeout 2
+Type escape sequence to abort.
+Tracing the route to 172.16.2.1
+VRF info: (vrf in name/id, vrf out name/id)
+  1 172.16.1.254 2 msec
+  2 10.0.13.3 [MPLS: Label 24000 Exp 0] 4 msec
+  3 10.0.34.4 [MPLS: Label 24000 Exp 0] 3 msec
+  4 10.0.24.2 3 msec
+  5 172.16.2.1 7 msec
+CE1#
+terminal length 0
+Mon Nov 23 09:32:15.515 UTC
+RP/0/RP0/CPU0:PE1#
+show mpls traffic-eng tunnels 1 detail | include Out
+Mon Nov 23 09:32:15.925 UTC
+    Outgoing Interface: GigabitEthernet0/0/0/0, Outgoing Label: 24000
+      Outgoing:
+    Out Bytes: 0
+    Out Packets: 0
+RP/0/RP0/CPU0:PE1#
+==== P1
+terminal length 0
+Mon Nov 23 09:32:15.434 UTC
+RP/0/RP0/CPU0:P1#
+show mpls forwarding
+Mon Nov 23 09:32:15.840 UTC
+Local  Outgoing    Prefix             Outgoing     Next Hop        Bytes       
+Label  Label       or ID              Interface                    Switched    
+------ ----------- ------------------ ------------ --------------- ------------
+24000  24000       TE: 1              Gi0/0/0/1    10.0.34.4       21068       
+RP/0/RP0/CPU0:P1#
+==== P2
+terminal length 0
+Mon Nov 23 09:32:17.515 UTC
+RP/0/RP0/CPU0:P2#
+show mpls forwarding
+Mon Nov 23 09:32:17.926 UTC
+Local  Outgoing    Prefix             Outgoing     Next Hop        Bytes       
+Label  Label       or ID              Interface                    Switched    
+------ ----------- ------------------ ------------ --------------- ------------
+24000  Pop         TE: 1              Gi0/0/0/1    10.0.24.2       20392       
+RP/0/RP0/CPU0:P2#

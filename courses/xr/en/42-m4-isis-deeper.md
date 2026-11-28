@@ -64,6 +64,8 @@ the end: authentication fails. The same guide marks the lifetime commands as opt
 commit, to know whether a key will be used.
 :::
 
+:::drill xr-m4b-1
+
 ### 1.3 What a mismatch looks like
 
 A router that has no authentication configured does not check it. It accepts PDUs that carry a digest, and its own PDUs
@@ -109,6 +111,8 @@ RP/0/RP0/CPU0:XR01#show isis interface GigabitEthernet0/0/0/0 | include "Rejecte
 IS-IS removes an LSP whose lifetime (1200 seconds at most) has run out, so when the old copy expires, the neighbour's
 routes disappear too. A fault that appears twenty minutes after the change is hard to connect with it. Give the level
 explicitly.
+
+:::drill xr-m4b-2
 
 ## 2. Broadcast segments and the DIS
 
@@ -163,6 +167,8 @@ RP/0/RP0/CPU0:XR01#show isis interface GigabitEthernet0/0/0/3 | include "Media|R
 A segment with more than two routers cannot be point-to-point. A segment with exactly two routers can be, if both ends
 agree, and then it has no DIS and no pseudonode.
 
+:::drill xr-m4b-3
+
 ## 3. Summarization
 
 ### 3.1 Where and how
@@ -198,6 +204,8 @@ A summary hides detail on purpose. The backbone no longer sees a single access L
 anything when one does. The price is the same as in OSPF: with two L1/L2 routers in an area, each advertising the same
 summary, the backbone can no longer tell which of them is closer to a given LAN. Prefixes that need their own route,
 such as the loopbacks that MPLS will need, must stay outside the range.
+
+:::drill xr-m4b-4
 
 ## 4. Area addresses
 
@@ -247,6 +255,8 @@ When          System          Interface          State   Details
 Adding the new NET in one commit and removing the old one in another changed nothing in the log. `show isis
 adjacency-log` keeps the last 100 state changes per level, with no configuration needed, and is the quickest way to
 see whether a change disturbed anything.
+
+:::drill xr-m4b-5
 
 ## 5. Command names
 

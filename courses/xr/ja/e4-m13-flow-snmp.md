@@ -598,6 +598,8 @@ authUser log ops-mon priv                     ## ops-mon のトラップを、au
 このラボの SRV01 のトラップの受け手(snmptrapd-lab)も、ユーザ nms-trap について同じ形で設定してあります。インフォームに
 するには、host の行の `traps` を `informs` にします。IOS XR 25.4.x から、暗号化に DES と 3DES は使えません。AES を使います。
 
+:::drill xr-m13-8 xr-m13-9
+
 ### 3.4 確かめ方
 
 | 見たいこと | コマンド |
@@ -759,6 +761,8 @@ user: nms-trap      security model: v3 auth
   is in use`)、モニタのレコードは新しい名前を上から入れても置き換わりません
   (`% Flow Monitor: Failed to set record: Already there is an existing record configured`)。先にモニタから `record` を
   外します。エクスポータが使用中の間は、`export-protocol` も変えられません。
+
+:::drill xr-m13-10
 
 ## 実践
 

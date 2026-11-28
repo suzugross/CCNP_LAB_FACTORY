@@ -85,6 +85,8 @@ router ospf 1
 Nothing tells the user that anything was left out. Keep that in mind when someone sends you a configuration
 that "has no addresses".
 
+:::drill xr-m2-1 xr-m2-2
+
 ## 2. Where management sessions are accepted
 
 On IOS you limit management access line by line: an `access-class` on the VTY lines, `transport input` per line.
@@ -129,6 +131,8 @@ MPP is the first feature in this track that can cut off the session you are typi
 ```
 
 The history shows the rollback as its own entry, with `Rollback` in the Client column.
+
+:::drill xr-m2-3
 
 ## 3. Logging in through an AAA server
 
@@ -195,6 +199,8 @@ Logins keep falling back to local accounts for about 25 seconds after the server
 The hold is configurable (`holddown-time`, globally or per server). Remember this when you test a fallback:
 start the server again, then wait until `status=up` before you test the server path.
 
+:::drill xr-m2-4 xr-m2-5
+
 ## 4. Traffic addressed to the router: LPTS
 
 On IOS you protect the route processor with Control Plane Policing: you write class maps for the traffic you care
@@ -250,6 +256,8 @@ What an ACL does to traffic is the same as on IOS. An inbound ACL on an interfac
 the router. A list that ends in the implicit deny drops the OSPF hellos from the neighbour too, and the adjacency
 goes down when the dead timer expires. An inbound ACL that permits only TCP, for example, takes the OSPF adjacency on
 that link down.
+
+:::drill xr-m2-6 xr-m2-7
 
 ## 6. What changes in your habits
 

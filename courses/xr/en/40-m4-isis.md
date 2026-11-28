@@ -71,6 +71,8 @@ Note what the NET implies: **a router belongs to one area as a whole.** In OSPF 
 and the border between two areas runs through a router (the ABR). In IS-IS the area is a property of the router,
 and the border between two areas runs along a link.
 
+:::drill xr-m4-1
+
 ## 3. Levels and adjacencies
 
 IS-IS has two levels of routing instead of OSPF's backbone area and other areas.
@@ -236,6 +238,8 @@ A value above 63 at a narrow level is not refused. IOS XR commits it, advertises
 RP/0/RP0/CPU0:Oct 21 15:28:01.197 UTC: isis[1003]: %ROUTING-ISIS-4-WD_METRIC_NOT_CONF : ISIS (CORE): In the topology IPv4 Unicast GigabitEthernet0/0/0/0 has a wide metric of 100 but level L1 is configured to generate narrow metrics.  Maximum narrow value 63 is used instead
 ```
 
+:::drill xr-m4-2
+
 ## 8. IPv6: one topology or several
 
 IS-IS can carry IPv6 in two ways.
@@ -279,6 +283,8 @@ gives the reason (`No usable IPv6 linklocal addresses in serial IIH`).
 On IOS one interface metric serves both protocols in single topology. **IOS XR keeps a metric per address family
 on each interface, in both modes.** In single topology the shared SPF uses the IPv4 neighbour metrics, but the IPv6
 prefix of a link is still advertised with the IPv6 metric of the interface.
+
+:::drill xr-m4-3
 
 ## 9. IS-IS on IOS XR
 
@@ -338,6 +344,8 @@ A few more points:
 - Changing the NET resets every adjacency. The old LSP is purged: it stays in the database for a short while with
   `Purge Originator` and a remaining lifetime of 0.
 
+:::drill xr-m4-4
+
 ## 10. Leaking with a route policy
 
 On IOS XR, route leaking is an attach point for a route policy (M5): under an address family of the process,
@@ -376,6 +384,8 @@ i ia     10.255.0.3/32 [115/40] via 10.0.11.1, 00:00:29, Ethernet0/0
 
 A prefix-set entry `<prefix> eq <length>` matches the prefixes of exactly that length inside the range, as `ge` and
 `le` do for ranges of lengths (M5).
+
+:::drill xr-m4-5
 
 ## 11. Command names
 

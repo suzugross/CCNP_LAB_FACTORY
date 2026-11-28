@@ -1,0 +1,313 @@
+# IOS XR の素振り台の練習: XR トラック M7(高可用性)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-06 の XR01 の初めの設定(前任者が組んだ形= メンバーはモードを省いた bundle id 1・束の mtu 1500・set-overload-bit の消し忘れ)。
+# 学習ラボの XR01 は XRv 9000 だが、ここで打つ行は XRd 26.1.1 でもすべて受け付ける(2026-11-24 実機で確認)。
+# ★XRd は BFD のセッションを作らない(設定と show isis interface の BFD の欄は出る)。RT01・RT02 もこの盤面に無いので、
+#   LACP の相手・BFD のセッション・BGP のセッションは上がらない。確かめは XR01 だけで出る表示(show bundle・show lacp・
+#   show ipv4 interface・show isis interface・自分の LSP・show isis)で行う。
+# ★プロセスの再起動(process restart isis)はお題にしない: この盤面には隣接が無いので、NSF の再起動は
+#   「Cisco Proprietary NSF Restart (aborted)」になり、起動時のオーバーロード ビットまで立つ(学習ラボとは違う結果になる)。
+# 値は学習ラボの課題(mode active・最低 2 本・mtu 1514・BFD 100 ms × 3・wait-for-bgp・nsf ietf)と読み物の例からずらしてある。
+
+unit: { ja: M7, en: M7 }
+title: { ja: 高可用性, en: High availability }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-06, node: XR01 }
+topology: { problem: XRT-06 }
+
+sections:
+  - id: m7
+    title: { ja: 高可用性, en: High availability }
+    page: 70-m7-high-availability
+    drills:
+      - id: xr-m7-1
+        title: { ja: メンバーを LACP の passive にする, en: Make the members LACP passive }
+        device: XR01
+        task:
+          ja: |-
+            BUNDLE の 2 本のメンバー(GigabitEthernet0/0/0/0・0/0/0/1)は、モードを省いた bundle id 1 で静的になっています。
+            RT01 は LACP を active で動かしています。XR01 のメンバーを両方とも LACP にし、XR01 からは LACPDU を送らず、
+            相手に応答するだけにして commit してください。
+            その後、バンドルの状態を表示し、LACP が動いていることを確かめてください(この盤面に RT01 はいないので、
+            メンバーは相手を待つ状態になります)。
+          en: |-
+            The two members of BUNDLE (GigabitEthernet0/0/0/0 and 0/0/0/1) are static, with bundle id 1 and no mode.
+            RT01 runs LACP in active mode. Make both members of XR01 run LACP, have XR01 send no LACPDUs of its own and only answer
+            its partner, and commit.
+            Then display the state of the bundle, and check that LACP is running (RT01 is not on this board, so the members wait
+            for their partner).
+        want:
+          - interface GigabitEthernet0/0/0/0 bundle id 1 mode passive
+          - interface GigabitEthernet0/0/0/1 bundle id 1 mode passive
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bundle(\s+Bundle-Ether\s*1|\s+be\s*1)?\s*($|\|)'
+            say: { ja: バンドルの状態を表示した, en: You displayed the state of the bundle }
+            sayNg: { ja: バンドルの状態(show bundle Bundle-Ether1)を表示していない, en: You did not display the state of the bundle (show bundle Bundle-Ether1) }
+        show:
+          - cmd: show bundle Bundle-Ether1
+            match: 'LACP:\s+Operational'
+            wait: 10
+            say: { ja: LACP が動いている(Operational), en: LACP is running (Operational) }
+            sayNg: { ja: LACP が動いていない(Not operational= メンバーが静的のまま), en: "LACP is not running (Not operational: the members are still static)" }
+        answer: |-
+          configure
+          interface GigabitEthernet0/0/0/0
+           bundle id 1 mode passive
+          interface GigabitEthernet0/0/0/1
+           bundle id 1 mode passive
+           commit
+           end
+          show bundle Bundle-Ether1
+
+      - id: xr-m7-2
+        title: { ja: メンバーを足し、最低本数と速い LACP, en: "Add a member, a minimum and fast LACP" }
+        device: XR01
+        setupCommits:
+          - label: LACP-ACTIVE
+            lines: |-
+              interface GigabitEthernet0/0/0/0
+               bundle id 1 mode active
+              interface GigabitEthernet0/0/0/1
+               bundle id 1 mode active
+        task:
+          ja: |-
+            増設で、RT01 へのリンクが 1 本増えます(GigabitEthernet0/0/0/3。盤面の図にはまだありません)。これを Bundle-Ether1 の
+            3 本目のメンバーにし、ほかの 2 本と同じく LACP を active で動かします。使用中のメンバーが 2 本を下回ったらバンドル全体を
+            落とし、3 本とも相手に速い間隔の LACPDU を求めるようにして commit してください。
+            その後、バンドルの状態と LACP の状態を表示し、メンバーが 3 本・最低本数が 2・3 本目が速い間隔を求めていること(F)を
+            確かめてください。
+          en: |-
+            An upgrade adds one more link to RT01 (GigabitEthernet0/0/0/3, not on the board diagram yet). Make it the third member of
+            Bundle-Ether1, running LACP in active mode like the other two. Have the whole bundle go down when fewer than two members are
+            in use, have all three members ask the partner for LACPDUs at the fast rate, and commit.
+            Then display the state of the bundle and of LACP, and check that there are three members, that the minimum is 2 and that
+            the third member asks for the fast rate (F).
+        want:
+          - interface GigabitEthernet0/0/0/3 bundle id 1 mode active
+          - interface Bundle-Ether1 bundle minimum-active links 2
+          - interface GigabitEthernet0/0/0/0 lacp period short
+          - interface GigabitEthernet0/0/0/1 lacp period short
+          - interface GigabitEthernet0/0/0/3 lacp period short
+        cmd:
+          - line: '^\s*(do\s+)?show\s+lacp'
+            say: { ja: LACP の状態を表示した, en: You displayed the state of LACP }
+            sayNg: { ja: LACP の状態(show lacp)を表示していない, en: You did not display the state of LACP (show lacp) }
+        show:
+          - cmd: show bundle Bundle-Ether1
+            match: 'Local links <active/standby/configured>:\s+\d+ / \d+ / 3'
+            wait: 10
+            say: { ja: メンバーが 3 本ある, en: The bundle has three members }
+            sayNg: { ja: メンバーが 3 本になっていない, en: The bundle does not have three members }
+          - cmd: show bundle Bundle-Ether1
+            match: 'Minimum active links / bandwidth:\s+2 /'
+            say: { ja: 最低本数は 2, en: The minimum is 2 }
+            sayNg: { ja: 最低本数が 2 になっていない, en: The minimum is not 2 }
+          - cmd: show lacp
+            match: 'Gi0/0/0/3\s+1s\s+\S*F'
+            say: { ja: 3 本目は速い間隔(1 秒)を求めている(F), en: "The third member asks for the fast rate (1 s, F)" }
+            sayNg: { ja: 3 本目が速い間隔を求めていない, en: The third member does not ask for the fast rate }
+        answer: |-
+          configure
+          interface GigabitEthernet0/0/0/3
+           bundle id 1 mode active
+           lacp period short
+          interface GigabitEthernet0/0/0/0
+           lacp period short
+          interface GigabitEthernet0/0/0/1
+           lacp period short
+          interface Bundle-Ether1
+           bundle minimum-active links 2
+           commit
+           end
+          show bundle Bundle-Ether1
+          show lacp
+
+      - id: xr-m7-3
+        title: { ja: IP に 9000 バイトを残す MTU, en: An MTU that leaves 9000 bytes for IP }
+        device: XR01
+        task:
+          ja: |-
+            RT01 とのリンクをジャンボ フレームにします。RT01(IOS XE)のポート チャネルには mtu 9000 が入り、IP に 9000 バイトを
+            使えます。XR01 の Bundle-Ether1 でも IP に 9000 バイトを使えるようにして commit してください。
+            その後、Bundle-Ether1 の IPv4 の MTU を表示して確かめてください。
+          en: |-
+            Move the link to RT01 to jumbo frames. RT01 (IOS XE) has mtu 9000 on its port channel and can use 9000 bytes for IP.
+            Make 9000 bytes available to IP on Bundle-Ether1 of XR01 as well, and commit.
+            Then display the IPv4 MTU of Bundle-Ether1, and check it.
+        want:
+          - interface Bundle-Ether1 mtu 9014
+        cmd:
+          - line: '^\s*(do\s+)?show\s+ipv4\s+int\w*\s+(Bundle-Ether\s*1|be\s*1)\b'
+            say: { ja: Bundle-Ether1 の IPv4 の表示を見た, en: You displayed IPv4 on Bundle-Ether1 }
+            sayNg: { ja: Bundle-Ether1 の IPv4 の MTU(show ipv4 interface Bundle-Ether1)を表示していない, en: You did not display the IPv4 MTU of Bundle-Ether1 (show ipv4 interface Bundle-Ether1) }
+        show:
+          - cmd: show ipv4 interface Bundle-Ether1
+            match: 'MTU is 9014 \(9000 is available to IP\)'
+            say: { ja: IP に 9000 バイトが残っている(MTU 9014), en: 9000 bytes are left for IP (MTU 9014) }
+            sayNg: { ja: IP に使える大きさが 9000 になっていない(IOS XR の mtu は L2 ヘッダの 14 バイトを含む), en: "The size available to IP is not 9000 (the mtu on IOS XR includes the 14-byte layer 2 header)" }
+        answer: |-
+          configure
+          interface Bundle-Ether1
+           mtu 9014
+           commit
+           end
+          show ipv4 interface Bundle-Ether1
+
+      - id: xr-m7-4
+        title: { ja: IS-IS に BFD を使う, en: Use BFD for IS-IS }
+        device: XR01
+        task:
+          ja: |-
+            PRIMARY(GigabitEthernet0/0/0/2)の IS-IS で BFD を使い、IPv4 のセッションを間隔 250 ms・乗数 4 で動かすようにして
+            commit してください。
+            その後、PRIMARY の IS-IS のインターフェイスを表示し、BFD の設定が効いていることを確かめてください(この盤面に RT02 は
+            いないので、BFD のセッションは上がりません)。
+          en: |-
+            Use BFD for IS-IS on PRIMARY (GigabitEthernet0/0/0/2): run the IPv4 session with an interval of 250 ms and a multiplier
+            of 4, and commit.
+            Then display the IS-IS interface for PRIMARY, and check that the BFD settings are in effect (RT02 is not on this board,
+            so the BFD session does not come up).
+        want:
+          - router isis CORE interface GigabitEthernet0/0/0/2 bfd fast-detect ipv4
+          - router isis CORE interface GigabitEthernet0/0/0/2 bfd minimum-interval 250
+          - router isis CORE interface GigabitEthernet0/0/0/2 bfd multiplier 4
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+int\w*\s+Gi\w*0/0/0/2'
+            say: { ja: PRIMARY の IS-IS のインターフェイスを表示した, en: You displayed the IS-IS interface for PRIMARY }
+            sayNg: { ja: PRIMARY の IS-IS のインターフェイス(show isis interface GigabitEthernet0/0/0/2)を表示していない, en: You did not display the IS-IS interface for PRIMARY (show isis interface GigabitEthernet0/0/0/2) }
+        show:
+          - cmd: show isis interface GigabitEthernet0/0/0/2
+            match: 'IPv4 BFD:\s+Enabled'
+            say: { ja: IPv4 の BFD が有効, en: BFD for IPv4 is enabled }
+            sayNg: { ja: IPv4 の BFD が有効になっていない, en: BFD for IPv4 is not enabled }
+          - cmd: show isis interface GigabitEthernet0/0/0/2
+            match: 'BFD Min Interval:\s+250\s*\n\s*BFD Multiplier:\s+4'
+            say: { ja: 間隔 250 ms・乗数 4, en: Interval 250 ms and multiplier 4 }
+            sayNg: { ja: BFD の間隔と乗数が 250 ms と 4 になっていない, en: The BFD interval and multiplier are not 250 ms and 4 }
+        answer: |-
+          configure
+          router isis CORE
+           interface GigabitEthernet0/0/0/2
+            bfd minimum-interval 250
+            bfd multiplier 4
+            bfd fast-detect ipv4
+            commit
+            end
+          show isis interface GigabitEthernet0/0/0/2
+
+      - id: xr-m7-5
+        title: { ja: 保守の前に通過経路から外す, en: Take the router out of the transit paths before maintenance }
+        device: XR01
+        setupCommits:
+          - label: OL-CLEARED
+            lines: |-
+              router isis CORE
+               no set-overload-bit
+        task:
+          ja: |-
+            これから XR01 の保守を行います。XR01 へのアクセスは保ったまま、ほかのルータが XR01 を通過には使わないようにし、
+            取り除くまでその状態を続けるようにして commit してください。
+            その後、XR01 自身の LSP を一覧で表示し、オーバーロード ビット(OL)が立っていることを確かめてください。
+          en: |-
+            XR01 is about to go into maintenance. Keep access to XR01, have the other routers stop using it for transit, keep it
+            that way until you remove it, and commit.
+            Then list the LSPs, and check that XR01's own LSP has the overload bit (OL) set.
+        want:
+          - router isis CORE set-overload-bit
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+data\w*'
+            say: { ja: LSP の一覧を表示した, en: You listed the LSPs }
+            sayNg: { ja: LSP の一覧(show isis database)を表示していない, en: You did not list the LSPs (show isis database) }
+        show:
+          - cmd: show isis database
+            match: 'XR01\.00-00\s+\*\s+\S+\s+\S+\s+\d+\s*/\*\s+\d/\d/1'
+            wait: 10
+            say: { ja: XR01 の LSP にオーバーロード ビットが立っている, en: XR01's LSP has the overload bit set }
+            sayNg: { ja: XR01 の LSP にオーバーロード ビットが立っていない, en: XR01's LSP does not have the overload bit set }
+        answer: |-
+          configure
+          router isis CORE
+           set-overload-bit
+           commit
+           end
+          show isis database
+
+      - id: xr-m7-6
+        title: { ja: 消し忘れを外し、起動時だけ立てる, en: Remove the forgotten bit and set it only at start-up }
+        device: XR01
+        task:
+          ja: |-
+            2 週間前の保守で立てたオーバーロード ビットが残っており、XR01 は通過経路から外れたままです。ビットを外して通過経路に
+            戻し、保護として、IS-IS のプロセスが起動してから 180 秒の間だけビットを立てる形を残して commit してください。
+            その後、XR01 自身の LSP の OL と、show isis のオーバーロード ビットの欄を確かめてください。
+          en: |-
+            The overload bit set during maintenance two weeks ago is still there, and XR01 is still out of the transit paths. Remove
+            the bit to bring XR01 back into the transit paths, keep a protection that sets the bit for 180 seconds after the IS-IS
+            process starts, and commit.
+            Then check the OL of XR01's own LSP and the overload bit field of show isis.
+        want:
+          - router isis CORE set-overload-bit on-startup 180
+        forbid:
+          - router isis CORE set-overload-bit
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+data\w*'
+            say: { ja: LSP の一覧を表示した, en: You listed the LSPs }
+            sayNg: { ja: LSP の一覧(show isis database)を表示していない, en: You did not list the LSPs (show isis database) }
+        show:
+          - cmd: show isis database
+            match: 'XR01\.00-00\s+\*\s+\S+\s+\S+\s+\d+\s*/\*\s+\d/\d/0'
+            wait: 10
+            say: { ja: XR01 の LSP のオーバーロード ビットが下りている, en: "XR01's LSP has the overload bit clear" }
+            sayNg: { ja: XR01 の LSP にオーバーロード ビットが立ったまま, en: "XR01's LSP still has the overload bit set" }
+          - cmd: show isis
+            match: 'on startup for 180 seconds'
+            say: { ja: 起動時に 180 秒だけ立てる形が残っている, en: The protection for 180 seconds at start-up is in place }
+            sayNg: { ja: 起動時に 180 秒だけ立てる形になっていない, en: The bit is not set for 180 seconds at start-up }
+        answer: |-
+          configure
+          router isis CORE
+           set-overload-bit on-startup 180
+           commit
+           end
+          show isis database
+          show isis
+
+      - id: xr-m7-7
+        title: { ja: プロセスの再起動に備える, en: Prepare for a process restart }
+        device: XR01
+        task:
+          ja: |-
+            ルーティング プロセスを再起動するパッチに備えます。IS-IS は、再起動の前に保存した状態を復元する形の NSF(隣接ルータに
+            何も求めない形)にします。BGP にはグレースフル リスタートを入れます。commit した後、この機能は OPEN で交換するので、
+            運用モードで RT02(10.255.0.12)との BGP セッションをリセットしてください。
+            最後に、show isis で NSF の形を確かめてください。
+          en: |-
+            Prepare for a patch that restarts the routing processes. Give IS-IS the form of NSF that restores the state saved before
+            the restart (the form that asks nothing of the neighbours), and add graceful restart to BGP. After the commit, reset the
+            BGP session with RT02 (10.255.0.12) in EXEC mode, because this capability is exchanged in the OPEN message.
+            Finally, check the form of NSF with show isis.
+        want:
+          - router isis CORE nsf cisco
+          - router bgp 65000 bgp graceful-restart
+        cmd:
+          - line: '^\s*clear\s+bgp\s+(ipv4\s+unicast\s+)?10\.255\.0\.12\b'
+            mode: '^exec$'
+            say: { ja: RT02 との BGP セッションをリセットした, en: You reset the BGP session with RT02 }
+            sayNg: { ja: 運用モードで RT02 との BGP セッション(clear bgp 10.255.0.12)をリセットしていない, en: You did not reset the BGP session with RT02 in EXEC mode (clear bgp 10.255.0.12) }
+        show:
+          - cmd: show isis
+            match: 'Non-stop forwarding:\s+Cisco Proprietary NSF Restart enabled'
+            say: { ja: IS-IS の NSF は cisco の形, en: The NSF of IS-IS is the cisco form }
+            sayNg: { ja: IS-IS の NSF が cisco の形になっていない, en: The NSF of IS-IS is not the cisco form }
+        answer: |-
+          configure
+          router isis CORE
+           nsf cisco
+           root
+          router bgp 65000
+           bgp graceful-restart
+           commit
+           end
+          clear bgp 10.255.0.12
+          show isis

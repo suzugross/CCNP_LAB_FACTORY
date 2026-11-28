@@ -1,0 +1,82 @@
+
+######## 09:40:15 af: アフィニティ(P1→P2 の向きにだけ色 0x1・te1 は 0x1 を避ける)
+  Metric: 10         IS-Extended P2.00
+    Local Interface ID: 4, Remote Interface ID: 3
+    Interface IP Address: 10.0.34.3
+    Neighbor IP Address: 10.0.34.4
+    Affinity: 0x00000001
+  Metric: 10         IS-Extended P1.00
+    Local Interface ID: 3, Remote Interface ID: 4
+    Interface IP Address: 10.0.34.4
+    Neighbor IP Address: 10.0.34.3
+    Affinity: 0x00000000
+==== 入れて再最適化の前
+-- PE1 tunnel-te1
+    Admin:    up Oper:   up   Path:  valid   Signalling: connected
+    path option 10,  type dynamic  (Basis for Setup, path weight 60)
+      Accumulative metrics: TE 60 IGP 60 Delay 900000 
+      Info: [4] PathErr(2,5)-(Error: Admin (2), Suberror: flow preempted (5)) at 10.0.24.4
+    Bandwidth:    10000 kbps (CT0) Priority:  7  7 Affinity: 0x0/0x1
+    Metric Type: TE (global)
+    Reoptimization after affinity failure: Enabled
+      Last Failure:
+    Instance: 6, Signaling Area: IS-IS CORE level-2
+          Strict, 10.0.15.5
+          Strict, 10.0.56.6
+          Strict, 10.0.26.2
+          Strict, 10.255.0.2
+    Instance: 5, Signaling Area: IS-IS CORE level-2
+          Strict, 10.0.13.3
+          Strict, 10.0.34.4
+          Strict, 10.0.24.2
+          Strict, 10.255.0.2
+==== 再最適化の後
+-- PE1 tunnel-te1
+    Admin:    up Oper:   up   Path:  valid   Signalling: connected
+    path option 10,  type dynamic  (Basis for Setup, path weight 60)
+      Accumulative metrics: TE 60 IGP 60 Delay 900000 
+      Info: [4] PathErr(2,5)-(Error: Admin (2), Suberror: flow preempted (5)) at 10.0.24.4
+    Bandwidth:    10000 kbps (CT0) Priority:  7  7 Affinity: 0x0/0x1
+    Metric Type: TE (global)
+    Reoptimization after affinity failure: Enabled
+      Last Failure:
+    Instance: 6, Signaling Area: IS-IS CORE level-2
+          Strict, 10.0.15.5
+          Strict, 10.0.56.6
+          Strict, 10.0.26.2
+          Strict, 10.255.0.2
+==== 逆向きの PE2 の te1(色なしの向き)
+-- PE2 tunnel-te1
+    Admin:    up Oper:   up   Path:  valid   Signalling: connected
+    path option 10,  type dynamic  (Basis for Setup, path weight 30)
+      Accumulative metrics: TE 30 IGP 30 Delay 900000 
+    Bandwidth:    10000 kbps (CT0) Priority:  7  7 Affinity: 0x0/0xffff
+    Metric Type: TE (global)
+    Reoptimization after affinity failure: Enabled
+    Instance: 2, Signaling Area: IS-IS CORE level-2
+          Strict, 10.0.24.4
+          Strict, 10.0.34.3
+          Strict, 10.0.13.1
+          Strict, 10.255.0.1
+==== 外した後
+-- PE1 tunnel-te1
+    Admin:    up Oper:   up   Path:  valid   Signalling: connected
+    path option 10,  type dynamic  (Basis for Setup, path weight 60)
+      Accumulative metrics: TE 60 IGP 60 Delay 900000 
+      Info: [4] PathErr(2,5)-(Error: Admin (2), Suberror: flow preempted (5)) at 10.0.24.4
+    path option 10,  type dynamic 
+    Bandwidth:    10000 kbps (CT0) Priority:  7  7 Affinity: 0x0/0x1
+    Metric Type: TE (global)
+    Reoptimization after affinity failure: Enabled
+  Reopt Trigger: CLI request, Reopt Reason: better cumulative metric
+      Last Failure:
+    Instance: 6, Signaling Area: IS-IS CORE level-2
+          Strict, 10.0.15.5
+          Strict, 10.0.56.6
+          Strict, 10.0.26.2
+          Strict, 10.255.0.2
+    Instance: 7, Signaling Area: IS-IS CORE level-2
+          Strict, 10.0.13.3
+          Strict, 10.0.34.4
+          Strict, 10.0.24.2
+          Strict, 10.255.0.2

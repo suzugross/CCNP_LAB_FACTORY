@@ -363,6 +363,8 @@ grpc
 !!% Invalid argument: Remove grpc tls mutual first!
 ```
 
+:::drill xr-m13-3 xr-m13-4
+
 ### 3.2 IOS XR に証明書を置く
 
 証明書は設定の行ではありません。Linux のファイル システムの `/misc/config/grpc` の下に置くファイルで、XR が自分で作った
@@ -425,6 +427,8 @@ notAfter=Nov 10 13:08:16 2046 GMT
 
 新しいリリースでは、gRPC の証明書を gNSI で管理する SSL プロファイルへ移しつつあり、ガイドは `/misc/config/grpc` の証明書を
 将来のリリースで非推奨にすると書いています。26.1.1 では、gRPC サーバとダイヤルアウトが使うのは、これらのファイルです。
+
+:::drill xr-m13-5
 
 ### 3.3 ダイヤルアウト: センサー グループ・宛先グループ・サブスクリプション
 
@@ -512,6 +516,8 @@ telemetry model-driven
 
 `protocol grpc` だけでも TLS を使い、証明書を宛先のアドレスで確かめます(ラボの証明書は SAN に 10.0.50.10 を持つので
 通ります)。`protocol grpc no-tls` は、gRPC を暗号化せずに送ります。
+
+:::drill xr-m13-6 xr-m13-7
 
 ### 3.4 確かめ方
 

@@ -41,6 +41,8 @@ The bundle looks healthy from XR01 and carries nothing. Two passive ends never s
 stay down. The Catalyst 8000V in the lab knows only `active` and `passive` for its routed port channel, and does not
 let you change the mode of a member in place: the member has to leave the channel group first.
 
+:::drill xr-m7-1
+
 ### 1.2 How LACP notices a failed member
 
 A member can fail without its port going down: a fault inside a transport network, or a far end that is shut down
@@ -87,6 +89,8 @@ missing for up to 90 seconds); with `lacp period short`, within five seconds. Wi
 whole bundle went down at that moment, the members went to `Standby` and then `Configured`, and RT01's traffic for
 RT02 took the backup link.
 :::
+
+:::drill xr-m7-2
 
 ### 1.3 MTU on IOS XR
 
@@ -194,6 +198,8 @@ RP/0/RP0/CPU0:XR01#ping 10.0.1.11 size 1501 df-bit count 3
 Success rate is 0 percent (0/3)
 ```
 
+:::drill xr-m7-3
+
 ## 2. BFD
 
 ### 2.1 What BFD adds
@@ -263,6 +269,8 @@ long depends on when the last hello arrived before the failure). With BFD (100 m
 one reply was lost, and XR01 logged `Echo function failed`.
 :::
 
+:::drill xr-m7-4
+
 ### 2.3 BFD and bundles
 
 On a bundle, BFD can run in two ways. **BFD over bundle members** (BoB, RFC 7130) runs one session on each member
@@ -307,6 +315,8 @@ An example result: the route had metric 1010 through GigabitEthernet3 and the tr
 single hop. After Task M7-3 the same commands show the path through XR01.
 :::
 
+:::drill xr-m7-5
+
 ### 3.2 At start-up
 
 A router that has just started has an incomplete database and, if it runs BGP, an incomplete BGP table; traffic that
@@ -345,6 +355,8 @@ An example result: with `on-startup wait-for-bgp` the bit appeared about five se
 `process restart isis` and was gone by 13 seconds, about when XR01 logged `Cold controlled start completed` (BGP had
 not restarted and was converged); with `on-startup 60` it stayed for about 60 seconds; with NSF it was not set.
 :::
+
+:::drill xr-m7-6
 
 ## 4. Restarting without loss
 
@@ -429,6 +441,8 @@ once more after.
 An example result: without graceful restart the route was gone for about five seconds (no line at all); with
 graceful restart RT02 kept it, marked `S` (stale), until the session was back six to eleven seconds later.
 :::
+
+:::drill xr-m7-7
 
 ### 4.4 NSR
 

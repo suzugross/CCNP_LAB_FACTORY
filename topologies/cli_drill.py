@@ -680,13 +680,86 @@ def xr_board(args) -> None:
           f"戻し {sum(1 for c in commits if c['rollback'])})")
 
 
+# ---------------------------------------------------------------- 学習ラボの初めの設定 → 盤面(実機の素振り・BL-289)
+#   XR のお題は実機(素振り用ラボの XRd・topologies/xr_drill_live.py)で打つのが主。盤面は採取した記録でなく、
+#   学習ラボの初めの設定(problems/<ID>/initial/<機器>.cfg.j2)から機械的に作れる。テンプレートの links[n] は
+#   build_topology.yml と同じく「その機器の image_family の口の並び」で描く(XR は XRv9000 の並び= links[3] が Gi0/0/0/0。
+#   XRd の機器も同じ)。こうして作った盤面はシミュレータの骨組みで読めるとは限らないので、単元に liveOnly の印を付ける。
+def _profiles() -> dict:
+    return yaml.safe_load(open(os.path.join(ROOT, "group_vars/all/main.yml"), encoding="utf-8"))["device_profiles"]
+
+
+def _role(name: str) -> str:
+    n = name.upper()
+    return "switch" if n.startswith("SW") else "server" if n.startswith(("ZBX", "SRV", "PC")) else "router"
+
+
+def render_initial(problem: str, node: str) -> str:
+    """学習ラボの機器の初めの設定(day0 の baseline を除いた分)を描く。テンプレートが無ければ空。"""
+    import jinja2
+    pm = yaml.safe_load(open(os.path.join(ROOT, "problems", problem, "problem.yml"), encoding="utf-8")) or {}
+    path = os.path.join(ROOT, "problems", problem, "initial", f"{node}.cfg.j2")
+    if not os.path.exists(path):
+        return ""
+    fam = (pm.get("node_image_families") or {}).get(node, pm.get("image_family", "iol"))
+    prof = _profiles()[fam][_role(node)]
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined, keep_trailing_newline=True)
+    ctx = {"links": prof["links"], "mgmt_if": prof["mgmt"], "mgmt_slot": prof["mgmt_slot"], "inventory_hostname": node,
+           "image_family": fam, "xr_node_platform": (pm.get("node_xr_platforms") or {}).get(node, "iosxr")}
+    try:
+        return env.from_string(open(path, encoding="utf-8").read()).render(**ctx)
+    except jinja2.UndefinedError as e:
+        raise SystemExit(f"{os.path.relpath(path, ROOT)}: 盤面を描けない(テンプレートの変数 {e})")
+
+
+def problem_board(problem: str, node: str) -> dict:
+    """学習ラボの機器 → 盤面(稼働中の設定= hostname ＋ 初めの設定・コミットの履歴なし)。"""
+    pm = yaml.safe_load(open(os.path.join(ROOT, "problems", problem, "problem.yml"), encoding="utf-8")) or {}
+    if (pm.get("node_image_families") or {}).get(node) != "iosxr":
+        raise SystemExit(f"problems/{problem}: {node} は IOS XR の機器ではない")
+    plat = (pm.get("node_xr_platforms") or {}).get(node, "iosxr")
+    img = _profiles()[plat]["router"]["image_definition"]
+    mv = re.search(r"(\d+)-0?(\d+)-(\d+)", img)
+    return {"host": node, "version": ".".join(str(int(x)) for x in mv.groups()) if mv else "",
+            "running": f"hostname {node}\n" + render_initial(problem, node), "commits": [],
+            "source": f"problems/{problem}/initial/{node}.cfg.j2", "problem": problem, "liveOnly": True}
+
+
+def problem_lab_yaml(problem: str) -> str:
+    """学習ラボの CML のラボ定義を、ラボを起こさずに描く(gen_cml_lab.py に初めの設定を渡す)。返り値= 書いたファイル(非公開側)。"""
+    pm = yaml.safe_load(open(os.path.join(ROOT, "problems", problem, "problem.yml"), encoding="utf-8")) or {}
+    out_dir = os.path.join(PRIV, "iosxr", "boards", "_problem")
+    out = os.path.join(out_dir, f"{problem}.lab.yaml")
+    with tempfile.TemporaryDirectory() as day0:
+        for n in pm.get("target_nodes") or []:
+            with open(os.path.join(day0, f"{n}.cfg"), "w", encoding="utf-8") as fh:
+                fh.write((f"hostname {n}\n" if _role(n) == "router" else "") + render_initial(problem, n))
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "topologies", "gen_cml_lab.py"), "--repo", ROOT,
+                            "--problem", problem, "--image-family", pm.get("image_family", "iol"),
+                            "--day0-dir", day0, "--out", out, "--task-annotation", "off"],
+                           capture_output=True, text=True, cwd=os.path.join(ROOT, "topologies"))
+    if r.returncode:
+        raise SystemExit(f"problems/{problem}: 盤面の図のラボ定義を描けない: {r.stderr[-800:]}")
+    return os.path.relpath(out, ROOT)
+
+
 # ---------------------------------------------------------------- 束ねる
 def load_drills() -> list[dict]:
     units = []
     for f in sorted(glob.glob(os.path.join(GAME, "drills", "*.yml"))):
         d = yaml.safe_load(open(f, encoding="utf-8"))
+        # ★YAML 1.1 では引用符の無いキー on: が真偽値の true になる(show の on= どの機器で取るか)。取り違えたまま
+        #   束ねると、ほかの機器で取るはずの show をお題の機器で取る(2026-11-25 xr-m15-11 で発覚)。on に戻す
+        for s in d.get("sections") or []:
+            for x in s.get("drills") or []:
+                for c in (x.get("show") or []) + (x.get("ready") or []):
+                    if True in c:
+                        c["on"] = c.pop(True)
         devs = {}
         for name, cfg in (d.get("devices") or {}).items():
+            if isinstance(cfg, dict) and cfg.get("problem"):    # 学習ラボの初めの設定から(実機の素振り・BL-289)
+                devs[name] = problem_board(cfg["problem"], cfg.get("node", name))
+                continue
             path = os.path.join(ROOT, cfg)
             if not os.path.exists(path):
                 raise SystemExit(f"{f}: 盤面の記録が無い: {cfg}(XR は cli_drill.py xr-board で実機の記録から作る)")
@@ -695,8 +768,12 @@ def load_drills() -> list[dict]:
             else:                                # Junos: 階層の設定 → set の行
                 devs[name] = curly_to_set(open(path, encoding="utf-8").read())
         d["devices"] = devs
+        if devs and all(isinstance(b, dict) and b.get("liveOnly") for b in devs.values()):
+            d["liveOnly"] = True       # シミュレータでは打たない単元(画面は実機が使えない時にその旨を出す)
         if d.get("topology"):
             t = d["topology"]
+            if isinstance(t, dict) and t.get("problem"):
+                t = problem_lab_yaml(t["problem"])
             d["topo"] = topo_model_cml(t, devs) if t.endswith("lab.yaml") else topo_model(t)
             miss = sorted(set(devs) - {n["label"] for n in d["topo"]["nodes"]})
             if miss:

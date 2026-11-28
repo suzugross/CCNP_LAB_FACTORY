@@ -1,0 +1,54 @@
+!! XRT-18 PE2(IOS XR)= 初めの状態= IS-IS だけ。TE は課題で入れる。
+interface Loopback0
+ ipv4 address 10.255.0.2 255.255.255.255
+!
+interface {{ links[3] }}
+ description to P2
+ ipv4 address 10.0.24.2 255.255.255.0
+ no shutdown
+!
+interface {{ links[4] }}
+ description to P4
+ ipv4 address 10.0.26.2 255.255.255.0
+ no shutdown
+!
+interface {{ links[5] }}
+ description to CE2
+ ipv4 address 172.16.2.254 255.255.255.0
+ no shutdown
+!
+router isis CORE
+ is-type level-2-only
+ net 49.0001.0100.0000.0002.00
+ log adjacency changes
+ address-family ipv4 unicast
+  metric-style wide
+ !
+ interface Loopback0
+  passive
+  address-family ipv4 unicast
+  !
+ !
+ interface {{ links[3] }}
+  point-to-point
+  address-family ipv4 unicast
+   metric 10
+  !
+ !
+ interface {{ links[4] }}
+  point-to-point
+  address-family ipv4 unicast
+   metric 20
+  !
+ !
+ interface {{ links[5] }}
+  passive
+  address-family ipv4 unicast
+  !
+ !
+!
+router static
+ address-family ipv4 unicast
+  172.17.2.0/24 172.16.2.1
+ !
+!

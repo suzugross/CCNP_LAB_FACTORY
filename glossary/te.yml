@@ -1,0 +1,572 @@
+# glossary/te.yml — RSVP-TE の語(IGP の拡張・CSPF・トンネル・誘導・制約・優先度・再最適化・FRR)
+# 2026-11-23 作成(XR トラック M15・BL-257)。説明は本文(実機で確かめた内容・design §33)と食い違わないこと。
+# TE・RSVP・RSVP-TE・PHP は mpls.yml、DS-TE・TE-Class・MAM・RDM は qos.yml にある。ここには足さない。
+# 別の単元で別の意味になる表記(ヘッドエンド・テール・MP・FA・SE など)は scope で M15 のページ(g*-m15-*)に絞る。
+
+# ---------------------------------------------------------------- IGP の拡張と CSPF
+- id: sub-tlv
+  term: sub-TLV
+  aka: [sub-TLVs, subTLV]
+  def:
+    en: >-
+      A TLV nested inside another TLV. IS-IS carries TE link attributes as sub-TLVs of TLV 22, and OSPF as sub-TLVs of the
+      Link TLV.
+    ja: >-
+      別の TLV の中に入れた TLV。TE のリンクの属性は、IS-IS では TLV 22 の中、OSPF では Link TLV の中の sub-TLV として運ぶ。
+  see: [tlv-22, opaque-lsa]
+
+- id: tlv-22
+  term: TLV 22
+  full: Extended IS Reachability
+  def:
+    en: >-
+      The IS-IS neighbor entry defined by RFC 5305. It has a 3-octet metric followed by room for sub-TLVs, which is where
+      the TE information goes. It is used with wide metrics.
+    ja: >-
+      RFC 5305 が定めた IS-IS の隣接の項目。3 オクテットのメトリックの後ろに sub-TLV を置く場所があり、TE の情報はそこに入る。
+      ワイド メトリックで使う。
+  see: [wide-metric, sub-tlv, te-router-id]
+
+- id: wide-metric
+  term: {en: wide metric, ja: ワイド メトリック}
+  aka: [wide metrics, metric-style wide]
+  def:
+    en: >-
+      The IS-IS metric format selected with `metric-style wide`, which uses TLV 22. The older narrow format has a 6-bit
+      metric and no place for sub-TLVs, so TE needs wide metrics.
+    ja: >-
+      `metric-style wide` で選ぶ IS-IS のメトリックの形式で、TLV 22 を使う。古いナロー メトリックは 6 ビットで sub-TLV を置く場所が
+      ないので、TE にはワイド メトリックが要る。
+  see: [tlv-22]
+
+- id: te-router-id
+  term: {en: TE router ID, ja: TE ルータ ID}
+  aka: [TLV 134, MPLS TE Router ID]
+  def:
+    en: >-
+      A stable address that identifies a router in the TE topology, usually a loopback. IS-IS carries it in TLV 134.
+    ja: >-
+      TE トポロジの中でルータを表す、変わらないアドレス。ふつうはループバックを使う。IS-IS では TLV 134 で運ぶ。
+  see: [te-topology, tlv-22]
+
+- id: opaque-lsa
+  term: Opaque LSA
+  aka: [Opaque LSAs, Type 10 Opaque LSA, Type 10 の Opaque LSA]
+  def:
+    en: >-
+      An OSPF LSA that carries application data. TE uses Type 10 (area scope) with Opaque Type 1; each LSA holds one
+      top-level TLV, either Router Address or Link (RFC 3630).
+    ja: >-
+      アプリケーションのデータを運ぶ OSPF の LSA。TE はエリア内に広がる Type 10 の Opaque Type 1 を使い、1 つの LSA に
+      Router Address か Link のトップレベル TLV が 1 つ入る(RFC 3630)。
+  see: [sub-tlv]
+
+- id: te-topology
+  term: {en: TE topology, ja: TE トポロジ}
+  aka: [TE topology database, TE database]
+  def:
+    en: >-
+      The table each router builds from the TE information in the IGP. CSPF reads this table, not the routing table. Each
+      direction of a link is a separate entry.
+    ja: >-
+      IGP が運んだ TE の情報から各ルータが作る表。CSPF はルーティング テーブルではなくこの表を読む。リンクの向きごとに別の項目になる。
+  see: [cspf, te-metric]
+
+- id: cspf
+  term: CSPF
+  full: Constrained Shortest Path First
+  def:
+    en: >-
+      The path calculation a headend runs for its tunnel. It first removes the links that do not meet the tunnel's
+      constraints, then runs SPF over the remaining links.
+    ja: >-
+      ヘッドエンドがトンネルのために動かす経路計算。まずトンネルの制約に合わないリンクを取り除き、残ったリンクで SPF を動かす。
+  see: [te-topology, te-metric, affinity]
+
+- id: te-metric
+  term: {en: TE metric, ja: TE メトリック}
+  aka: [admin-weight, administrative weight, Admin. Weight, administrative-weight]
+  def:
+    en: >-
+      A per-direction link metric read only by TE. Until `admin-weight` sets it, it equals the IGP metric. Changing it
+      moves TE paths and leaves the IGP's routes as they are.
+    ja: >-
+      TE だけが読む、向きごとのリンクのメトリック。`admin-weight` で設定するまでは IGP のメトリックと同じ値。変えても動くのは TE の道だけで、
+      IGP の経路はそのまま。
+  see: [cspf]
+
+- id: reservable-bandwidth
+  term: {en: reservable bandwidth, ja: 予約できる帯域}
+  aka: [maximum reservable bandwidth, Max Reservable BW, 予約可能帯域]
+  def:
+    en: >-
+      The total that RSVP may reserve on one direction of a link. It is a configured number and may be larger than the
+      link speed.
+    ja: >-
+      リンクの片方の向きで RSVP が予約してよい量の合計。設定した数字で、リンクの速度より大きくてもよい。
+  see: [unreserved-bandwidth]
+  scope: ["g*-m15-*"]
+
+- id: unreserved-bandwidth
+  term: {en: unreserved bandwidth, ja: 未予約帯域}
+  aka: [Global Pool BW Unreserved, 未予約の帯域]
+  def:
+    en: >-
+      The bandwidth still free on a link, advertised as eight values, one per priority 0 to 7. A reservation lowers the
+      values from its hold priority downward, and CSPF reads the value at the tunnel's setup priority.
+    ja: >-
+      リンクにまだ残っている帯域。優先度 0〜7 ごとの 8 個の値で広告する。予約は自分のホールド優先度から下の値を減らし、CSPF は
+      トンネルのセットアップ優先度の値を読む。
+  see: [reservable-bandwidth, setup-priority, hold-priority]
+  scope: ["g*-m15-*"]
+
+# ---------------------------------------------------------------- トンネルと RSVP
+- id: te-tunnel
+  term: {en: TE tunnel, ja: TE トンネル}
+  aka: [TE tunnels, traffic engineering tunnel]
+  def:
+    en: >-
+      A one-way LSP that the ingress router sets up deliberately, along a path it computed or was given. Only the headend
+      has the tunnel in its configuration, and the tunnel carries nothing until traffic is steered into it.
+    ja: >-
+      入口のルータが、計算した道か指定された道に沿って意図して張る片方向の LSP。設定があるのはヘッドエンドだけで、トラフィックを
+      向けるまで何も運ばない。
+  see: [headend, midpoint, tail-end, autoroute]
+
+- id: headend
+  term: {en: headend, ja: ヘッドエンド}
+  aka: [head-end, head end]
+  def:
+    en: >-
+      The router where a TE tunnel starts. It holds the tunnel's configuration, computes the path and starts the signaling.
+    ja: >-
+      TE トンネルの始点のルータ。トンネルの設定を持ち、道を計算し、シグナリングを始める。
+  see: [te-tunnel, midpoint, tail-end]
+  scope: ["g*-m15-*"]
+
+- id: midpoint
+  term: {en: midpoint, ja: ミッドポイント}
+  aka: [midpoints, mid-point]
+  def:
+    en: >-
+      A router in the middle of a TE tunnel. It has no tunnel configuration and learns of the tunnel from RSVP.
+    ja: >-
+      TE トンネルの途中のルータ。トンネルの設定は持たず、RSVP でトンネルのことを知る。
+  see: [headend, tail-end]
+  scope: ["g*-m15-*"]
+
+- id: tail-end
+  term: {en: tail, ja: テール}
+  aka: [tail-end, tail end]
+  def:
+    en: >-
+      The router where a TE tunnel ends. It has no tunnel configuration and answers the Path message with a Resv.
+    ja: >-
+      TE トンネルの終点のルータ。トンネルの設定は持たず、Path メッセージに Resv で応える。
+  see: [headend, midpoint]
+  scope: ["g*-m15-*"]
+
+- id: rsvp-path-message
+  term: {en: Path message, ja: Path メッセージ}
+  aka: [Path messages]
+  def:
+    en: >-
+      The RSVP message sent downstream from the headend along the path. It announces the tunnel and asks for a label; the
+      reservation is made by Resv.
+    ja: >-
+      ヘッドエンドから道に沿って下流へ送る RSVP のメッセージ。トンネルを予告してラベルを求める。予約を確定するのは Resv。
+  see: [rsvp-resv, ero, label-request]
+
+- id: rsvp-resv
+  term: Resv
+  aka: [Resv message, Resv messages, Resv メッセージ]
+  def:
+    en: >-
+      The RSVP message sent upstream from the tail, hop by hop. It makes the reservation on each hop and carries the label
+      that the sender wants to receive.
+    ja: >-
+      テールからホップごとに上流へ送る RSVP のメッセージ。各ホップで予約を行い、送り手が受け取りたいラベルを運ぶ。
+  see: [rsvp-path-message, shared-explicit]
+
+- id: rsvp-tear
+  term: PathTear and ResvTear
+  aka: [PathTear, ResvTear]
+  def:
+    en: >-
+      RSVP messages that remove state without waiting for a timeout. PathTear travels downstream and removes path state;
+      ResvTear travels upstream and removes the reservation.
+    ja: >-
+      時間切れを待たずに状態を消す RSVP のメッセージ。PathTear は下流へ進んでパスの状態を、ResvTear は上流へ進んで予約を消す。
+  see: [rsvp-err, soft-state]
+
+- id: rsvp-err
+  term: PathErr and ResvErr
+  aka: [PathErr, ResvErr]
+  def:
+    en: >-
+      RSVP error messages. PathErr travels upstream towards the headend, and ResvErr travels downstream towards the tail.
+      Preemption and FRR's local-repair notice both reach the headend as a PathErr.
+    ja: >-
+      RSVP のエラーのメッセージ。PathErr は上流のヘッドエンドの方へ、ResvErr は下流のテールの方へ進む。プリエンプションも、FRR の
+      ローカル修復の通知も、PathErr でヘッドエンドへ届く。
+  see: [rsvp-tear, local-repair]
+
+- id: ero
+  term: ERO
+  full: Explicit Route Object
+  def:
+    en: >-
+      The RSVP object in a Path message that lists the hops of the path. Each router removes the entries it has passed
+      before forwarding the message.
+    ja: >-
+      Path メッセージの中で、道のホップを列挙する RSVP のオブジェクト。各ルータは通過済みの項目を外してから次へ送る。
+  see: [rsvp-path-message, rro, explicit-path]
+
+- id: rro
+  term: RRO
+  full: Record Route Object
+  def:
+    en: >-
+      The RSVP object that records the hops an LSP actually takes, and optionally their labels. For node protection, the
+      PLR reads the next-next hop's label from it.
+    ja: >-
+      LSP が実際に通るホップと、求めればそのラベルを記録する RSVP のオブジェクト。ノード保護では、PLR が次の次のルータのラベルを
+      ここから読む。
+  see: [ero, nnhop]
+
+- id: session-attribute
+  term: SESSION_ATTRIBUTE
+  def:
+    en: >-
+      The RSVP-TE object in a Path message that carries the setup and hold priorities, the protection flags and the tunnel's
+      name.
+    ja: >-
+      Path メッセージの中で、セットアップ優先度とホールド優先度、保護のフラグ、トンネルの名前を運ぶ RSVP-TE のオブジェクト。
+  see: [setup-priority, hold-priority]
+
+- id: label-request
+  term: LABEL_REQUEST
+  def:
+    en: >-
+      The RSVP-TE object in a Path message that asks the downstream routers to assign a label for this LSP.
+    ja: >-
+      Path メッセージの中で、下流のルータにこの LSP 用のラベルの割り当てを求める RSVP-TE のオブジェクト。
+  see: [rsvp-path-message, rsvp-resv]
+
+- id: soft-state
+  term: {en: soft state, ja: ソフト ステート}
+  def:
+    en: >-
+      State that is kept only while it keeps being refreshed. RSVP neighbors resend Path and Resv at intervals, and state
+      that stops being refreshed times out.
+    ja: >-
+      更新され続けている間だけ保たれる状態。RSVP の隣どうしは Path と Resv を一定の間隔で送り直し、更新の止まった状態は時間切れで消える。
+  see: [rsvp, rsvp-tear]
+
+# ---------------------------------------------------------------- 誘導
+- id: autoroute
+  term: autoroute announce
+  aka: [autoroute]
+  def:
+    en: >-
+      Makes the headend's IGP use the tunnel as the next hop for the tail and the destinations behind it. It is not
+      advertised: the LSPs do not change, and other routers do not know.
+    ja: >-
+      ヘッドエンドの IGP に、テールとその先の宛先のネクスト ホップとしてトンネルを使わせる設定。広告はされず、LSP は変わらず、
+      ほかのルータは何も知らない。
+  see: [forwarding-adjacency, te-tunnel]
+  scope: ["g*-m15-*"]
+
+- id: forwarding-adjacency
+  term: forwarding adjacency
+  aka: [FA, forwarding-adjacency, forwarding adjacencies]
+  def:
+    en: >-
+      Advertises a tunnel into the IGP as a link between headend and tail, so other routers' SPF can use it. It needs a
+      tunnel configured in each direction. IOS XR does not accept it together with `autoroute announce` on one tunnel.
+    ja: >-
+      トンネルを、ヘッドエンドとテールの間のリンクとして IGP に広告する設定。ほかのルータの SPF も使える。両方向のトンネルに設定が要る。
+      IOS XR は、1 本のトンネルに `autoroute announce` との併記を受け付けない。
+  see: [autoroute]
+  scope: ["g*-m15-*"]
+
+# ---------------------------------------------------------------- 制約・優先度・再最適化
+- id: explicit-path
+  term: {en: explicit path, ja: 明示経路}
+  aka: [explicit paths, explicit-path]
+  def:
+    en: >-
+      A path written as a list of hops. A `strict` hop must be directly connected to the hop before it.
+    ja: >-
+      ホップを列挙して書いた道。`strict` のホップは、1 つ前のホップと直接つながっていなければならない。
+  see: [path-option, ero]
+  scope: ["g*-m15-*"]
+
+- id: path-option
+  term: path-option
+  aka: [path option, path options, path-options]
+  def:
+    en: >-
+      One candidate way of finding a tunnel's path, either `dynamic` (CSPF) or `explicit`. A tunnel can have several, and
+      they are tried from the lowest number up.
+    ja: >-
+      トンネルの道の候補の 1 つで、`dynamic`(CSPF)か `explicit`(明示経路)。1 本のトンネルに複数持て、番号の小さいほうから試す。
+  see: [explicit-path, cspf]
+  scope: ["g*-m15-*"]
+
+- id: link-color
+  term: {en: link color, ja: リンクの色}
+  aka: [link colors, attribute-flags, attribute flags, administrative group]
+  def:
+    en: >-
+      A 32-bit value on one direction of a link, set with `attribute-flags` and advertised by the IGP. Tunnels use it through
+      their affinity to select or avoid links.
+    ja: >-
+      リンクの片方の向きに付ける 32 ビットの値。`attribute-flags` で設定し、IGP が広告する。トンネルはアフィニティを通して、これで
+      リンクを選んだり避けたりする。
+  see: [affinity]
+  scope: ["g*-m15-*"]
+
+- id: affinity
+  term: {en: affinity, ja: アフィニティ}
+  aka: [affinities]
+  def:
+    en: >-
+      A value and mask on a tunnel. Where the mask has a 1, the link's bit must equal the tunnel's bit. The default
+      `0x0/0xffff` makes a tunnel avoid links with any color in the low 16 bits.
+    ja: >-
+      トンネルが持つ値とマスク。マスクが 1 のビットは、リンクのビットとトンネルのビットが一致しなければならない。既定の `0x0/0xffff` では、
+      下位 16 ビットのどれかに色が付いたリンクを避ける。
+  see: [link-color, cspf]
+  scope: ["g*-m15-*"]
+
+- id: setup-priority
+  term: {en: setup priority, ja: セットアップ優先度}
+  aka: [setup priorities]
+  def:
+    en: >-
+      The priority (0 to 7, 0 is highest, default 7) an LSP uses when it is being set up. It decides which existing LSPs it
+      can push out and which unreserved value CSPF reads.
+    ja: >-
+      LSP を張る時に使う優先度(0〜7。0 が最高で既定は 7)。どの既存の LSP を押しのけられるかと、CSPF が読む未予約帯域の値を決める。
+  see: [hold-priority, unreserved-bandwidth]
+  scope: ["g*-m15-*"]
+
+- id: hold-priority
+  term: {en: hold priority, ja: ホールド優先度}
+  aka: [hold priorities, holding priority]
+  def:
+    en: >-
+      The priority (0 to 7, 0 is highest, default 7) of an LSP once it is up. A new LSP pushes it out only if the new LSP's
+      setup number is lower than this number. A setup number lower than the same LSP's hold number is refused.
+    ja: >-
+      張った後の LSP の優先度(0〜7。0 が最高で既定は 7)。新しい LSP のセットアップの数値がこれより小さい時だけ押しのけられる。
+      同じ LSP でセットアップの数値をホールドより小さくする設定は拒否される。
+  see: [setup-priority]
+  scope: ["g*-m15-*"]
+
+- id: reoptimization
+  term: {en: reoptimization, ja: 再最適化}
+  aka: [reoptimize, reoptimized, reoptimizing]
+  def:
+    en: >-
+      The headend computing a tunnel's path again and moving to it if it is better, periodically (every 3600 seconds by
+      default, 0 disables it) or on command. The move is make-before-break.
+    ja: >-
+      ヘッドエンドがトンネルの道を計算し直し、より良ければ移る動作。周期(既定は 3600 秒。0 で無効)かコマンドで動く。移り方は
+      make-before-break。
+  see: [make-before-break]
+  scope: ["g*-m15-*"]
+
+- id: make-before-break
+  term: make-before-break
+  aka: [make before break, MBB]
+  def:
+    en: >-
+      Signaling the new LSP while the old one keeps its resources, and removing the old one only after the new one is up.
+    ja: >-
+      古い LSP が資源を持ったまま新しい LSP をシグナリングし、新しい LSP が上がってから古いほうを消すこと。
+  see: [reoptimization, shared-explicit]
+  scope: ["g*-m15-*"]
+
+- id: shared-explicit
+  term: shared explicit
+  aka: [SE, SE style, SE スタイル]
+  def:
+    en: >-
+      The RSVP reservation style RSVP-TE uses. Because the old and new LSPs of a tunnel share the reservation, a link they
+      have in common does not count the bandwidth twice during make-before-break.
+    ja: >-
+      RSVP-TE が使う RSVP の予約のスタイル。同じトンネルの新旧の LSP が予約を共有するので、make-before-break の間も、共通のリンクで
+      帯域を 2 本分数えない。
+  see: [make-before-break, rsvp-resv]
+  scope: ["g*-m15-*"]
+
+# ---------------------------------------------------------------- Fast Reroute
+- id: frr
+  term: FRR
+  full: Fast Reroute
+  aka: [fast reroute, MPLS TE FRR]
+  books: [xr]
+  def:
+    en: >-
+      Switching traffic at the router next to a failure onto a path prepared in advance, without waiting for the headend or
+      the IGP. In RSVP-TE the prepared path is a backup tunnel.
+    ja: >-
+      故障の隣のルータが、ヘッドエンドや IGP を待たずに、前もって用意した道へトラフィックを切り替えること。RSVP-TE では、用意する道は
+      バックアップ トンネル。
+  see: [local-repair, plr, backup-tunnel]
+
+- id: local-repair
+  term: {en: local repair, ja: ローカル修復}
+  aka: [局所修復]
+  def:
+    en: >-
+      Repairing an LSP at the router right before the failure instead of at the headend. The PLR then tells the headend with
+      a PathErr (Notify, local repair), and the LSP stays up.
+    ja: >-
+      LSP をヘッドエンドではなく、故障のすぐ手前のルータで直すこと。その後 PLR は PathErr(Notify、local repair)でヘッドエンドに知らせ、
+      LSP は up のまま。
+  see: [frr, plr]
+  scope: ["g*-m15-*"]
+
+- id: plr
+  term: PLR
+  full: {en: Point of Local Repair, ja: ローカル修復ポイント}
+  def:
+    en: >-
+      The router right before a failure, where a backup tunnel starts. It moves the protected LSP's packets into the backup.
+    ja: >-
+      故障のすぐ手前の、バックアップ トンネルの始点のルータ。保護する LSP のパケットをバックアップへ入れる。
+  see: [merge-point, backup-tunnel]
+  scope: ["g*-m15-*"]
+
+- id: merge-point
+  term: MP
+  full: {en: Merge Point, ja: マージ ポイント}
+  def:
+    en: >-
+      The router where a backup tunnel rejoins the protected LSP. In facility backup it receives the same label it expects
+      on the protected path, through a different interface.
+    ja: >-
+      バックアップ トンネルが、保護する LSP に合流するルータ。facility backup では、いつもと同じラベルを、別のインターフェイスから受け取る。
+  see: [plr, facility-backup]
+  scope: ["g*-m15-*"]
+
+- id: nhop
+  term: NHOP
+  def:
+    en: >-
+      In FRR, a backup tunnel that ends at the next router on the LSP. It goes around one link: link protection.
+    ja: >-
+      FRR で、LSP の次のルータで終わるバックアップ トンネル。リンクを 1 本迂回する(リンク保護)。
+  see: [nnhop, link-protection]
+  scope: ["g*-m15-*"]
+
+- id: nnhop
+  term: NNHOP
+  full: {en: next-next hop, ja: ネクスト ネクスト ホップ}
+  def:
+    en: >-
+      In FRR, a backup tunnel that ends at the router after the next one. It goes around the next router as well as the link:
+      node protection. The PLR needs that router's label, which it reads from the RRO.
+    ja: >-
+      FRR で、LSP の次の次のルータで終わるバックアップ トンネル。リンクも次のルータも迂回する(ノード保護)。PLR はそのルータのラベルを
+      RRO から読む。
+  see: [nhop, node-protection, rro]
+  scope: ["g*-m15-*"]
+
+- id: link-protection
+  term: {en: link protection, ja: リンク保護}
+  def:
+    en: >-
+      FRR that protects against the failure of one link, using a backup tunnel that ends at the next hop.
+    ja: >-
+      ネクスト ホップで終わるバックアップ トンネルで、1 本のリンクの故障に備える FRR。
+  see: [nhop, node-protection]
+  scope: ["g*-m15-*"]
+
+- id: node-protection
+  term: {en: node protection, ja: ノード保護}
+  def:
+    en: >-
+      FRR that protects against the failure of the next router, using a backup tunnel that ends at the next-next hop. A
+      tunnel's `protect node` only asks for it; the backup configured on the PLR decides what is provided.
+    ja: >-
+      ネクスト ネクスト ホップで終わるバックアップ トンネルで、次のルータの故障に備える FRR。トンネルの `protect node` は要望で、実際に
+      何を提供するかは PLR のバックアップで決まる。
+  see: [nnhop, link-protection]
+  scope: ["g*-m15-*"]
+
+- id: backup-tunnel
+  term: {en: backup tunnel, ja: バックアップ トンネル}
+  aka: [backup tunnels]
+  def:
+    en: >-
+      A tunnel built in advance from the PLR around what it protects. It must not pass through the link or node it protects.
+    ja: >-
+      PLR から、守るものを迂回して前もって張っておくトンネル。自分が守るリンクやノードを通ってはいけない。
+  see: [plr, facility-backup]
+  scope: ["g*-m15-*"]
+
+- id: facility-backup
+  term: {en: facility backup, ja: ファシリティ バックアップ}
+  aka: [Facility method]
+  def:
+    en: >-
+      The RFC 4090 method in which one bypass tunnel protects many LSPs. The PLR swaps to the label the MP expects and pushes
+      the bypass tunnel's label on top. IOS XR supports only this method.
+    ja: >-
+      1 本のバイパス トンネルで複数の LSP を守る、RFC 4090 の方式。PLR は MP が期待するラベルに替え、その上にバイパス トンネルのラベルを積む。
+      IOS XR はこの方式だけに対応する。
+  see: [bypass-tunnel, one-to-one-backup]
+  scope: ["g*-m15-*"]
+
+- id: bypass-tunnel
+  term: {en: bypass tunnel, ja: バイパス トンネル}
+  aka: [bypass tunnels]
+  def:
+    en: >-
+      RFC 4090's name for the single backup tunnel of facility backup, which protects a set of LSPs through label stacking.
+    ja: >-
+      facility backup の 1 本のバックアップ トンネルの、RFC 4090 での呼び名。ラベルを積むことで、複数の LSP を守る。
+  see: [facility-backup, backup-tunnel]
+  scope: ["g*-m15-*"]
+
+- id: one-to-one-backup
+  term: one-to-one backup
+  aka: [one-to-one, detour, detours, detour LSP]
+  def:
+    en: >-
+      The RFC 4090 method in which the PLR builds a separate backup LSP, called a detour, for each protected LSP. The label
+      stack does not get deeper. It is local repair, and differs from end-to-end 1:1 path protection.
+    ja: >-
+      PLR が保護する LSP ごとに、detour と呼ぶ別々のバックアップ LSP を作る、RFC 4090 の方式。ラベル スタックは深くならない。ローカル修復で、
+      端から端の 1:1 path protection とは別物。
+  see: [facility-backup, path-protection]
+  scope: ["g*-m15-*"]
+
+- id: path-protection
+  term: 1:1 path protection
+  aka: [path protection, path-protection]
+  def:
+    en: >-
+      An IOS XR feature in which a standby LSP protects a tunnel from end to end. It is not the one-to-one backup of RFC 4090,
+      which is local repair.
+    ja: >-
+      スタンバイの LSP がトンネルを端から端まで守る、IOS XR の機能。ローカル修復である RFC 4090 の one-to-one backup とは別物。
+  see: [one-to-one-backup]
+  scope: ["g*-m15-*"]
+
+- id: auto-tunnel-backup
+  term: auto-tunnel backup
+  aka: [auto-tunnel, AutoTunnel, Backup AutoTunnel, Backup AutoTunnels]
+  def:
+    en: >-
+      A feature in which the router builds backup tunnels itself on the interfaces TE tunnels leave through. It needs a
+      range of tunnel IDs and cannot share a link with a hand-written backup.
+    ja: >-
+      TE トンネルが出ていくインターフェイスに、ルータがバックアップ トンネルを自動で作る機能。トンネル ID の範囲の設定が要り、手で書いた
+      バックアップと同じリンクには共存できない。
+  see: [backup-tunnel, frr]
+  scope: ["g*-m15-*"]

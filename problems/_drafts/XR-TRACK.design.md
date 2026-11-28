@@ -2997,3 +2997,96 @@ CUST1 ─┘ │              └─ CUST2       グローバル(インターネ
 | 32 | maximum-prefix の表示 | `restart` なし= `Threshold for warning message 80%, restart interval 0 min`/`discard-extra-paths`= `Maximum prefixes allowed 3 (discard-extra-paths)`。IOS の CE1 は eBGP の更新をまとめて送る(足した経路が PE1 に届くまで 20 秒以上)→ 確認は決めた秒数でなく `Idle (PfxCt)` になるまで待つ(`bgpops_probe.py --waitfor`) |
 | 33 | 確認の道具 | 確認の直後に次の確認が走ると PE1─CE1 は `Connect`/`Closing` の途中だった → `--waitfor`・`--postwait`(確立・PfxCt を待つ)を足した。白紙= 全課題 0 点(M6-5・7・8 の「壊していないか」に本体の設定の有無も条件に足した)/模範解= 各課題 100・最終 100(12 項目)。最終の採点はノルマの記録に 1 行書くので消した |
 | 34 | XR の eBGP の既定 | `Minimum time between advertisement runs is 30 secs`(eBGP)・`Fast fallover is enabled` |
+
+## 33. M15 トラフィック エンジニアリング(RSVP-TE・SPCOR 3.2)(2026-11-23 着手・PoC 中・BL-257)
+
+- きっかけ: ユーザが XRT-17(M6 追補)を全課題通過 → 撤収(控え= `private/lab-saves/XRT-17-20261123-final/`)。「次の一手」の相談で、MPLS・SR 分野で単元が無い 3.2 を M15 にする案をユーザ了承「撤収して、M15 の PoC からお願いします」。
+- 盤面= `problems/_POC-XRTE`(PE1 XRv9000・P1/P2/PE2 XRd・P3/P4/CE1/CE2 IOL・土台は IS-IS だけ)。手順= `poc/xr/te_poc.sh`。記録= `poc/xr/expTE-*.log`。
+
+### 33.1 文書での裏どり(2026-11-23・実機は §33.3)
+
+出典= XR: MPLS Configuration Guide, ASR 9000, IOS XR 26.x「Implementing MPLS-TE」・ASR 9000 MPLS Command Reference(TE・RSVP)。IOS XE: MPLS TE Path Calculation and Setup(16.12)・Forwarding Adjacency(16)・MPLS CG 17.x の FRR・Flex LSP の章(16.12)・IOS MPLS Command Reference。RFC 2205・3209・3630・4090・4124・4125・4127・5305。XRd 7.7.1 と XRv 9000 24.4.2 のリリース ノート。
+
+| 論点 | 文書の記述 | 出典 |
+|---|---|---|
+| IS-IS の拡張 | TLV 22 の sub-TLV= 3 admin group・6 IF・8 neighbor・9 最大帯域・10 予約可能・11 未予約・18 TE metric。TLV 134= TE router ID(MUST) | RFC 5305 |
+| OSPF の拡張 | Type 10 Opaque LSA・Opaque Type 1。TLV 1 Router Address・2 Link。Link の sub-TLV 1〜9 | RFC 3630 |
+| RSVP の向き | Path は下流へ(LABEL_REQUEST・ERO・RRO・SESSION_ATTRIBUTE)、ラベルは下流が割り当て Resv で上流へ。PathErr は上流・ResvErr は下流・PathTear は下流・ResvTear は上流 | RFC 3209・2205 |
+| 更新の既定 | RFC の推奨 R= 30 秒・K= 3。XR の既定= refresh 45 秒・missed 4 | RFC 2205・XR CR |
+| 優先度 | 0〜7・0 が最高。既定 7/7 | RFC 3209・XR CR・IOS CR |
+| CSPF | ヘッドエンドが計算。既定は TE metric(未指定なら IGP metric と同じ)。同点の適用順の明文は見つからない(定番の「最大帯域→最少ホップ→ランダム」は公式で未確認= 正誤に使わない) | XR CR・IOS CR・XE |
+| 再最適化 | 既定 3600 秒・0 で無効。MBB と SE スタイル | XR CR・IOS CR・RFC 3209 §2.5 |
+| FRR | facility と one-to-one・NHOP・NNHOP・PLR・MP。PLR は MP が期待するラベルへ swap して bypass のラベルを push。XR は Facility のみ。RFC に「50 ms」の数値はない(「10s of milliseconds」) | RFC 4090・XR CG・XE FRR |
+| autoroute と FA | autoroute= IGP がトンネルを enhanced SPF で使う。FA= トンネルを IGP のリンクとして広告・両方向の設定が必須。XE の文書は両者の併記を禁止(IOL 17.15 は受け付けた= §33.5b) | XR CR/CG・XE FA |
+| DS-TE | TE-Class= CT と優先度の組(最大 8)。XR の既定は prestandard・RDM、CT は 0〜1 | RFC 4124・XR CR/CG |
+| 仮想機 | XRd 7.7.1 のノートに RSVP と MPLS TE の記載あり。XRd の FRR・XRv 9000 の RSVP-TE/FRR の個別の記述なし | リリース ノート |
+
+### 33.2 文書の食い違いと、実機で決める論点
+
+1. RDM の分離: XR CG の注記(preemption なしで「does guarantee isolation」)と RFC 4127(「cannot guarantee isolation」)は文意が逆。**正誤に使わない**。書くなら RFC に沿い、食い違いを注記する。
+2. XR CG の本文「four class types」は、表では CT0・CT1 を使う 4 つの TE クラス。CT は 0〜1 として書く。
+3. RFC は最大 8 CT/8 BC、XR CG は MAM・RDM とも 2 プールまで。RFC の規定と XR の実装を分けて書く。
+4. FA と OSPF: XR CG・XE FA とも記述が揺れる → 実機で確かめるまで出題しない。
+5. setup/hold: RFC は SHOULD、Cisco は「setup は hold より数値を小さくできない」→ 実機で拒否されるか測る。
+6. XR CG の「1:1 path protection」は端から端の保護で、RFC 4090 の one-to-one(局所修復)とは別物。用語を混ぜない。
+7. 「autoroute は他のルータへ広告されない」の明文は見つからない → LSDB で実測する。
+
+### 33.3 PoC の結果
+
+2026-11-23・XRv 9000 26.1.1(PE1)・XRd 26.1.1(P1・P2・PE2)・IOL 17.15(P3・P4)。記録= `poc/xr/expTE-<段>.log`。
+
+| # | 論点 | 結果 | 記録 |
+|---|---|---|---|
+| 1 | 3 機種の動作 | ヘッドエンド= XRv9000・XRd・IOL すべて up で ping 100%。中継= XRd・IOL。PHP あり(P2 が Pop) | t1・t3・t4・e1 |
+| 2 | autoroute | ヘッドエンドの経路だけが変わる。LSP に出ない(PE1 の隣接は P1・P3 のまま)。§33.2 の 7 は実測で確定 | t2・fa |
+| 3 | path-option | 優先の高い option を足しても 10 秒の間は動かず、`mpls traffic-eng reoptimize` の時刻に新しい LSP へ移った | e1 |
+| 4 | 帯域の制約 | 95M は 10M が載る上の道を避けて下の道(weight 60)へ。200M は全リンクが落ちて `No path … (node unreachable)`。★te1 を下の道から移した直後の 95M は一度 `No path (bw)`、約 1 分後に up(古い LSP の解放か広告待ちかは未確定) | b1・pr |
+| 5 | 優先度 | 95M・3/3 が 7/7 の te1 を押しのけ `PathErr(2,5) flow preempted`。外すと te1 は戻る | pr |
+| 6 | setup と hold | setup の数値を hold より小さくすると XR はコミット失敗、IOS も拒否(`Setup priority (3) may not be higher than hold priority (5)`)。§33.2 の 5 は確定 | sh_pri |
+| 7 | アフィニティ | リンクの色は向きごと(P1→P2 だけ 0x1 で逆向きは 0)。★up しているトンネルに後からアフィニティを足しても動かず(40 秒見た)、`reoptimize` で移る(`expTE-verify2.log`・`expTE-verify3.log`。当初の「再最適化を待たず動く」は既定のマスクで先に動いていたもので誤り) | af・af3・verify2・verify3 |
+| 8 | TE metric | 既定は TE metric(P1→P2 を 100 にすると TE 120/IGP 30 の上の道より TE 60 の下の道)。`path-selection metric igp` で上の道。★変更の 10 秒後の再最適化では動かない回があり、12 秒後の個別の再最適化では動いた(原因は未確定。確かめは `show mpls traffic-eng topology path`) | mt・mt2・diag・diag2 |
+| 9 | 帯域の広告 | 既定のしきい値= 上り 15 30 45 60 75 80 85 90 95〜100%・下りは逆順。13→16%(15 をまたぐ)は約 2 秒で広告、11%・12%(またがない)は 40 秒待っても古い値のまま。定期の広告は XR 180 秒・IOL 60 秒(show の表示) | fl・diag2 |
+| 10 | FRR の欠落 | PLR 自身の IF を shutdown して片道を測定。予備なし= PE1 で 70 ms・P1 で 50 ms。予備あり= PE1(XRv9000)・P1(XRd)・P3(IOL)・ノード保護(PE1)すべて 0。★故障は shutdown(CML のリンク停止を XR が検知しないため)で、実際の断線の時間ではない。**ms の数字を教材の主張にしない** | frr0〜frr4 |
+| 11 | FRR のラベル | 故障中の P1(XRd)= `Active`・CE1 の traceroute で P3 に `Labels 19/24000`(予備のラベル/P2 が割り当てたラベル)、P4 で予備のラベルを PHP、P2 に 24000 で届く。ヘッドエンドには `PathErr(25,3) notify/local repair`。ノード保護の DB は `tt104:24004`(次の次の P2 のラベルへ付け替え)。★故障中のラベルまで見たのは XRd の PLR だけ(XRv9000・IOL は Ready と欠落 0 まで) | frr4・frr5 |
+| 12 | FA | LSP に隣接として出る(sub-TLV なし)。XR は autoroute との併記をコミットで拒否。片側だけでは他のルータは使わず、両側で P1 が ECMP(P2 経由と PE1+FA 経由)。IS-IS・OSPF とも同じ。§33.2 の 4 は XR 26.1.1 では動作を確認 | fa・fa2-isis・fa2-ospf |
+| 13 | OSPF の拡張 | Type 10・Opaque Type 1 の Link TLV(帯域は bytes/sec)。IOL も XR の TE トポロジを OSPF で受ける。トンネルは `Signaling Area: OSPF 1 area 0` | ospf |
+
+| 14 | 既定のアフィニティ | トンネルの既定は `0x0/0xffff`= **下位 16 ビットのどれかの色が付いたリンクを避ける**。P1→P2 に 0x1 を付けると、何も指定していないトンネルも避けた。0x10000(マスクの外)なら避けない。避けさせるトンネルに `affinity 0x0 mask 0x10000`。★XR の `no affinity` は `% Incomplete command`(値まで書いて消す) | af2・af3 |
+| 15 | 静的経路 | XR は `router static` の宛先に `tunnel-te<n>` を書ける(`directly connected, via tunnel-te1`)。その宛先だけがトンネルへ入り、IGP に広告されない | af2 |
+
+測っていないもの= DS-TE(MAM・RDM)・auto-tunnel backup・soft preemption・LDP over RSVP・RSVP の hello。DS-TE は M12 の付録に記述があり、この PoC では触っていない。
+
+### 33.4 M15 の形(2026-11-23 ユーザ了承「その形で M15 を作ってください」)
+
+- 読み物(日英)= 見取り図 → IGP の拡張と CSPF → RSVP の信号とトンネル → 制約・優先度・再最適化 → FRR(SR の TI-LFA との対比)→ まとめ・付録。
+- ラボ `XRT-18`= PoC と同じ盤面(XRv9000 1・XRd 3・IOL 4)。課題 5 本の案= ① TE の土台 ② トンネルと autoroute(片方向の確認)③ 明示経路・帯域・アフィニティ ④ 優先度と再最適化 ⑤ FRR のリンク保護とノード保護。FRR の確認は欠落の ms でなく、故障中の状態とラベルで採点する。
+- 紙面= `spcore` に kind を追加(RSVP の向きとオブジェクト・CSPF の枝刈り・FRR のラベルの積み方・autoroute と FA)。
+
+### 33.5 ラボ XRT-18 を組んで分かったこと(2026-11-23・盤面= `problems/XRT-18`・模範解 `poc/xr/solve_xrt18.sh`・確認 `poc/xr/gen_grading_xrt18.py`・道具 `topologies/te_probe.py`・記録 `poc/xr/expXRT18-*.log`)
+
+- 課題= M15-1 土台(200 Mbps)/M15-2 te10 両方向+autoroute/M15-3 明示経路+動的の控え・色 0x40000 を te20 が避ける(2026-11-28 BL-293 で色の値は任意に・採点はビット演算)/M15-4 te50(120M・7/7)と te40(100M・4/4)・再最適化 300 秒/M15-5 te30(明示の上の道・ノード保護)+静的経路・P1 のリンク保護・PE1 のノード保護。読み物の設定例は PoC の値(100 Mbps・tunnel-te1 など)で、課題と値をずらす。
+- 確認= 白紙で全課題 0 点・模範解で各 100 点・最終 100 点(14 項目)。誤答= FA で代用(M15-2 が 50)・te20 に色の指定なし(M15-3 が 65)・色を 0x1(既定のマスクで te10 も避けるので M15-3 が 0)・PE1 の予備を P1 止まり(M15-5 が落ちる)。`lab.sh reset` で全課題 0 点へ戻る。
+- ★故障の試験の後、te40 と te50 は押し合い、te50 は一度 down になってから戻る。戻りきる前に次の確認を押すと誤って落ちるので、試験の片付けで IGP を待って再最適化し、課題のトンネルが元の道に戻るまで待つ(`te_probe.py` の `if:`・`need:`)。
+- 故障中のラベル(`expXRT18-solved.log`)= P1 が PLR の時 P3 に `Labels 18/24010`(予備のラベル/P2 が割り当てたラベル)、PE1 が PLR(ノード保護)の時 P3 に `Labels 23/24006`。XRv9000 の PLR でも故障中のラベルを確認した(§33.3 #11 の「XRd だけ」を更新)。
+
+### 33.5b 読み物の裏どりで足した実測(2026-11-23・記録 `poc/xr/expTE-verify.log`)
+
+- path-option: 小さい番号を足しても 25 秒間は同じ LSP(Instance 不変)、`reoptimize` で移る。XR の affinity は `no affinity 0x0 mask 0x1` で消える。
+- IOS XE(IOL 17.15): `Tunnel` への静的経路・優先度と明示経路の組(option 5 で確立)・`administrative-weight`(LSP に載る)は動作を確認。`path-selection metric igp`・`reoptimize timers frequency`・`fast-reroute node-protect` は CLI が受け付けた(効果は未確認)。
+- P3(IOL)が PLR の故障中= `active`・P1 に `Labels 24001/19`。**3 機種とも故障中のラベルを確認**。
+- ★**公式と実機の食い違い(2026-11-25 ユーザ了承で確定= 読み物の注記だけに留め、紙面・ラボの正誤には使わない)**: ①IOS XE の FA の文書は autoroute と併用しないとするが、IOL 17.15 は 1 本のトンネルに両方の行を受け付けた(併用時の動作は未測定)。②帯域の広告の up しきい値の既定= NCS 5500 のコマンド リファレンスは 5, 30, 45, …, 95, 97, 98, 99, 100、XRd 26.1.1 の表示は 15 30 45 … 95 96 97 98 99 100。読み物は機器の値を載せ、出典に食い違いを注記した。spcore の `te_steer`・ラボの採点はどちらの論点も問わない。
+
+- FRR 中の LSP(ほかに道なし)= 104 秒間 `Oper: up`・P1 は `Active`・通信も通った(`Path-invalidation timeout: 10000 msec, Action: Tear` の表示があるが、この間は落ちなかった。`expTE-verify2.log`)。それより長い時間は未測定。
+- 査読(別の担当)で直した点= 成立しない同点の記述・RFC 2205 の K(K-1 回まで)・MP のラベル空間(per-interface の場合)・Path 段階の帯域の保持(`BW HELD`)。課題の値は読み物と重ならないよう色 0x40000・優先度 4/4 に変えた。
+
+### 33.6 読み物の構成(章 G0・日英)
+
+| ページ | 中身 | 実践 |
+|---|---|---|
+| `g00-m15-map` | 入口= 盤面の図 1 枚・困りごと 3〜4 個・リンク(日本語 1,500 字前後) | — |
+| `g0-m15-igp-cspf` | TE の土台: IGP の最短経路の困りごと → IGP の拡張(IS-IS・OSPF)→ CSPF → 設定 | `g1-m15-practice`(M15-1) |
+| `g2-m15-rsvp-tunnel` | トンネルを張る: RSVP の Path/Resv とラベル → トンネルの部品 → autoroute・静的経路・FA | `g3-m15-practice-2`(M15-2) |
+| `g4-m15-constraints` | 道を選ぶ: 明示経路と path-option・帯域・アフィニティ・優先度と押しのけ・再最適化・帯域の広告 | `g5-m15-practice-3`(M15-3・M15-4) |
+| `g6-m15-frr` | FRR: 何が嬉しいか → PLR・MP・NHOP・NNHOP → ラベルの積み方 → 設定 → TI-LFA との対比 | `g7-m15-practice-4`(M15-5) |
+| `g7a-m15-summary` | まとめ= 流れの図と少数の問い | — |
+| `g8-m15-appendix` | 付録= one-to-one と facility・auto-tunnel・RSVP の更新・OSPF の TLV・DS-TE の入口・文書の食い違い | — |

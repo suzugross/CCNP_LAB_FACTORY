@@ -249,6 +249,8 @@ CUST-A     A-100      UP   Gi0/0/0/2.100          UP       10.255.0.12     100  
 RT02 では `show l2vpn atom vc` と `show l2vpn atom vc vcid 100 detail` で同じことが分かります。詳細の
 `imposed label stack {16001 24031}` は、RT02 が付ける 2 枚のラベル(2.2 節)です。
 
+:::drill xr-m11-1
+
 ### 3.3 上がらないときの読み方
 
 疑似回線が上がらないとき、IOS XR の詳細の最後に `Error:` の行が出ます。食い違いごとの表示は次のとおりです。
@@ -273,6 +275,8 @@ RT02 では `show l2vpn atom vc` と `show l2vpn atom vc vcid 100 detail` で同
 結果の例: XR01 の AC の MTU は 1504 になり、疑似回線は `Error: MTU mismatched` で down になりました(RT02 は
 `Last error: Pseudowire MTU mismatch with peer`、MTU の列は 1500 と 1504)。ping は失敗しました。戻すと 30 秒以内に up になりました。
 :::
+
+:::drill xr-m11-2 xr-m11-3
 
 ## 4. コマンド名
 

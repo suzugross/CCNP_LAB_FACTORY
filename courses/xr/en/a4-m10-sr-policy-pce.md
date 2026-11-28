@@ -83,6 +83,8 @@ segment-routing
 !
 :::
 
+:::drill xr-m10-7
+
 ### 2.2 Steering by color
 
 A policy carries no traffic until something is steered into it. The steering is done by **automated steering**, which
@@ -148,6 +150,8 @@ IOS XR 26.1.1 accepts `set extcommunity color` in a VRF import policy (`vrf CUST
 `import route-policy`), puts the color on the route and steers it into the policy (`SR policy color 100, up,
 registered`). Lab XRT-10 accepts either place; the reference solution follows the guide and sets the color on the VPNv4 session.
 :::
+
+:::drill xr-m10-8
 
 ### 2.3 On-demand policies
 
@@ -223,6 +227,8 @@ error, the one with preference 100, handed to XR02, took over (`Dynamic (pce 10.
 traceroute still crossed RT03. The PCE knew the affinity of PRIMARY and avoided it too. With the line back, preference 200 was in use again within 15 seconds.
 :::
 
+:::drill xr-m10-9
+
 ## 3. A path computation element
 
 ### 3.1 PCE and PCC
@@ -277,6 +283,8 @@ segment-routing
  !
 !
 :::
+
+:::drill xr-m10-10
 
 ### 3.2 Paths that must not meet
 
@@ -354,6 +362,8 @@ An example result: both policies moved to the shortest path through RT01 (`SID[0
 `show pce association` no longer listed the group, and `show pce lsp detail` showed both paths as `LSP Role: Single LSP`.
 With the constraints back, color 202 moved to RT03 again (16013, 16012, metric 200) within 30 seconds.
 :::
+
+:::drill xr-m10-11
 
 ## 4. Command names
 

@@ -2645,7 +2645,7 @@ def explain_parts(repo, ref, key_path=None):
 # 解説ページ専用のテーマ(問題用紙= 試験シム風の白一色 とは意図的に別の見た目にする)
 REPORT_CSS = """
 body.report{background:#eef1f7}
-body.report main{max-width:940px; background:#ffffff; margin:1.2rem auto;
+body.report main{max-width:58.75rem; background:#ffffff; margin:1.2rem auto;   /* 940px(rem= 広い高 DPI 画面の拡大に付いてくる) */
   padding:1.4rem 1.6rem 4rem; border:1px solid #d8dee9; border-radius:14px;
   box-shadow:0 2px 12px rgba(16,24,40,.07)}
 body.report h1{border-bottom:3px solid #4b5bd6; color:#1f2a55}

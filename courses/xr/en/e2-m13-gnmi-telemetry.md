@@ -376,6 +376,8 @@ grpc
 !!% Invalid argument: Remove grpc tls mutual first!
 ```
 
+:::drill xr-m13-3 xr-m13-4
+
 ### 3.2 Putting certificates on IOS XR
 
 Certificates are not configuration lines. They are files in the Linux file system under `/misc/config/grpc`, next to
@@ -434,13 +436,15 @@ notBefore=Nov 10 13:08:16 2026 GMT
 notAfter=Nov 10 13:08:16 2046 GMT
 ```
 
-The subject and the issuer are the same: the certificate is signed by itself. On SRV01, `openssl s_client -connect
-<address>:<port> </dev/null | openssl x509 -noout -subject -issuer -ext subjectAltName` shows the certificate that a
+The subject and the issuer are the same: the certificate is signed by itself. On SRV01,
+`openssl s_client -connect <address>:<port> </dev/null | openssl x509 -noout -subject -issuer -ext subjectAltName` shows the certificate that a
 server presents, for XR01's gRPC server as well as for the collector.
 
 Newer releases move gRPC certificates into SSL profiles managed through gNSI, and the guides say that the
 `/misc/config/grpc` certificates will be deprecated in a future release. On 26.1.1, these files are what the gRPC
 server and the dial-out use.
+
+:::drill xr-m13-5
 
 ### 3.3 Dial-out: sensor group, destination group, subscription
 
@@ -530,6 +534,8 @@ telemetry model-driven
 
 `protocol grpc` alone also uses TLS, and checks the certificate against the destination address (10.0.50.10 is in the
 lab certificate's SAN, so it works). `protocol grpc no-tls` sends gRPC in the clear.
+
+:::drill xr-m13-6 xr-m13-7
 
 ### 3.4 Checking it
 

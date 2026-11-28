@@ -1,0 +1,419 @@
+# IOS XR の素振り台の練習: XR トラック M13(自動化とアシュアランス)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-15 の XR01 の初めの設定(学習ラボのテンプレートから cli_drill.py が描く。前任者の SNMP とテレメトリの行を含む)。
+# 打つのは XR01 の 1 台だけ。PE2(IOS XE)・CE1・SRV01(NMS)はこの盤面に無いので、収集役・トラップの受け手につながった状態
+# (宛先が Active・トラップが届く)は確かめに使わない。相手が要らない表示(gRPC サーバの設定・センサー パスの解決・宛先の TLS 名・
+# SNMP のグループと host)で確かめる。
+# 値は学習ラボの課題(NETCONF は default の VRF・gRPC は 57400・SUB-IF・NMS-RO/nms-trap)と読み物の設定例(57401・SG-HEALTH・
+# DG-NMS-*・OPS-*)からずらしてある(VRF MGMT・57450/57451・SG-UPTIME/DG-OPS-*・NOC-*・宛先 10.0.50.30)。
+# RESTCONF と NetFlow はこの XR(XRd)で使えないので、お題にしない(学習ラボでも PE2 で行う)。
+# 確かめ方(want/forbid/cmd/show)は iosxr-m15.yml と同じ。
+
+unit: { ja: M13, en: M13 }
+title: { ja: 自動化とアシュアランス, en: Automation and assurance }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-15, node: XR01 }
+topology: { problem: XRT-15 }
+
+# 前置きの塊(YAML のアンカー)
+x-grpc-mtls: &grpc-mtls
+  label: GRPC-MTLS
+  lines: |-
+    grpc
+     port 57450
+     address-family ipv4
+     tls-mutual
+x-sg-uptime: &sg-uptime
+  label: SG-UPTIME
+  lines: |-
+    telemetry model-driven
+     sensor-group SG-UPTIME
+      sensor-path Cisco-IOS-XR-shellutil-oper:system-time/uptime
+x-noc-v3-auth: &noc-v3-auth
+  label: NOC-V3
+  lines: |-
+    snmp-server view NOC-ALL 1.3.6.1 included
+    snmp-server group NOC-V3 v3 priv read NOC-ALL notify NOC-ALL
+    snmp-server user noc-mon NOC-V3 v3 auth sha clear NocAuth-31 priv aes 128 clear NocPriv-31
+    snmp-server host 10.0.50.30 traps version 3 auth noc-mon
+
+sections:
+  - id: e0
+    title: { ja: モデルで設定する(NETCONF), en: "Configuring with models (NETCONF)" }
+    page: e0-m13-netconf-yang
+    drills:
+      - id: xr-m13-1
+        title: { ja: 管理用の VRF で NETCONF を受け付ける, en: Accept NETCONF in the management VRF }
+        device: XR01
+        task:
+          ja: |-
+            NMS チームの NETCONF クライアントは、管理用の VRF MGMT から XR01 につなぎます。XR01 が VRF MGMT で、SSH の上の
+            NETCONF を受け付けるようにして commit してください。CLI 用の SSH サーバの設定(ssh server vrf MGMT)は変えません。
+            その後、SSH サーバの設定を表示して確かめてください。
+          en: |-
+            The NETCONF client of the NMS team connects to XR01 from the management VRF MGMT. Have XR01 accept NETCONF over SSH in
+            VRF MGMT, and commit. Do not change the configuration of the SSH server for the CLI (ssh server vrf MGMT).
+            Then display the configuration of the SSH server, and check it.
+        want:
+          - netconf-yang agent ssh
+          - ssh server netconf vrf MGMT
+          - ssh server vrf MGMT
+        cmd:
+          - line: '^\s*(do\s+)?show\s+run\S*\s+ssh\b'
+            say: { ja: SSH サーバの設定を表示した, en: You displayed the configuration of the SSH server }
+            sayNg: { ja: SSH サーバの設定(show running-config ssh)を表示していない, en: You did not display the configuration of the SSH server (show running-config ssh) }
+        answer: |-
+          configure
+          netconf-yang agent
+           ssh
+           root
+          ssh server netconf vrf MGMT
+          commit
+          end
+          show running-config ssh
+
+      - id: xr-m13-2
+        title: { ja: NETCONF のセッションと設定のロックを見る, en: Look at the NETCONF sessions and the configuration lock }
+        device: XR01
+        setupCommits:
+          - label: NETCONF
+            lines: |-
+              netconf-yang agent
+               ssh
+              ssh server netconf vrf default
+        task:
+          ja: |-
+            NMS チームから「NETCONF のスクリプトの変更が入らない」と言われました。XR01 で、いま開いている NETCONF のセッションと、
+            NETCONF の要求を操作ごとに数えた統計を表示してください。あわせて、開いている設定のセッションと、設定のロックを
+            持っている者を表示してください。設定は変えません。
+          en: |-
+            The NMS team says that the changes of their NETCONF script do not go in. On XR01, display the NETCONF sessions that are
+            open now and the statistics that count the NETCONF requests per operation. Also display the open configuration sessions
+            and who holds the configuration lock. Do not change the configuration.
+        cmd:
+          - line: '^\s*(do\s+)?show\s+netconf-yang\s+cl\w*'
+            say: { ja: 開いている NETCONF のセッションを表示した, en: You displayed the open NETCONF sessions }
+            sayNg: { ja: 開いている NETCONF のセッション(show netconf-yang clients)を表示していない, en: You did not display the open NETCONF sessions (show netconf-yang clients) }
+          - line: '^\s*(do\s+)?show\s+netconf-yang\s+stat\w*'
+            say: { ja: NETCONF の要求の統計を表示した, en: You displayed the statistics of the NETCONF requests }
+            sayNg: { ja: NETCONF の要求の統計(show netconf-yang statistics)を表示していない, en: You did not display the statistics of the NETCONF requests (show netconf-yang statistics) }
+          - line: '^\s*(do\s+)?show\s+conf\w*\s+sess\w*'
+            say: { ja: 開いている設定のセッションを表示した, en: You displayed the open configuration sessions }
+            sayNg: { ja: 開いている設定のセッション(show configuration sessions)を表示していない, en: You did not display the open configuration sessions (show configuration sessions) }
+          - line: '^\s*(do\s+)?show\s+conf\w*\s+lock\b'
+            say: { ja: 設定のロックを表示した, en: You displayed the configuration lock }
+            sayNg: { ja: 設定のロック(show configuration lock)を表示していない, en: You did not display the configuration lock (show configuration lock) }
+        answer: |-
+          show netconf-yang clients
+          show netconf-yang statistics
+          show configuration sessions
+          show configuration lock
+
+  - id: e2
+    title: { ja: 状態を流す(gNMI・テレメトリ), en: "Streaming the state (gNMI and telemetry)" }
+    page: e2-m13-gnmi-telemetry
+    drills:
+      - id: xr-m13-3
+        title: { ja: 証明書を見せるクライアントだけを受け付ける gRPC サーバ, en: A gRPC server that accepts only clients that show a certificate }
+        device: XR01
+        task:
+          ja: |-
+            gNMI のクライアントのために、XR01 の gRPC サーバをポート 57450 で、IPv4 で動かします。TLS を使い、すべての
+            クライアントに証明書を求めるようにして commit してください。
+          en: |-
+            For the gNMI clients, run the gRPC server of XR01 on port 57450 over IPv4. Use TLS and require a certificate from every
+            client, and commit.
+        want:
+          - grpc port 57450
+          - grpc address-family ipv4
+          - grpc tls-mutual
+        forbid:
+          - grpc no-tls
+        show:
+          - cmd: show grpc
+            match: 'Port\s*:\s*57450'
+            wait: 20
+            say: { ja: gRPC サーバがポート 57450 で動いている, en: The gRPC server runs on port 57450 }
+            sayNg: { ja: gRPC サーバがポート 57450 で動いていない, en: The gRPC server does not run on port 57450 }
+          - cmd: show grpc
+            match: 'TLS mutual\s*:\s*enabled'
+            wait: 20
+            say: { ja: クライアントに証明書を求めている(TLS mutual enabled), en: It requires a certificate from the clients (TLS mutual enabled) }
+            sayNg: { ja: クライアントに証明書を求めていない, en: It does not require a certificate from the clients }
+        answer: |-
+          configure
+          grpc
+           port 57450
+           address-family ipv4
+           tls-mutual
+           commit
+           end
+
+      - id: xr-m13-4
+        title: { ja: 試験のために TLS なしの gRPC サーバへ, en: Change to a gRPC server without TLS for a test }
+        device: XR01
+        setupCommits: [*grpc-mtls]
+        task:
+          ja: |-
+            XR01 の gRPC サーバは、ポート 57450 で相互 TLS を使っています。ラボでの試験のために、これを TLS を使わない
+            gRPC サーバに変え、ポートを 57451 にして commit してください。
+          en: |-
+            The gRPC server of XR01 uses mutual TLS on port 57450. For a test in the lab, change it to a gRPC server without TLS,
+            move it to port 57451, and commit.
+        want:
+          - grpc port 57451
+          - grpc no-tls
+          - grpc address-family ipv4
+        forbid:
+          - grpc tls-mutual
+        show:
+          - cmd: show grpc
+            match: 'Port\s*:\s*57451'
+            wait: 20
+            say: { ja: gRPC サーバがポート 57451 で動いている, en: The gRPC server runs on port 57451 }
+            sayNg: { ja: gRPC サーバがポート 57451 で動いていない, en: The gRPC server does not run on port 57451 }
+          # ★実機(XRd 26.1.1): tls-mutual を残したまま no-tls を入れると commit が拒まれる(Remove grpc tls mutual first!。読み物 e2 §3.1 の記録)。
+          #   no tls-mutual と no-tls を同じ commit で入れるのは通る(2026-11-24 に確かめた)
+          - cmd: show grpc
+            match: 'TLS\s*:\s*disabled'
+            wait: 20
+            say: { ja: gRPC サーバが TLS を使っていない, en: The gRPC server does not use TLS }
+            sayNg: { ja: gRPC サーバがまだ TLS を使っている, en: The gRPC server still uses TLS }
+        answer: |-
+          configure
+          grpc
+           no tls-mutual
+           port 57451
+           no-tls
+           commit
+           end
+
+      - id: xr-m13-5
+        title: { ja: gRPC サーバの証明書を読む, en: Read the certificate of the gRPC server }
+        device: XR01
+        setupCommits: [*grpc-mtls]
+        task:
+          ja: |-
+            XR01 の gRPC サーバは TLS を使っています。gRPC の証明書が置かれているディレクトリ(/misc/config/grpc)のファイルを
+            一覧してください。その後、XR01 の gRPC サーバが見せる証明書(ems.pem)のサブジェクト・発行者・SAN・有効期間を表示し、
+            自己署名かどうかを読んでください。
+          en: |-
+            The gRPC server of XR01 uses TLS. List the files in the directory where the gRPC certificates are kept (/misc/config/grpc).
+            Then display the subject, the issuer, the SAN and the validity of the certificate that the gRPC server of XR01 shows
+            (ems.pem), and read whether it is self-signed.
+        cmd:
+          - line: '^\s*run\s+ls\b.*\/misc\/config\/grpc'
+            exact: true      # run の後は Linux のコマンド(略した語を通さない)
+            say: { ja: gRPC の証明書のディレクトリを一覧した, en: You listed the directory of the gRPC certificates }
+            sayNg: { ja: /misc/config/grpc を一覧していない(run ls …), en: You did not list /misc/config/grpc (run ls …) }
+          - line: '^\s*run\s+openssl\s+x509\b.*ems\.pem'
+            exact: true
+            say: { ja: ems.pem のフィールドを読んだ, en: You read the fields of ems.pem }
+            sayNg: { ja: ems.pem のフィールドを読んでいない(run openssl x509 …), en: You did not read the fields of ems.pem (run openssl x509 …) }
+        answer: |-
+          run ls -la /misc/config/grpc/
+          run openssl x509 -in /misc/config/grpc/ems.pem -noout -subject -issuer -ext subjectAltName -dates
+
+      - id: xr-m13-6
+        title: { ja: 稼働時間を TCP のコレクタへ流す, en: Stream the uptime to a TCP collector }
+        device: XR01
+        task:
+          ja: |-
+            運用チームのコレクタ(10.0.50.30、TCP のポート 57010)へ、XR01 の稼働時間を 60 秒ごとに流します。
+            センサー グループ SG-UPTIME で稼働時間(Cisco-IOS-XR-shellutil-oper:system-time/uptime)を読み、宛先グループ DG-OPS は
+            self-describing-gpb のエンコードで、素の TCP で送ります。サブスクリプション SUB-OPS で 2 つを結び付け、接続の送信元を
+            Loopback0 にして commit してください。
+          en: |-
+            Stream the uptime of XR01 every 60 seconds to the collector of the operations team (10.0.50.30, TCP port 57010).
+            Read the uptime (Cisco-IOS-XR-shellutil-oper:system-time/uptime) with the sensor group SG-UPTIME, and have the destination
+            group DG-OPS send with the self-describing-gpb encoding over plain TCP. Tie the two together with the subscription SUB-OPS,
+            make Loopback0 the source of the connection, and commit.
+        want:
+          - telemetry model-driven sensor-group SG-UPTIME sensor-path Cisco-IOS-XR-shellutil-oper:system-time/uptime
+          - telemetry model-driven destination-group DG-OPS address-family ipv4 10.0.50.30 port 57010 encoding self-describing-gpb
+          - telemetry model-driven destination-group DG-OPS address-family ipv4 10.0.50.30 port 57010 protocol tcp
+          - telemetry model-driven subscription SUB-OPS sensor-group-id SG-UPTIME sample-interval 60000
+          - telemetry model-driven subscription SUB-OPS destination-id DG-OPS
+          - telemetry model-driven subscription SUB-OPS source-interface Loopback0
+        show:
+          - cmd: show telemetry model-driven sensor-group SG-UPTIME
+            match: 'Sensor Path State:\s+Resolved'
+            wait: 30
+            say: { ja: センサー パスが解決できている(Resolved), en: The sensor path is resolved (Resolved) }
+            sayNg: { ja: センサー パスが解決できていない, en: The sensor path is not resolved }
+        answer: |-
+          configure
+          telemetry model-driven
+           sensor-group SG-UPTIME
+            sensor-path Cisco-IOS-XR-shellutil-oper:system-time/uptime
+            exit
+           destination-group DG-OPS
+            address-family ipv4 10.0.50.30 port 57010
+             encoding self-describing-gpb
+             protocol tcp
+             exit
+            exit
+           subscription SUB-OPS
+            sensor-group-id SG-UPTIME sample-interval 60000
+            destination-id DG-OPS
+            source-interface Loopback0
+            commit
+            end
+
+      - id: xr-m13-7
+        title: { ja: TLS の gRPC のコレクタへ流し、名前で確かめる, en: Stream to a TLS gRPC collector and verify it by name }
+        device: XR01
+        setupCommits: [*sg-uptime]
+        task:
+          ja: |-
+            センサー グループ SG-UPTIME の稼働時間を、運用チームの TLS の gRPC のコレクタ(10.0.50.30、ポート 57610)へ 30 秒ごとに
+            流します。宛先グループ DG-OPS-TLS は self-describing-gpb のエンコードで送り、コレクタの証明書を名前 collector.ops.lab で
+            確かめます。サブスクリプション SUB-OPS-TLS で結び付け、接続の送信元を Loopback0 にして commit してください。
+          en: |-
+            Stream the uptime of the sensor group SG-UPTIME every 30 seconds to the TLS gRPC collector of the operations team
+            (10.0.50.30, port 57610). Have the destination group DG-OPS-TLS send with the self-describing-gpb encoding and verify the
+            certificate of the collector by the name collector.ops.lab. Tie them together with the subscription SUB-OPS-TLS, make
+            Loopback0 the source of the connection, and commit.
+        want:
+          - telemetry model-driven destination-group DG-OPS-TLS address-family ipv4 10.0.50.30 port 57610 encoding self-describing-gpb
+          - telemetry model-driven destination-group DG-OPS-TLS address-family ipv4 10.0.50.30 port 57610 protocol grpc tls-hostname collector.ops.lab
+          - telemetry model-driven subscription SUB-OPS-TLS sensor-group-id SG-UPTIME sample-interval 30000
+          - telemetry model-driven subscription SUB-OPS-TLS destination-id DG-OPS-TLS
+          - telemetry model-driven subscription SUB-OPS-TLS source-interface Loopback0
+        show:
+          - cmd: show telemetry model-driven destination DG-OPS-TLS
+            match: 'TLS :\s+collector\.ops\.lab'
+            wait: 30
+            say: { ja: 宛先がコレクタを collector.ops.lab で確かめる, en: The destination verifies the collector as collector.ops.lab }
+            sayNg: { ja: 宛先がコレクタを collector.ops.lab で確かめていない, en: The destination does not verify the collector as collector.ops.lab }
+        answer: |-
+          configure
+          telemetry model-driven
+           destination-group DG-OPS-TLS
+            address-family ipv4 10.0.50.30 port 57610
+             encoding self-describing-gpb
+             protocol grpc tls-hostname collector.ops.lab
+             exit
+            exit
+           subscription SUB-OPS-TLS
+            sensor-group-id SG-UPTIME sample-interval 30000
+            destination-id DG-OPS-TLS
+            source-interface Loopback0
+            commit
+            end
+
+  - id: e4
+    title: { ja: 問い合わせる(SNMP), en: "Asking the router (SNMP)" }
+    page: e4-m13-flow-snmp
+    drills:
+      - id: xr-m13-8
+        title: { ja: コミュニティを運用ステーションだけに許す, en: Allow a community only to the operations station }
+        device: XR01
+        task:
+          ja: |-
+            運用チームのステーション(10.0.50.30)が、SNMPv2c の読み取り専用のコミュニティ NOC-RO で XR01 を読み取ります。
+            このコミュニティを使ってよい送信元を、アクセス リスト NOC-HOSTS(シーケンス 10)でこのステーションだけにして commit
+            してください。
+          en: |-
+            The station of the operations team (10.0.50.30) reads XR01 with the read-only SNMPv2c community NOC-RO.
+            Allow only this station to use the community with the access list NOC-HOSTS (sequence 10), and commit.
+        want:
+          - ipv4 access-list NOC-HOSTS 10 permit ipv4 host 10.0.50.30 any
+          - snmp-server community NOC-RO RO IPv4 NOC-HOSTS
+        show:
+          - cmd: show snmp group
+            match: 'groupname: NOC-RO\s+security model:snmpv2c'
+            wait: 20
+            say: { ja: コミュニティ NOC-RO が v2c のグループとして出ている, en: The community NOC-RO shows as a v2c group }
+            sayNg: { ja: コミュニティ NOC-RO が v2c のグループとして出ていない, en: The community NOC-RO does not show as a v2c group }
+        answer: |-
+          configure
+          ipv4 access-list NOC-HOSTS
+           10 permit ipv4 host 10.0.50.30 any
+           exit
+          snmp-server community NOC-RO RO IPv4 NOC-HOSTS
+          commit
+          end
+
+      - id: xr-m13-9
+        title: { ja: SNMPv3 でインターフェイスを読ませ、トラップを authPriv で送る, en: Let SNMPv3 read the interfaces and send traps with authPriv }
+        device: XR01
+        task:
+          ja: |-
+            運用チームのステーション(10.0.50.30)が、SNMPv3 の authPriv で XR01 を読み、トラップを受け取ります。
+            ビュー NOC-IF は interfaces のグループ(1.3.6.1.2.1.2)だけを、ビュー NOC-ALL は 1.3.6.1 の下すべてを含めます。
+            グループ NOC-V3 は authPriv で、NOC-IF を読み、NOC-ALL の通知を受け取れるようにします。ユーザ noc-mon をこのグループに
+            作り、認証は SHA(パスワード NocAuth-31)、暗号化は AES 128(パスワード NocPriv-31)にします。最後に、ステーションへ
+            noc-mon として authPriv でトラップを送るようにして commit してください。リンクのトラップはすでに有効です。
+          en: |-
+            The station of the operations team (10.0.50.30) reads XR01 and receives its traps with SNMPv3 authPriv.
+            Have the view NOC-IF include only the interfaces group (1.3.6.1.2.1.2), and the view NOC-ALL include everything under
+            1.3.6.1. Have the group NOC-V3 use authPriv, read NOC-IF and receive the notifications of NOC-ALL. Create the user noc-mon
+            in this group with SHA authentication (password NocAuth-31) and AES 128 encryption (password NocPriv-31). Finally, send
+            traps to the station as noc-mon with authPriv, and commit. The link traps are already enabled.
+        want:
+          - snmp-server view NOC-IF 1.3.6.1.2.1.2 included
+          - snmp-server view NOC-ALL 1.3.6.1 included
+          # XR は read と notify の並びを入れ替えて running-config に書く(notify が先)
+          - snmp-server group NOC-V3 v3 priv notify NOC-ALL read NOC-IF
+          - snmp-server user noc-mon NOC-V3 v3 auth sha encrypted * priv aes 128 encrypted *
+          - snmp-server host 10.0.50.30 traps version 3 priv noc-mon
+        show:
+          - cmd: show snmp group
+            match: 'notifyview: NOC-ALL'
+            wait: 20
+            say: { ja: グループ NOC-V3 が通知ビュー NOC-ALL を持つ, en: The group NOC-V3 has the notify view NOC-ALL }
+            sayNg: { ja: 通知ビュー NOC-ALL を持つグループが無い(トラップが出ない), en: No group has the notify view NOC-ALL (no traps go out) }
+          - cmd: show snmp host
+            match: 'user: noc-mon\s+security model: v3 priv'
+            wait: 20
+            say: { ja: ステーションへ noc-mon として v3 priv で送る, en: It sends to the station as noc-mon with v3 priv }
+            sayNg: { ja: ステーションへ noc-mon として v3 priv で送る形になっていない, en: It does not send to the station as noc-mon with v3 priv }
+        answer: |-
+          configure
+          snmp-server view NOC-IF 1.3.6.1.2.1.2 included
+          snmp-server view NOC-ALL 1.3.6.1 included
+          snmp-server group NOC-V3 v3 priv read NOC-IF notify NOC-ALL
+          snmp-server user noc-mon NOC-V3 v3 auth sha clear NocAuth-31 priv aes 128 clear NocPriv-31
+          snmp-server host 10.0.50.30 traps version 3 priv noc-mon
+          commit
+          end
+
+      - id: xr-m13-10
+        title: { ja: host の行を auth から priv へ, en: Change the host line from auth to priv }
+        device: XR01
+        setupCommits: [*noc-v3-auth]
+        task:
+          ja: |-
+            ステーション(10.0.50.30)へのトラップの host の行は auth ですが、グループ NOC-V3 は authPriv を求めるので、XR01 は
+            このステーションへ何も送りません。host の行を authPriv(priv)にしてください。XR01 が実際に使うセキュリティ レベルが
+            v3 priv になったことを、トラップの宛先の表示で確かめてください。
+          en: |-
+            The host line for the traps to the station (10.0.50.30) says auth, but the group NOC-V3 requires authPriv, so XR01 sends
+            nothing to this station. Change the host line to authPriv (priv). Check in the display of the trap destinations that the
+            security level XR01 actually uses is now v3 priv.
+        want:
+          - snmp-server host 10.0.50.30 traps version 3 priv noc-mon
+        forbid:
+          - snmp-server host 10.0.50.30 traps version 3 auth noc-mon
+        cmd:
+          - line: '^\s*(do\s+)?show\s+snmp\s+host\b'
+            say: { ja: トラップの宛先を表示した, en: You displayed the trap destinations }
+            sayNg: { ja: トラップの宛先(show snmp host)を表示していない, en: You did not display the trap destinations (show snmp host) }
+        show:
+          # ★実機(XRd 26.1.1・2026-11-24): host の行を priv で上書きする 1 回の commit では、running-config は priv になるが
+          #   show snmp host は v3 auth のまま(読み物 e4 §3.5 の落とし穴)。行を消して commit し、入れて commit すると v3 priv
+          - cmd: show snmp host
+            match: 'user: noc-mon\s+security model: v3 priv'
+            wait: 20
+            say: { ja: XR01 は noc-mon として v3 priv で送る, en: XR01 sends as noc-mon with v3 priv }
+            sayNg: { ja: XR01 が実際に使うのは v3 priv ではない(show snmp host を running-config と見比べる), en: XR01 does not actually use v3 priv (compare show snmp host with the running configuration) }
+        answer: |-
+          configure
+          no snmp-server host 10.0.50.30 traps version 3 auth noc-mon
+          commit
+          snmp-server host 10.0.50.30 traps version 3 priv noc-mon
+          commit
+          end
+          show snmp host

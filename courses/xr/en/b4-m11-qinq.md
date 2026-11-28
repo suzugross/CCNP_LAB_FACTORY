@@ -99,6 +99,8 @@ interface GigabitEthernet0/0/0/2.403 l2transport
 !
 :::
 
+:::drill xr-m11-7 xr-m11-8
+
 ### 3.2 Reading it, and the trap
 
 Picking the wrong forms does not take the E-Line DN. `show l2vpn xconnect` stays UP; only the range of frames carried is

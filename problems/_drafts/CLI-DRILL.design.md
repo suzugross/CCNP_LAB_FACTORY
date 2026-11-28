@@ -249,6 +249,12 @@ CML の問題は構築時に生成される `lab.yaml`(ノード・座標・IF �
   素振り台の注記(黄)は iosxr.js の `J(ja, en)`(create の `opt.lang`・checkDrill は `sim.lang`)。実機の文言(白)は言語に依らない。
 - 言語= `?lang=` → localStorage `ccnp-lang`(読み物・問題の切替と同じ鍵)→ 日本語。単体で開いた時は帯のボタンで切り替える。
   埋め込みの時は帯が無いので、枠の上に「ルール」と「別のタブで開く」を出す。
+
+### 9.4 判定が正しい別の書き方を落とさない(2026-11-25・BL-291)
+
+XR の判定(iosxr.js の checkDrill)は、シミュレータと実機の素振りで共通。cmd の型の略した語の読み替え(`abbrevRe`)・機器が弾いた行を
+数えない(`err`)・route-policy の条件の形そろえ(`canonRpl`)・want の組の別解(`{all: [...]}`)を足した。中身と実機での確かめは
+`CLI-DRILL-LIVE.design.md` §5.13。書式の説明= `games/cli-drill/drills/iosxr-m0m1.yml` の頭。
 - Junos は画面の枠だけ英語になり、お題と注記は日本語のまま(J1 は教材に入れていない。入れる時に `{ja, en}` にする)。
 
 ### 9.4 試験

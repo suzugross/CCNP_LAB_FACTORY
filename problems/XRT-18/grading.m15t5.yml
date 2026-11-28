@@ -1,0 +1,60 @@
+# M15-5: FRR。確認は P1→P2 と PE1→P1 を順に shutdown し、故障中の FRR の状態とラベルを見る(ms では採点しない・合わせて数分)。
+# 確認は poc/xr/gen_grading_xrt18.py で組んだ(中身を直したら組み直す)。道具= topologies/te_probe.py。
+problem: XRT-18
+total_points: 100
+checks:
+- name: M15-5 tunnel-te30 is up on the path through P1 and P2, asks for node protection, and carries the traffic to 172.17.2.0/24
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 30 detail' --step 'show:PE1:show route 172.17.2.0/24' --step 'show:CE1:ping 172.17.2.1 source
+    172.16.1.1 repeat 5 timeout 1'
+  raw:
+  - regex: 'Name: tunnel-te30\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?Bandwidth:\s+30000 kbps[\s\S]*?Protection Desired: Node'
+  - regex: 'Name: tunnel-te30\s+Destination: 10\.255\.0\.2[\s\S]*?[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict, 10\.0\.24\.2\s+Strict, 10\.255\.0\.2'
+  - regex: '== SHOW PE1: show\ route\ 172\.17\.2\.0/24\n(?:(?!== )[\s\S])*?via tunnel-te30'
+  - regex: Success rate is 100 percent
+  points: 30
+- name: M15-5 PE1 holds a next-next-hop backup and P1 a next-hop backup for tunnel-te30, both ready
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng fast-reroute database' --step 'show:PE1:show mpls traffic-eng tunnels protection' --step 'show:P1:show
+    mpls traffic-eng fast-reroute database' --step 'show:P1:show mpls traffic-eng tunnels protection'
+  raw:
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ fast\-reroute\ database\n(?:(?!== )[\s\S])*?tt30\s+Gi0/0/0/0:\S+\s+tt\d+:\S+\s+Ready'
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ tunnels\ protection\n(?:(?!== )[\s\S])*?PE1_t30 Tunnel Id: 30[\s\S]*?Backup tunnel-te\d+ to LSP nnhop'
+  - regex: '== SHOW P1: show\ mpls\ traffic\-eng\ fast\-reroute\ database\n(?:(?!== )[\s\S])*?10\.255\.0\.1\s+30\s+\[\d+\]\s+\S+\s+Gi0/0/0/1:\S+\s+tt\d+:\S+\s+Ready'
+  - regex: '== SHOW P1: show\ mpls\ traffic\-eng\ tunnels\ protection\n(?:(?!== )[\s\S])*?PE1_t30 Tunnel Id: 30[\s\S]*?Backup tunnel-te\d+ to LSP nhop'
+  points: 20
+- name: 'M15-5 When the link from P1 to P2 fails, P1 repairs locally: traffic crosses P3 with the backup label on top'
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'need:PE1|show running-config interface tunnel-te30|destination 10\.255\.0\.2' --step 'cfg:P1:interface GigabitEthernet0/0/0/1;;shutdown'
+    --step 'show:P1:show mpls traffic-eng fast-reroute database' --step 'show:CE1:traceroute 172.17.2.1 source 172.16.1.1 probe 1 timeout 1' --cleanup 'cfg:P1:interface GigabitEthernet0/0/0/1;;no shutdown'
+    --cleanup 'sleep:30' --cleanup 'cfg:PE1:@mpls traffic-eng reoptimize' --cleanup 'sleep:20' --cleanup 'cfg:PE1:@mpls traffic-eng reoptimize' --cleanup 'if:PE1|show running-config interface tunnel-te10|destination
+    10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 10 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2|180' --cleanup
+    'if:PE1|show running-config interface tunnel-te40|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 40 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict,
+    10\.0\.24\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'if:PE1|show running-config interface tunnel-te50|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 50 detail|Oper:\s+up[\s\S]*?Path
+    Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'if:PE1|show running-config interface tunnel-te30|destination 10\.255\.0\.2=>wait:PE1|show
+    mpls traffic-eng tunnels 30 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict, 10\.0\.24\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'wait:PE1|show mpls traffic-eng
+    fast-reroute database|tt30\s+\S+\s+tt\d+:\S+\s+Ready|120' --cleanup 'wait:P1|show mpls traffic-eng fast-reroute database|10\.255\.0\.1\s+30\s+\[\d+\]\s+\S+\s+\S+\s+tt\d+:\S+\s+Ready|120'
+  raw:
+  - regex: '== SHOW P1: show\ mpls\ traffic\-eng\ fast\-reroute\ database\n(?:(?!== )[\s\S])*?10\.255\.0\.1\s+30\s+\[\d+\]\s+\S+\s+tt\d+:\S+\s+Active'
+  - regex: '== SHOW CE1: traceroute\ 172\.17\.2\.1\ source\ 172\.16\.1\.1\ probe\ 1\ timeout\ 1\n(?:(?!== )[\s\S])*?10\.0\.35\.5 \[MPLS: Labels \d+/\d+ '
+  points: 25
+- name: 'M15-5 When the link from PE1 to P1 fails, PE1 repairs locally around P1: traffic crosses P3 with the backup label on top'
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'need:PE1|show running-config interface tunnel-te30|destination 10\.255\.0\.2' --step 'cfg:PE1:interface GigabitEthernet0/0/0/0;;shutdown'
+    --step 'show:PE1:show mpls traffic-eng fast-reroute database' --step 'show:CE1:traceroute 172.17.2.1 source 172.16.1.1 probe 1 timeout 1' --cleanup 'cfg:PE1:interface GigabitEthernet0/0/0/0;;no shutdown'
+    --cleanup 'sleep:30' --cleanup 'cfg:PE1:@mpls traffic-eng reoptimize' --cleanup 'sleep:20' --cleanup 'cfg:PE1:@mpls traffic-eng reoptimize' --cleanup 'if:PE1|show running-config interface tunnel-te10|destination
+    10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 10 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2|180' --cleanup
+    'if:PE1|show running-config interface tunnel-te40|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 40 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict,
+    10\.0\.24\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'if:PE1|show running-config interface tunnel-te50|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 50 detail|Oper:\s+up[\s\S]*?Path
+    Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'if:PE1|show running-config interface tunnel-te30|destination 10\.255\.0\.2=>wait:PE1|show
+    mpls traffic-eng tunnels 30 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict, 10\.0\.24\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'wait:PE1|show mpls traffic-eng
+    fast-reroute database|tt30\s+\S+\s+tt\d+:\S+\s+Ready|120' --cleanup 'wait:P1|show mpls traffic-eng fast-reroute database|10\.255\.0\.1\s+30\s+\[\d+\]\s+\S+\s+\S+\s+tt\d+:\S+\s+Ready|120'
+  raw:
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ fast\-reroute\ database\n(?:(?!== )[\s\S])*?tt30\s+tt\d+:\S+\s+Active'
+  - regex: '== SHOW CE1: traceroute\ 172\.17\.2\.1\ source\ 172\.16\.1\.1\ probe\ 1\ timeout\ 1\n(?:(?!== )[\s\S])*?10\.0\.15\.5 \[MPLS: Labels \d+/\d+ '
+  - not_regex: '10\.0\.35\.3 '
+  points: 25

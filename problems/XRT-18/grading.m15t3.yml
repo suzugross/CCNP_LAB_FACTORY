@@ -1,0 +1,41 @@
+# M15-3: 明示経路と控えの動的経路・色で避ける。3 つ目は P3→P4 を落として戻す(1〜2 分)。
+# 確認は poc/xr/gen_grading_xrt18.py で組んだ(中身を直したら組み直す)。道具= topologies/te_probe.py。
+problem: XRT-18
+total_points: 100
+checks:
+- name: M15-3 tunnel-te10 on PE1 uses the explicit path through P3 and P4, with a dynamic path as the fallback
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 10 detail'
+  raw:
+  - regex: 'Name: tunnel-te10\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?path option \d+,\s+type explicit \S+ \(Basis for Setup[\s\S]*?path option \d+,\s+type dynamic'
+  - regex: 'Name: tunnel-te10\s+Destination: 10\.255\.0\.2[\s\S]*?[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2'
+  points: 40
+- name: M15-3 tunnel-te20 avoids the marked link P1 to P2, and tunnels without the constraint can still use it
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 20 detail' --step 'affinity:PE1|20|10.255.0.3|10.0.34.4'
+  raw:
+  - regex: 'Name: tunnel-te20\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?path option \d+,\s+type dynamic\s+\(Basis for Setup[\s\S]*?Bandwidth:\s+30000 kbps'
+  - regex: 'Name: tunnel-te20\s+Destination: 10\.255\.0\.2[\s\S]*?[\s\S]*?Path Info:[\s\S]*?Strict, 10\.255\.0\.2'
+  - not_regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ tunnels\ 20\ detail\n(?:(?!== )[\s\S])*?Strict, 10\.0\.34\.4'
+  - regex: == AFFINITY link 10\.255\.0\.3->10\.0\.34\.4 flags 0x0*[1-9a-f]
+  - regex: '== AFFINITY tunnel-te20 avoids the link: yes'
+  - regex: '== AFFINITY a tunnel with no affinity configured avoids the link: no'
+  points: 35
+- name: M15-3 When the link from P3 to P4 is down, tunnel-te10 comes up on the dynamic path and CE1 still reaches CE2
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'need:PE1|show running-config interface tunnel-te10|path-option \d+ explicit' --step 'cfg:P3:interface Ethernet0/2;;shutdown' --step
+    'wait:PE1|show mpls traffic-eng tunnels 10 detail|path option \d+,\s+type dynamic\s+\(Basis for Setup|90' --step 'show:PE1:show mpls traffic-eng tunnels 10 detail' --step 'show:CE1:ping 172.16.2.1 source
+    172.16.1.1 repeat 5 timeout 1' --cleanup 'cfg:P3:interface Ethernet0/2;;no shutdown' --cleanup 'sleep:30' --cleanup 'cfg:PE1:@mpls traffic-eng reoptimize' --cleanup 'sleep:20' --cleanup 'cfg:PE1:@mpls
+    traffic-eng reoptimize' --cleanup 'if:PE1|show running-config interface tunnel-te10|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 10 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict,
+    10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'if:PE1|show running-config interface tunnel-te40|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng
+    tunnels 40 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict, 10\.0\.24\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'if:PE1|show running-config interface
+    tunnel-te50|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 50 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict,
+    10\.255\.0\.2|180' --cleanup 'wait:PE1|show mpls traffic-eng tunnels 10 detail|type explicit \S+ \(Basis for Setup|120'
+  raw:
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ tunnels\ 10\ detail\n(?:(?!== )[\s\S])*?Name: tunnel-te10\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?path option \d+,\s+type dynamic\s+\(Basis
+      for Setup'
+  - regex: Success rate is 100 percent
+  points: 25

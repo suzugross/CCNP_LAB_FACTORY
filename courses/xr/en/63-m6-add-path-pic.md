@@ -515,6 +515,8 @@ RP/0/RP0/CPU0:PE3#clear bgp 10.255.0.21
 RP/0/RP0/CPU0:PE1#clear bgp 10.255.0.21
 ```
 
+:::drill xr-m6x-1
+
 ### 3.2 The PIC configuration
 
 PE1 gets a policy that installs the backup, attached through selection. Selection does not change the capability, so no
@@ -560,6 +562,8 @@ separately, and give `bgp additional-paths install` as the PIC edge configuratio
 | Choose the paths to send | `set path-selection …` in a route policy, attached with `additional-paths selection route-policy` | `bgp additional-paths select best 2` (also `group-best`, `all`) |
 | Send them to a neighbor | Decided by the selection policy | `neighbor <neighbor> advertise additional-paths best 2` |
 | Install the backup in the RIB and CEF | `set path-selection backup 1 install` | `bgp additional-paths install` |
+
+:::drill xr-m6x-2
 
 ### 3.3 Reading the output
 

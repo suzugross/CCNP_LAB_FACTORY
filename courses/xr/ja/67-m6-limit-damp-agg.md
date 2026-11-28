@@ -443,6 +443,8 @@ RP/0/RP0/CPU0:PE1#show bgp neighbor 172.16.1.1
   1 prefixes dropped after exceeding user configured limit
 ```
 
+:::drill xr-m6x-6
+
 ### 3.2 ダンプニングの設定例
 
 ダンプニングは、プロセスのアドレス ファミリに書きます。値を書かなければ既定値です。
@@ -498,6 +500,8 @@ Paths: (1 available, best #1)
     172.16.2.1 from 172.16.2.1 (10.100.255.1)
       Origin IGP, metric 0, localpref 200, valid, external, best, group-best
 ```
+
+:::drill xr-m6x-7
 
 ### 3.3 集約の設定例
 
@@ -625,6 +629,8 @@ Total number of prefixes 2
 
 IOS XE では、一部だけを止めるのは `aggregate-address` の `suppress-map`、止めた経路を相手ごとに出すのは `neighbor … unsuppress-map`
 で、どちらもルート マップを使います(IOS XE 17.x の IP Routing Configuration Guide)。IOS XR には、どちらのコマンドもありません。
+
+:::drill xr-m6x-8
 
 ### 3.4 出力の読み方と落とし穴
 

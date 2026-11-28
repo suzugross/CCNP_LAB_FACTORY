@@ -160,6 +160,14 @@
 
 **2026-11-16 ユーザ指示で制定。** 基盤は `games/cli-drill/`＋`topologies/cli_drill.py`（BL-278）。設計= `problems/_drafts/CLI-DRILL.design.md`。
 
+0. ★**IOS XR の素振りは実機（素振り用ラボの XRd）を主にする**（2026-11-24 ユーザ了承・BL-289）。打つ相手は常に起動しておく
+   素振り用ラボ `DRILL-XR-01`（XRd 2 台。問題ではないので CATALOG・パックに載せず、撤収しない。止めた後は
+   `python3 topologies/xr_drill_live.py up`）で、お題を始めるたびに盤面へ戻す（`topologies/xr_drill_live.py`・ワークスペースの `/drill/`）。シミュレータは
+   **Junos と、CML が止まっている時の補助**。XR のお題を足す時は `?` の一覧の採取とシミュレータの骨組みの追加を前提にしない
+   （実機が正本なので下の 1 は実機の側では作り方で満たされる）。足したら `python3 topologies/xr_drill_live.py e2e <お題 ID …>`
+   （答えの例で全項目を満たす）と `e2e --blank`（何も打たずに落ちる）を通す。XRd に無い機能（M12 の QoS など）は対象外。
+   設計= `problems/_drafts/CLI-DRILL-LIVE.design.md`。
+
 1. ★**必ず実機での動きを確かめ、可能な限りそれから外れない形で落とし込む**。`?` の一覧・エラーの文言・commit の結果・show の出力は
    実機から機械的に採る。採っていない場面の文言は作らず、素振り台の注記（黄）で出す。計算して見せる表示（経路表など）は、
    同じ手順を実機で打った記録と突き合わせる試験を持つ。実機の文言は公開側に置かない（採る道具だけ公開）。

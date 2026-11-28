@@ -71,6 +71,8 @@ Gi0/0/0/2          1     0               10.0.21.1/24       1     P2P   0/0
 Gi0/0/0/3          1     1               10.0.23.1/24       1     P2P   0/0
 ```
 
+:::drill xr-m3-1 xr-m3-2
+
 ## 3. OSPFv3
 
 OSPFv3 is a separate process, `router ospfv3`, with the same three levels and the same inheritance.
@@ -87,6 +89,8 @@ RP/0/RP0/CPU0:XR01#show route ipv6 2001:db8::2/128
 Routing entry for 2001:db8::2/128
   Known via "ospf 1", distance 110, metric 1, type intra area
 ```
+
+:::drill xr-m3-3
 
 ## 4. Areas
 
@@ -109,6 +113,8 @@ Making it totally stubby is a setting on the ABR only. The internal router keeps
 The running configuration shows defaults in some places: a `range` you typed without options is displayed as
 `range … advertise`.
 
+:::drill xr-m3-4
+
 ## 5. Command names
 
 | On IOS | On IOS XR |
@@ -121,6 +127,8 @@ The running configuration shows defaults in some places: a `range` you typed wit
 | `show ipv6 route` | `show route ipv6` |
 
 Redistribution into OSPF and filtering of routes are done with route policies on IOS XR. They are the subject of M5.
+
+:::drill xr-m3-5
 
 ## Practice
 

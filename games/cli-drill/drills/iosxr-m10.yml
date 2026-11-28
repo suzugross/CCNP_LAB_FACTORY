@@ -1,0 +1,554 @@
+# IOS XR の素振り台の練習: XR トラック M10(セグメント ルーティング)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-10 の XR01(PE。SR は未設定で LDP が動いている)と XR02(VPNv4 の RR)の初めの設定(学習ラボのテンプレートから
+# cli_drill.py が描く。CHG-1301 の狭いブロックはコミットの記録の側なので盤面には入らない)。お題ごとに打つ機器 1 台だけを
+# 素振り用ラボに置く。RT01〜03 と CE は盤面に無く、XR01 と XR02 は直結していないので、IS-IS の隣接・PCEP・BGP は上がらない。
+# 確かめは設定と、相手がいなくても出る表示(自分のプレフィックス SID のラベル・自分の LSP のフラグ・IS-IS の設定の要約・
+# ポリシーの見出し)で行う。上がらないものは、課題文にそう書いて設定の形を打たせる(M15 の xr-m15-9 と同じ)。
+# 値は学習ラボの課題(M10-1〜5= ブロック 16000〜23999・カラー 100/201/202・アフィニティ RT01-MAINT)と読み物の設定例からずらしてある
+# (ブロック 18000〜18999・カラー 110/120/211/212・アフィニティ RT03-MAINT・グループ 7)。
+# 確かめ方(want/forbid/cmd/show)は iosxr-m15.yml と同じ。
+
+unit: { ja: M10, en: M10 }
+title: { ja: セグメント ルーティング, en: Segment routing }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-10, node: XR01 }
+  XR02: { problem: XRT-10, node: XR02 }
+topology: { problem: XRT-10 }
+
+# 前置きの塊(YAML のアンカー)= IS-IS で SR を動かした XR01(ブロックは既定の 16000〜23999)
+x-sr: &sr
+  label: SR-ON
+  lines: |-
+    router isis CORE
+     address-family ipv4 unicast
+      segment-routing mpls sr-prefer
+     !
+     interface Loopback0
+      address-family ipv4 unicast
+       prefix-sid index 1
+x-sr-plain: &sr-plain
+  label: SR-ON
+  lines: |-
+    router isis CORE
+     address-family ipv4 unicast
+      segment-routing mpls
+     !
+     interface Loopback0
+      address-family ipv4 unicast
+       prefix-sid index 1
+
+sections:
+  - id: m10a
+    title: { ja: セグメント ルーティングの仕組み, en: How segment routing works }
+    page: a0-m10-segment-routing
+    drills:
+      - id: xr-m10-1
+        title: { ja: ブロックとプレフィックス SID, en: The block and the prefix SID }
+        device: XR01
+        task:
+          ja: |-
+            このドメインは、SR グローバル ブロックを 18000〜18999 に決めています。XR01 のブロックをそれにし、IS-IS CORE の
+            IPv4 ユニキャストで SR を有効にし、Loopback0 にプレフィックス SID のインデックス 1 を付けて commit してください。
+            その後、IS-IS の SR のラベルの表を表示し、XR01 のループバックのラベルを確かめてください。
+          en: |-
+            This domain has chosen 18000-18999 as its SR global block. Give XR01 that block, enable SR in IPv4 unicast of IS-IS CORE,
+            give Loopback0 the prefix SID index 1, and commit.
+            Then display the SR label table of IS-IS, and check the label of the loopback of XR01.
+        want:
+          - segment-routing global-block 18000 18999
+          - router isis CORE address-family ipv4 unicast segment-routing mpls **
+          - router isis CORE interface Loopback0 address-family ipv4 unicast prefix-sid index 1
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+segment-routing\s+label\s+table'
+            say: { ja: IS-IS の SR のラベルの表を表示した, en: You displayed the SR label table of IS-IS }
+            sayNg: { ja: ラベルの表(show isis segment-routing label table)を表示していない, en: You did not display the label table (show isis segment-routing label table) }
+        show:
+          - cmd: show isis segment-routing label table
+            match: '18001\s+10\.255\.0\.1/32'
+            wait: 20
+            say: { ja: XR01 のループバックのラベルは 18001(ブロックの先頭 + 1), en: The label of the loopback of XR01 is 18001 (start of the block + 1) }
+            sayNg: { ja: XR01 のループバックのラベルが 18001 になっていない, en: The label of the loopback of XR01 is not 18001 }
+        answer: |-
+          configure
+          segment-routing
+           global-block 18000 18999
+           root
+          router isis CORE
+           address-family ipv4 unicast
+            segment-routing mpls
+            exit
+           interface Loopback0
+            address-family ipv4 unicast
+             prefix-sid index 1
+             commit
+             end
+          show isis segment-routing label table
+
+      - id: xr-m10-2
+        title: { ja: 1 つ手前で外さず explicit null に, en: Explicit null instead of popping one hop before }
+        device: XR01
+        setupCommits: [*sr]
+        task:
+          ja: |-
+            XR01 宛てのラベルを、1 つ手前のルータで外さず、explicit null に替えて渡してもらいます。そのための印を XR01 の
+            プレフィックス SID(インデックス 1)に立てて commit してください。
+            その後、XR01 自身の LSP を詳しく表示し、プレフィックス SID のフラグを確かめてください。
+          en: |-
+            Have the label towards XR01 replaced with explicit null instead of being popped by the router one hop before. Set the
+            flag for this on the prefix SID of XR01 (index 1), and commit.
+            Then display the LSP of XR01 itself in detail, and check the flags of the prefix SID.
+        want:
+          - router isis CORE interface Loopback0 address-family ipv4 unicast prefix-sid index 1 explicit-null
+        show:
+          - cmd: show isis database verbose XR01.00-00
+            match: 'Prefix-SID Index: 1, Algorithm:0, R:0 N:1 P:1 E:1'
+            wait: 20
+            say: { ja: プレフィックス SID に P と E が立っている, en: The prefix SID has P and E set }
+            sayNg: { ja: プレフィックス SID に P と E が立っていない, en: The prefix SID does not have P and E set }
+        answer: |-
+          configure
+          router isis CORE
+           interface Loopback0
+            address-family ipv4 unicast
+             prefix-sid index 1 explicit-null
+             commit
+             end
+          show isis database verbose XR01.00-00
+
+      - id: xr-m10-3
+        title: { ja: SR を優先し、LDP を止める, en: Prefer SR and switch LDP off }
+        device: XR01
+        setupCommits: [*sr-plain]
+        task:
+          ja: |-
+            XR01 は SR を動かしていますが、LDP のラベルもあるので、まだ LDP のラベルで送っています。まず、IS-IS の IPv4
+            ユニキャストで SR のラベルを優先させます。次に XR01 の LDP を止めます。IS-IS の 2 本のコア リンク
+            (GigabitEthernet0/0/0/0 と 0/0/0/1)は、LDP-IGP 同期の行を外して、今のメトリック(10 と 100)でアドバタイズされるように
+            します。commit してください。その後、GigabitEthernet0/0/0/1 の IS-IS の詳細を表示し、LDP-IGP 同期が無いことを確かめてください。
+          en: |-
+            XR01 runs SR, but it still sends with LDP labels because it also has those. First, have IPv4 unicast of IS-IS prefer the SR
+            labels. Then switch LDP off on XR01. Remove the LDP-IGP synchronization lines from the two core links of IS-IS
+            (GigabitEthernet0/0/0/0 and 0/0/0/1) so that they are advertised with their current metrics (10 and 100). Commit it.
+            Then display the IS-IS detail of GigabitEthernet0/0/0/1, and check that there is no LDP-IGP synchronization.
+        want:
+          - router isis CORE address-family ipv4 unicast segment-routing mpls sr-prefer
+          - router isis CORE interface GigabitEthernet0/0/0/0 address-family ipv4 unicast metric 10
+          - router isis CORE interface GigabitEthernet0/0/0/1 address-family ipv4 unicast metric 100
+        forbid:
+          - mpls ldp **
+          - router isis CORE interface * address-family ipv4 unicast mpls ldp sync
+        show:
+          - cmd: show isis interface GigabitEthernet0/0/0/1
+            match: 'MPLS LDP Sync \(L1/L2\):\s+Disabled/Disabled'
+            wait: 20
+            say: { ja: GigabitEthernet0/0/0/1 の LDP-IGP 同期は無い, en: GigabitEthernet0/0/0/1 has no LDP-IGP synchronization }
+            sayNg: { ja: GigabitEthernet0/0/0/1 に LDP-IGP 同期が残っている, en: GigabitEthernet0/0/0/1 still has LDP-IGP synchronization }
+        answer: |-
+          configure
+          no mpls ldp
+          router isis CORE
+           address-family ipv4 unicast
+            segment-routing mpls sr-prefer
+            exit
+           interface GigabitEthernet0/0/0/0
+            address-family ipv4 unicast
+             no mpls ldp sync
+             exit
+            exit
+           interface GigabitEthernet0/0/0/1
+            address-family ipv4 unicast
+             no mpls ldp sync
+             commit
+             end
+          show isis interface GigabitEthernet0/0/0/1
+
+      - id: xr-m10-4
+        title: { ja: SID を持てないルータの代わりにアドバタイズする(マッピング サーバ), en: Advertise for a router that cannot hold a SID (mapping server) }
+        device: XR01
+        setupCommits: [*sr]
+        task:
+          ja: |-
+            LDP だけを動かすルータ PE4(Loopback0 10.255.0.14)をコアに足す予定です。SR だけのルータが PE4 に届くよう、XR01 を
+            マッピング サーバにし、PE4 のループバック 10.255.0.14/32 にプレフィックス SID のインデックス 14(1 つだけ)を割り当てます。
+            IS-IS CORE がこの割り当てをアドバタイズするようにして commit してください。
+            その後、マッピング サーバの IPv4 の表を表示して確かめてください。
+          en: |-
+            A router that runs only LDP, PE4 (Loopback0 10.255.0.14), is going to join the core. So that routers that run only SR
+            can reach PE4, make XR01 a mapping server, and map the prefix SID index 14 (one prefix only) to the loopback of PE4,
+            10.255.0.14/32. Have IS-IS CORE advertise this mapping, and commit.
+            Then display the IPv4 table of the mapping server, and check it.
+        want:
+          - segment-routing mapping-server prefix-sid-map address-family ipv4 10.255.0.14/32 14 range 1
+          - router isis CORE address-family ipv4 unicast segment-routing prefix-sid-map advertise-local
+        cmd:
+          - line: '^\s*(do\s+)?show\s+segment-routing\s+mapping-server\s+prefix-sid-map\s+ipv4'
+            say: { ja: マッピング サーバの表を表示した, en: You displayed the table of the mapping server }
+            sayNg: { ja: マッピング サーバの表(show segment-routing mapping-server prefix-sid-map ipv4)を表示していない, en: You did not display the table of the mapping server (show segment-routing mapping-server prefix-sid-map ipv4) }
+        show:
+          - cmd: show segment-routing mapping-server prefix-sid-map ipv4
+            match: '10\.255\.0\.14/32\s+14\s+1\b'
+            say: { ja: 10.255.0.14/32 にインデックス 14 が割り当たっている, en: 10.255.0.14/32 is mapped to index 14 }
+            sayNg: { ja: 10.255.0.14/32 にインデックス 14 が割り当たっていない, en: 10.255.0.14/32 is not mapped to index 14 }
+          - cmd: show isis database verbose XR01.00-00
+            match: 'SID Binding:\s+10\.255\.0\.14/32'
+            wait: 20
+            say: { ja: IS-IS が割り当てを自分の LSP でアドバタイズしている(SID Binding), en: IS-IS advertises the mapping in its own LSP (SID Binding) }
+            sayNg: { ja: IS-IS が割り当てをアドバタイズしていない, en: IS-IS does not advertise the mapping }
+        answer: |-
+          configure
+          segment-routing
+           mapping-server
+            prefix-sid-map
+             address-family ipv4
+              10.255.0.14/32 14 range 1
+              root
+          router isis CORE
+           address-family ipv4 unicast
+            segment-routing prefix-sid-map advertise-local
+            commit
+            end
+          show segment-routing mapping-server prefix-sid-map ipv4
+
+  - id: m10b
+    title: { ja: TI-LFA, en: TI-LFA }
+    page: a2-m10-ti-lfa
+    drills:
+      - id: xr-m10-5
+        title: { ja: TI-LFA とノードを守るタイブレーカー, en: TI-LFA and the node-protecting tiebreaker }
+        device: XR01
+        setupCommits: [*sr]
+        task:
+          ja: |-
+            XR01 の両方のコア リンク(GigabitEthernet0/0/0/0 と 0/0/0/1)で、そのリンクを出口に使う宛先ごとに迂回経路を前もって
+            計算させ、迂回には SR のラベルを重ねてよいことにします。さらに、どちらのリンクでも、隣のノードを避ける迂回を選ぶ
+            タイブレーカーをインデックス 100 で足して commit してください。
+            その後、GigabitEthernet0/0/0/0 の IS-IS の詳細を表示し、TI-LFA とタイブレーカーを確かめてください。
+          en: |-
+            On both core links of XR01 (GigabitEthernet0/0/0/0 and 0/0/0/1), have XR01 compute a repair path in advance for each
+            destination that leaves through the link, and allow the repair to stack SR labels. On both links, also add the
+            tiebreaker that prefers a repair that avoids the neighbouring node, with index 100, and commit.
+            Then display the IS-IS detail of GigabitEthernet0/0/0/0, and check TI-LFA and the tiebreaker.
+        want:
+          - router isis CORE interface GigabitEthernet0/0/0/0 address-family ipv4 unicast fast-reroute per-prefix
+          - router isis CORE interface GigabitEthernet0/0/0/0 address-family ipv4 unicast fast-reroute per-prefix ti-lfa
+          - router isis CORE interface GigabitEthernet0/0/0/0 address-family ipv4 unicast fast-reroute per-prefix tiebreaker node-protecting index 100
+          - router isis CORE interface GigabitEthernet0/0/0/1 address-family ipv4 unicast fast-reroute per-prefix
+          - router isis CORE interface GigabitEthernet0/0/0/1 address-family ipv4 unicast fast-reroute per-prefix ti-lfa
+          - router isis CORE interface GigabitEthernet0/0/0/1 address-family ipv4 unicast fast-reroute per-prefix tiebreaker node-protecting index 100
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+int\w*\s+(GigabitEthernet|Gi\w*)\s*0/0/0/0'
+            say: { ja: GigabitEthernet0/0/0/0 の IS-IS の詳細を表示した, en: You displayed the IS-IS detail of GigabitEthernet0/0/0/0 }
+            sayNg: { ja: IS-IS のインターフェイスの詳細(show isis interface GigabitEthernet0/0/0/0)を表示していない, en: You did not display the IS-IS interface detail (show isis interface GigabitEthernet0/0/0/0) }
+        show:
+          - cmd: show isis interface GigabitEthernet0/0/0/0
+            match: 'TI LFA:\s+Enabled\s+Enabled'
+            say: { ja: TI-LFA が有効, en: TI-LFA is enabled }
+            sayNg: { ja: TI-LFA が有効になっていない, en: TI-LFA is not enabled }
+          - cmd: show isis interface GigabitEthernet0/0/0/0
+            match: 'Node protecting\s+100\s+100'
+            say: { ja: ノードを守るタイブレーカーが 100, en: The node-protecting tiebreaker is 100 }
+            sayNg: { ja: ノードを守るタイブレーカーが 100 になっていない, en: The node-protecting tiebreaker is not 100 }
+        answer: |-
+          configure
+          router isis CORE
+           interface GigabitEthernet0/0/0/0
+            address-family ipv4 unicast
+             fast-reroute per-prefix
+             fast-reroute per-prefix ti-lfa
+             fast-reroute per-prefix tiebreaker node-protecting index 100
+             exit
+            exit
+           interface GigabitEthernet0/0/0/1
+            address-family ipv4 unicast
+             fast-reroute per-prefix
+             fast-reroute per-prefix ti-lfa
+             fast-reroute per-prefix tiebreaker node-protecting index 100
+             commit
+             end
+          show isis interface GigabitEthernet0/0/0/0
+
+      - id: xr-m10-6
+        title: { ja: マイクロループ回避, en: Microloop avoidance }
+        device: XR01
+        setupCommits: [*sr]
+        task:
+          ja: |-
+            トポロジが変わった後の収束の間、XR01 が影響を受ける宛先をループの無い SR のパスで送るようにします。新しい最短パスに
+            移るまでの時間は 4 秒にして commit してください。
+            その後、IS-IS の動作の要約を表示し、マイクロループ回避が有効になったことを確かめてください。
+          en: |-
+            While the network converges after a topology change, have XR01 send the affected destinations over loop-free SR paths.
+            Make the time before it moves to the new shortest paths 4 seconds, and commit.
+            Then display the summary of how IS-IS runs, and check that microloop avoidance is enabled.
+        want:
+          - router isis CORE address-family ipv4 unicast microloop avoidance segment-routing
+          - router isis CORE address-family ipv4 unicast microloop avoidance rib-update-delay 4000
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+prot\w*'
+            say: { ja: IS-IS の動作の要約を表示した, en: You displayed the IS-IS summary }
+            sayNg: { ja: IS-IS の動作の要約(show isis protocol)を表示していない, en: You did not display the IS-IS summary (show isis protocol) }
+        show:
+          - cmd: show isis protocol
+            match: 'Microloop avoidance: Enabled'
+            say: { ja: マイクロループ回避が有効, en: Microloop avoidance is enabled }
+            sayNg: { ja: マイクロループ回避が有効になっていない, en: Microloop avoidance is not enabled }
+          - cmd: show isis protocol
+            match: 'Type: Segment Routing, RIB update delay: 4000 msec'
+            say: { ja: SR で回避し、4000 ms 待ってから新しいパスへ移る, en: It avoids with SR and moves to the new paths after 4000 ms }
+            sayNg: { ja: 回避の方式か待つ時間が違う, en: The avoidance type or the delay is different }
+        answer: |-
+          configure
+          router isis CORE
+           address-family ipv4 unicast
+            microloop avoidance segment-routing
+            microloop avoidance rib-update-delay 4000
+            commit
+            end
+          show isis protocol
+
+  - id: m10c
+    title: { ja: SR ポリシーと PCE, en: SR policies and the PCE }
+    page: a4-m10-sr-policy-pce
+    drills:
+      - id: xr-m10-7
+        title: { ja: 手で書いたパスのポリシー, en: A policy with a hand-written path }
+        device: XR01
+        setupCommits: [*sr]
+        task:
+          ja: |-
+            XR01 から RT01(10.255.0.11)へ、RT03 と RT02 を経由する手書きのパスを作ります。セグメント リスト VIA-RT03-RT02 に、
+            RT03(16013)、RT02(16012)、RT01(16011)のプレフィックス SID をこの順に並べます(index 10・20・30)。
+            ポリシー TO-RT01-LONG(カラー 110・エンドポイント 10.255.0.11)の優先度 100 の候補パスを、このリストの明示的な
+            パスにして commit してください。
+            その後、カラー 110 のポリシーを表示して確かめてください(この盤面には RT01〜03 がいないので、ポリシーは上がりません)。
+          en: |-
+            Write a path by hand from XR01 to RT01 (10.255.0.11) through RT03 and RT02. In the segment list VIA-RT03-RT02, list the
+            prefix SIDs of RT03 (16013), RT02 (16012) and RT01 (16011) in this order (index 10, 20, 30).
+            Make the candidate path with preference 100 of the policy TO-RT01-LONG (color 110, end point 10.255.0.11) the explicit
+            path of this list, and commit.
+            Then display the policy with color 110 and check it (RT01 to RT03 are not on this board, so the policy does not come up).
+        want:
+          - segment-routing traffic-eng segment-list VIA-RT03-RT02 index 10 mpls label 16013
+          - segment-routing traffic-eng segment-list VIA-RT03-RT02 index 20 mpls label 16012
+          - segment-routing traffic-eng segment-list VIA-RT03-RT02 index 30 mpls label 16011
+          - segment-routing traffic-eng policy TO-RT01-LONG color 110 end-point ipv4 10.255.0.11
+          - segment-routing traffic-eng policy TO-RT01-LONG candidate-paths preference 100 explicit segment-list VIA-RT03-RT02
+        cmd:
+          - line: '^\s*(do\s+)?show\s+segment-routing\s+traffic-eng\s+policy\s+color\s+110'
+            say: { ja: カラー 110 のポリシーを表示した, en: You displayed the policy with color 110 }
+            sayNg: { ja: カラー 110 のポリシー(show segment-routing traffic-eng policy color 110)を表示していない, en: You did not display the policy with color 110 (show segment-routing traffic-eng policy color 110) }
+        show:
+          - cmd: show segment-routing traffic-eng policy color 110
+            match: 'Color: 110, End-point: 10\.255\.0\.11'
+            say: { ja: カラー 110・エンドポイント 10.255.0.11 のポリシーがある, en: The policy with color 110 and end point 10.255.0.11 exists }
+            sayNg: { ja: カラー 110・エンドポイント 10.255.0.11 のポリシーが無い, en: There is no policy with color 110 and end point 10.255.0.11 }
+          - cmd: show segment-routing traffic-eng policy color 110
+            match: 'Explicit: segment-list VIA-RT03-RT02'
+            say: { ja: 候補パスが VIA-RT03-RT02 の明示的なパス, en: The candidate path is the explicit path VIA-RT03-RT02 }
+            sayNg: { ja: 候補パスが VIA-RT03-RT02 の明示的なパスになっていない, en: The candidate path is not the explicit path VIA-RT03-RT02 }
+        answer: |-
+          configure
+          segment-routing
+           traffic-eng
+            segment-list VIA-RT03-RT02
+             index 10 mpls label 16013
+             index 20 mpls label 16012
+             index 30 mpls label 16011
+             exit
+            policy TO-RT01-LONG
+             color 110 end-point ipv4 10.255.0.11
+             candidate-paths
+              preference 100
+               explicit segment-list VIA-RT03-RT02
+               commit
+               end
+          show segment-routing traffic-eng policy color 110
+
+      - id: xr-m10-8
+        title: { ja: 受け取るときにカラーを付ける, en: Add a color on receipt }
+        device: XR01
+        task:
+          ja: |-
+            顧客 B の経路にだけ、受け取るときにカラー 120 を付けます。カラーの値の集合 COLOR-120 と、顧客 B のルート ターゲットの
+            集合 CUST-B-RT(65000:102)を作ります。ポリシー FROM-RR-B は、顧客 B の経路にだけカラーを足し、ほかの経路もそのまま
+            受け入れます。これを XR02(10.255.0.21)との VPNv4 のセッションの入力に付けて commit してください。
+          en: |-
+            Add the color 120 only to the routes of customer B, when XR01 receives them. Create the set of color values COLOR-120 and
+            the set of the route target of customer B, CUST-B-RT (65000:102). The policy FROM-RR-B adds the color only to the routes
+            of customer B and accepts the other routes unchanged. Attach it inbound on the VPNv4 session with XR02 (10.255.0.21),
+            and commit.
+        want:
+          - extcommunity-set opaque COLOR-120 120
+          - extcommunity-set rt CUST-B-RT 65000:102
+          - route-policy FROM-RR-B if extcommunity rt matches-any CUST-B-RT then set extcommunity color COLOR-120
+          - route-policy FROM-RR-B pass
+          - router bgp 65000 neighbor 10.255.0.21 address-family vpnv4 unicast route-policy FROM-RR-B in
+        answer: |-
+          configure
+          extcommunity-set opaque COLOR-120
+            120
+          end-set
+          extcommunity-set rt CUST-B-RT
+            65000:102
+          end-set
+          route-policy FROM-RR-B
+            if extcommunity rt matches-any CUST-B-RT then
+              set extcommunity color COLOR-120
+            endif
+            pass
+          end-policy
+          router bgp 65000
+           neighbor 10.255.0.21
+            address-family vpnv4 unicast
+             route-policy FROM-RR-B in
+             commit
+             end
+
+      - id: xr-m10-9
+        title: { ja: リンクを避けるオンデマンドのポリシー, en: An on-demand policy that avoids a link }
+        device: XR01
+        setupCommits: [*sr]
+        task:
+          ja: |-
+            RT03 の保守に備えます。BACKUP(GigabitEthernet0/0/0/1)をアフィニティ RT03-MAINT(ビット 1)で塗り、カラー 120 の経路が
+            届いたら、IGP メトリックが最小で、その色のリンクを使わないパスを XR01 が計算するテンプレートを作ります。
+            パスを計算できるよう、IS-IS のトポロジを SR-TE に渡すことも忘れずに commit してください。
+          en: |-
+            Prepare for maintenance on RT03. Paint BACKUP (GigabitEthernet0/0/0/1) with the affinity RT03-MAINT (bit 1), and create
+            the template with which XR01 computes, when a route with color 120 arrives, the path with the lowest IGP metric that
+            does not use links with that color. So that the path can be computed, do not forget to hand the IS-IS topology to SR-TE.
+            Commit it.
+        want:
+          - router isis CORE distribute link-state
+          - segment-routing traffic-eng affinity-map name RT03-MAINT bit-position 1
+          - segment-routing traffic-eng interface GigabitEthernet0/0/0/1 affinity name RT03-MAINT
+          - segment-routing traffic-eng on-demand color 120 dynamic metric type igp
+          - segment-routing traffic-eng on-demand color 120 dynamic affinity exclude-any name RT03-MAINT
+        answer: |-
+          configure
+          router isis CORE
+           distribute link-state
+           root
+          segment-routing
+           traffic-eng
+            affinity-map
+             name RT03-MAINT bit-position 1
+             exit
+            interface GigabitEthernet0/0/0/1
+             affinity
+              name RT03-MAINT
+              exit
+             exit
+            on-demand color 120
+             dynamic
+              metric
+               type igp
+               exit
+              affinity
+               exclude-any
+                name RT03-MAINT
+                commit
+                end
+
+      - id: xr-m10-10
+        title: { ja: XR02 を PCE にする, en: Make XR02 a PCE }
+        device: XR02
+        task:
+          ja: |-
+            XR02 を、自分の Loopback0 のアドレス(10.255.0.21)で PCEP の接続を待つ PCE にし、IS-IS で学ぶトポロジを PCE に
+            渡すようにして commit してください。XR02 は転送の道の外にいるままです。
+          en: |-
+            Make XR02 a PCE that waits for PCEP connections on the address of its Loopback0 (10.255.0.21), have IS-IS hand the
+            topology it learns to the PCE, and commit. XR02 stays off the forwarding path.
+        want:
+          - pce address ipv4 10.255.0.21
+          - router isis CORE distribute link-state
+        answer: |-
+          configure
+          pce
+           address ipv4 10.255.0.21
+           root
+          router isis CORE
+           distribute link-state
+           commit
+           end
+
+      - id: xr-m10-11
+        title: { ja: PCE に計算を任せる、交わらない 2 本, en: Two paths that must not meet, computed by the PCE }
+        device: XR01
+        setupCommits: [*sr]
+        task:
+          ja: |-
+            XR01 を、送信元 10.255.0.1 で PCE 10.255.0.21 にパスを依頼する PCC にします。RT02(10.255.0.12)へのポリシーを 2 本、
+            DISJ-A(カラー 211)と DISJ-B(カラー 212)で作ります。どちらも優先度 100 の候補パスで、計算は PCE に任せ、IGP
+            メトリックを最小にし、リンクを共有しないグループ 7 に入れて commit してください。
+            その後、カラー 211 のポリシーを表示して確かめてください(PCE は盤面にいないので、ポリシーは上がりません)。
+          en: |-
+            Make XR01 a PCC that requests paths from the PCE 10.255.0.21 with the source address 10.255.0.1. Create two policies to
+            RT02 (10.255.0.12), DISJ-A (color 211) and DISJ-B (color 212). For both, use a candidate path with preference 100, leave
+            the computation to the PCE, minimize the IGP metric, put them in group 7 that shares no link, and commit.
+            Then display the policy with color 211 and check it (the PCE is not on this board, so the policies do not come up).
+        want:
+          - segment-routing traffic-eng pcc source-address ipv4 10.255.0.1
+          - segment-routing traffic-eng pcc pce address ipv4 10.255.0.21
+          - segment-routing traffic-eng policy DISJ-A color 211 end-point ipv4 10.255.0.12
+          - segment-routing traffic-eng policy DISJ-A candidate-paths preference 100 dynamic pcep
+          - segment-routing traffic-eng policy DISJ-A candidate-paths preference 100 dynamic metric type igp
+          - segment-routing traffic-eng policy DISJ-A candidate-paths preference 100 constraints disjoint-path group-id 7 type link
+          - segment-routing traffic-eng policy DISJ-B color 212 end-point ipv4 10.255.0.12
+          - segment-routing traffic-eng policy DISJ-B candidate-paths preference 100 dynamic pcep
+          - segment-routing traffic-eng policy DISJ-B candidate-paths preference 100 dynamic metric type igp
+          - segment-routing traffic-eng policy DISJ-B candidate-paths preference 100 constraints disjoint-path group-id 7 type link
+        show:
+          - cmd: show segment-routing traffic-eng policy color 211
+            match: 'Color: 211, End-point: 10\.255\.0\.12'
+            say: { ja: カラー 211・エンドポイント 10.255.0.12 のポリシーがある, en: The policy with color 211 and end point 10.255.0.12 exists }
+            sayNg: { ja: カラー 211・エンドポイント 10.255.0.12 のポリシーが無い, en: There is no policy with color 211 and end point 10.255.0.12 }
+          - cmd: show segment-routing traffic-eng policy color 211
+            match: 'Dynamic \(pce\)'
+            say: { ja: 候補パスの計算を PCE に任せている, en: The candidate path is computed by the PCE }
+            sayNg: { ja: 候補パスの計算を PCE に任せていない, en: The candidate path is not computed by the PCE }
+        answer: |-
+          configure
+          segment-routing
+           traffic-eng
+            pcc
+             source-address ipv4 10.255.0.1
+             pce address ipv4 10.255.0.21
+             root
+          segment-routing
+           traffic-eng
+            policy DISJ-A
+             color 211 end-point ipv4 10.255.0.12
+             candidate-paths
+              preference 100
+               dynamic
+                pcep
+                exit
+                metric
+                 type igp
+                 exit
+                exit
+               constraints
+                disjoint-path group-id 7 type link
+                root
+          segment-routing
+           traffic-eng
+            policy DISJ-B
+             color 212 end-point ipv4 10.255.0.12
+             candidate-paths
+              preference 100
+               dynamic
+                pcep
+                exit
+                metric
+                 type igp
+                 exit
+                exit
+               constraints
+                disjoint-path group-id 7 type link
+                commit
+                end
+          show segment-routing traffic-eng policy color 211

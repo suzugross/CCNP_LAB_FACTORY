@@ -1,0 +1,235 @@
+# IOS XR の素振り台の練習: XR トラック M3(OSPF)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-02 の XR01 の初めの設定(学習ラボのテンプレートから cli_drill.py が描く。M3 の出発点= プロセス単位の passive enable・
+# LINK1 だけ passive disable・エリア 1 は stub の指定なし・OSPFv3 なし)。学習ラボでは XRv9000、素振りは XRd。
+# RT01・RT02 はこの盤面に無いので隣接は張れない。確かめは設定と、相手が要らない表示(show ospf interface・show ospf)に限る。
+# ★XRd は CML の線の停止を口の断として検知しないので、相手がいなくても口は up のまま、OSPF のインターフェイスの表示は出る。
+# 値は学習ラボの課題(LINK2 の passive disable・OSPFv3 プロセス 1・エリア 1 の完全スタブと 172.16.0.0/22)からずらしてある。
+# 新しい口は GigabitEthernet0/0/0/4(盤面に無い口。素振り用ラボの XRd には 0〜7 がある)。
+# 確かめ方(want/forbid/cmd/show)は iosxr-m0m1.yml・iosxr-m15.yml と同じ。
+
+unit: { ja: M3, en: M3 }
+title: { ja: OSPF, en: OSPF }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-02, node: XR01 }
+topology: { problem: XRT-02 }
+
+x-gi4: &gi4
+  label: GI4-ADDR
+  lines: |-
+    interface GigabitEthernet0/0/0/4
+     description LINK4 (new)
+     ipv4 address 10.0.24.1 255.255.255.0
+     no shutdown
+
+sections:
+  - id: s2
+    title: { ja: 3 つの階層と継承, en: Three levels and inheritance }
+    page: 30-m3-ospf
+    drills:
+      - id: xr-m3-1
+        title: { ja: エリア単位のコストを、1 つの口で上書きする, en: "An area-wide cost, overridden on one interface" }
+        device: XR01
+        task:
+          ja: |-
+            OSPF(プロセス 1)のエリア 0 のすべてのインターフェイスのコストを、エリア単位の 1 行で 50 にします。
+            ただし LINK1(GigabitEthernet0/0/0/0)だけはコスト 5 にして commit してください。
+            その後、OSPF のインターフェイスを 1 行ずつの形で表示し、効いているコストを確かめてください。
+          en: |-
+            Set the cost of every interface in area 0 of OSPF (process 1) to 50 with one line at the area level.
+            Give only LINK1 (GigabitEthernet0/0/0/0) the cost 5, and commit.
+            Then display the OSPF interfaces one line each, and check the cost in effect.
+        want:
+          - router ospf 1 area 0 cost 50
+          - router ospf 1 area 0 interface GigabitEthernet0/0/0/0 cost 5
+        forbid:
+          - router ospf 1 area 0 interface GigabitEthernet0/0/0/2 cost **
+          - router ospf 1 area 0 interface GigabitEthernet0/0/0/1 cost **
+        show:
+          - cmd: show ospf interface brief
+            match: 'Gi0/0/0/2\s+1\s+0\s+10\.0\.21\.1/24\s+50\s'
+            say: { ja: LINK2 がエリアのコスト 50 を継承している, en: LINK2 inherits the area cost 50 }
+            sayNg: { ja: LINK2 のコストが 50 になっていない, en: The cost of LINK2 is not 50 }
+          - cmd: show ospf interface brief
+            match: 'Gi0/0/0/0\s+1\s+0\s+10\.0\.12\.1/24\s+5\s'
+            say: { ja: LINK1 のコストは 5(インターフェイスの設定が勝つ), en: The cost of LINK1 is 5 (the interface setting wins) }
+            sayNg: { ja: LINK1 のコストが 5 になっていない, en: The cost of LINK1 is not 5 }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+ospf\s+int\w*\s+br\w*'
+            say: { ja: OSPF のインターフェイスを 1 行ずつ表示した, en: You displayed the OSPF interfaces one line each }
+            sayNg: { ja: OSPF のインターフェイスの概要(show ospf interface brief)を表示していない, en: You did not display the OSPF interface summary (show ospf interface brief) }
+        answer: |-
+          configure
+          router ospf 1
+           area 0
+            cost 50
+            interface GigabitEthernet0/0/0/0
+             cost 5
+             commit
+             end
+          show ospf interface brief
+
+      - id: xr-m3-2
+        title: { ja: 新しいリンクだけ hello を送る, en: Only the new link sends hellos }
+        device: XR01
+        setupCommits: [*gi4]
+        task:
+          ja: |-
+            新しいリンク LINK4(GigabitEthernet0/0/0/4・10.0.24.1/24)を OSPF のエリア 0 に point-to-point で加えます。
+            LINK4 は隣接関係を作るためのリンクなので hello を送らせます。プロセス単位の passive enable は残し、SERVERS(GigabitEthernet0/0/0/1)
+            と LINK2 は黙ったままにして commit してください。その後、LINK4 の OSPF のインターフェイスの表示で、passive でないことを確かめてください。
+          en: |-
+            Add the new link LINK4 (GigabitEthernet0/0/0/4, 10.0.24.1/24) to area 0 of OSPF as point-to-point.
+            LINK4 is meant to form an adjacency, so have it send hellos. Keep passive enable at the process level, keep SERVERS
+            (GigabitEthernet0/0/0/1) and LINK2 silent, and commit. Then check in the OSPF interface display of LINK4 that it is not passive.
+        want:
+          - router ospf 1 passive enable
+          - router ospf 1 area 0 interface GigabitEthernet0/0/0/4 network point-to-point
+          - router ospf 1 area 0 interface GigabitEthernet0/0/0/4 passive disable
+        forbid:
+          - router ospf 1 area 0 interface GigabitEthernet0/0/0/1 passive disable
+          - router ospf 1 area 0 interface GigabitEthernet0/0/0/2 passive disable
+          - router ospf 1 area 0 passive disable
+        show:
+          - cmd: show ospf interface GigabitEthernet0/0/0/4
+            match: 'Hello due in'
+            wait: 30
+            say: { ja: LINK4 は hello を送っている, en: LINK4 sends hellos }
+            sayNg: { ja: LINK4 が hello を送っていない(passive のまま), en: LINK4 does not send hellos (still passive) }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+ospf\s+int\w*\s+(Gi\w*|GigabitEthernet)0/0/0/4'
+            say: { ja: LINK4 の OSPF のインターフェイスを表示した, en: You displayed the OSPF interface of LINK4 }
+            sayNg: { ja: LINK4 の OSPF のインターフェイス(show ospf interface GigabitEthernet0/0/0/4)を表示していない, en: You did not display the OSPF interface of LINK4 (show ospf interface GigabitEthernet0/0/0/4) }
+        answer: |-
+          configure
+          router ospf 1
+           area 0
+            interface GigabitEthernet0/0/0/4
+             network point-to-point
+             passive disable
+             commit
+             end
+          show ospf interface GigabitEthernet0/0/0/4
+
+  - id: s3
+    title: { ja: OSPFv3, en: OSPFv3 }
+    page: 30-m3-ospf
+    drills:
+      - id: xr-m3-3
+        title: { ja: OSPFv3 でも同じ階層と継承, en: The same levels and inheritance in OSPFv3 }
+        device: XR01
+        task:
+          ja: |-
+            OSPFv3 のプロセス 10 を作り、ルータ ID を 1.1.1.1 にします。エリア 0 で Loopback0 と LINK1(GigabitEthernet0/0/0/0)を動かします。
+            ネットワーク タイプ point-to-point は、インターフェイスごとではなくエリア単位の 1 行で書いて commit してください。
+            その後、LINK1 の OSPFv3 のインターフェイスを表示し、ネットワーク タイプを確かめてください。
+          en: |-
+            Create OSPFv3 process 10 with the router ID 1.1.1.1. Run Loopback0 and LINK1 (GigabitEthernet0/0/0/0) in area 0.
+            Write the network type point-to-point with one line at the area level, not per interface, and commit.
+            Then display the OSPFv3 interface of LINK1, and check the network type.
+        want:
+          - router ospfv3 10 router-id 1.1.1.1
+          - router ospfv3 10 area 0 network point-to-point
+          - router ospfv3 10 area 0 interface Loopback0
+          - router ospfv3 10 area 0 interface GigabitEthernet0/0/0/0
+        forbid:
+          - router ospfv3 10 area 0 interface * network **
+        show:
+          - cmd: show ospfv3 interface GigabitEthernet0/0/0/0
+            match: 'Network Type POINT_TO_POINT'
+            say: { ja: LINK1 はエリアから point-to-point を継承している, en: LINK1 inherits point-to-point from the area }
+            sayNg: { ja: LINK1 の OSPFv3 のネットワーク タイプが point-to-point でない, en: The OSPFv3 network type of LINK1 is not point-to-point }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+ospfv3\s+int\w*'
+            say: { ja: OSPFv3 のインターフェイスを表示した, en: You displayed the OSPFv3 interface }
+            sayNg: { ja: OSPFv3 のインターフェイス(show ospfv3 interface)を表示していない, en: You did not display the OSPFv3 interface (show ospfv3 interface) }
+        answer: |-
+          configure
+          router ospfv3 10
+           router-id 1.1.1.1
+           area 0
+            network point-to-point
+            interface Loopback0
+             exit
+            interface GigabitEthernet0/0/0/0
+             commit
+             end
+          show ospfv3 interface GigabitEthernet0/0/0/0
+
+  - id: s4
+    title: { ja: エリア, en: Areas }
+    page: 30-m3-ospf
+    drills:
+      - id: xr-m3-4
+        title: { ja: 完全スタブのエリアと ABR での集約, en: A totally stubby area and summarization at the ABR }
+        device: XR01
+        setupCommits: [*gi4]
+        task:
+          ja: |-
+            LINK4(GigabitEthernet0/0/0/4)を新しいエリア 2 に point-to-point で入れ、hello を送らせます。XR01 はエリア 2 の ABR です。
+            エリア 2 を完全スタブ エリアにし、エリア 2 の 172.20.0.0/16 の内側のプレフィックスを、エリア 0 へ 1 つにまとめて広告するようにして
+            commit してください。その後、実行コンフィギュレーションで集約の行がどう表示されるかを確かめてください。
+          en: |-
+            Put LINK4 (GigabitEthernet0/0/0/4) in the new area 2 as point-to-point, and have it send hellos. XR01 is the ABR of area 2.
+            Make area 2 a totally stubby area, and have the prefixes inside 172.20.0.0/16 in area 2 advertised to area 0 as one prefix,
+            and commit. Then check how the running configuration shows the summarization line.
+        want:
+          - router ospf 1 area 2 stub no-summary
+          - router ospf 1 area 2 range 172.20.0.0/16 **
+          - router ospf 1 area 2 interface GigabitEthernet0/0/0/4 network point-to-point
+          - router ospf 1 area 2 interface GigabitEthernet0/0/0/4 passive disable
+        forbid:
+          - router ospf 1 area 2 range 172.20.0.0/16 not-advertise
+        show:
+          - cmd: show ospf
+            match: 'It is a stub area, no summary LSA in this area'
+            say: { ja: エリア 2 は完全スタブ(サマリー LSA を入れない), en: Area 2 is totally stubby (no summary LSA) }
+            sayNg: { ja: エリア 2 が完全スタブになっていない, en: Area 2 is not totally stubby }
+          - cmd: show ospf
+            match: '172\.20\.0\.0/16 Passive Advertise'
+            say: { ja: 172.20.0.0/16 の集約がエリア 2 の範囲として入っている, en: The summary 172.20.0.0/16 is in place as a range of area 2 }
+            sayNg: { ja: エリア 2 に 172.20.0.0/16 の集約の範囲が無い, en: Area 2 has no range 172.20.0.0/16 }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+run\w*(-config\w*)?\s+router\s+ospf'
+            say: { ja: OSPF の実行コンフィギュレーションを表示した, en: You displayed the OSPF running configuration }
+            sayNg: { ja: OSPF の実行コンフィギュレーション(show running-config router ospf)を表示していない, en: You did not display the OSPF running configuration (show running-config router ospf) }
+        answer: |-
+          configure
+          router ospf 1
+           area 2
+            stub no-summary
+            range 172.20.0.0/16
+            interface GigabitEthernet0/0/0/4
+             network point-to-point
+             passive disable
+             commit
+             end
+          show running-config router ospf 1
+
+  - id: s5
+    title: { ja: コマンドの名前, en: Command names }
+    page: 30-m3-ospf
+    drills:
+      - id: xr-m3-5
+        title: { ja: IOS の show を XR の名前で打つ, en: Type the IOS show commands with their XR names }
+        device: XR01
+        task:
+          ja: |-
+            IOS の show ip ospf interface brief・show ip route ospf・show ip ospf database にあたるものを、IOS XR の名前で順に表示してください。
+          en: |-
+            Display the IOS XR equivalents of show ip ospf interface brief, show ip route ospf and show ip ospf database, in this order.
+        cmd:
+          - line: '^\s*(do\s+)?show\s+ospf\s+int\w*\s+br\w*'
+            say: { ja: show ospf interface brief を打った, en: You typed show ospf interface brief }
+            sayNg: { ja: show ospf interface brief を打っていない, en: You did not type show ospf interface brief }
+          - line: '^\s*(do\s+)?show\s+route\s+ospf\b'
+            say: { ja: show route ospf を打った, en: You typed show route ospf }
+            sayNg: { ja: show route ospf を打っていない, en: You did not type show route ospf }
+          - line: '^\s*(do\s+)?show\s+ospf\s+data\w*'
+            say: { ja: show ospf database を打った, en: You typed show ospf database }
+            sayNg: { ja: show ospf database を打っていない, en: You did not type show ospf database }
+        answer: |-
+          show ospf interface brief
+          show route ospf
+          show ospf database

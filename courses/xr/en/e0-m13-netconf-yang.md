@@ -517,6 +517,8 @@ ssh server vrf MGMT
 ssh server netconf vrf default
 ```
 
+:::drill xr-m13-1
+
 ### 3.2 A NETCONF session from Python (ncclient)
 
 ncclient is a NETCONF client library for Python. `manager.connect()` opens the SSH session and exchanges the hellos.
@@ -658,6 +660,8 @@ YFW                               5|       0h  0m  0s 561ms|       0h  0m  0s   
 - `show configuration sessions` lists the configuration sessions that are open, and `show configuration lock` who holds
   the lock. Both should be empty when no one is working. `clear netconf-yang agent session <id>` ends a NETCONF session
   that is stuck.
+
+:::drill xr-m13-2
 
 ### 3.4 Turning on RESTCONF on IOS XE
 

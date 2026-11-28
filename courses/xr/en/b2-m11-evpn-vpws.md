@@ -157,6 +157,8 @@ router bgp 65000
 On IOS XR, an EVI works with the automatic RD and route target without anything under `evpn`. To fix the route target,
 write `route-target import` and `export` under `evpn` → `evi 400` → `bgp`.
 
+:::drill xr-m11-4
+
 ### 3.2 Reading the state
 
 Segment 2 of `show l2vpn xconnect` shows `EVPN <EVI>,<target>,<other PE>`.
@@ -170,6 +172,8 @@ While the other end's route has not arrived, the other PE's field is `None`. In 
 detail`), the labels (Local and Remote) follow `EVPN: neighbor 10.255.0.3, PW ID: evi 400, ac-id 3, state is up
 ( established )`. `show evpn evi vpn-id 400 detail` shows the automatic RD and route target, the control word, and how
 the MTU is handled.
+
+:::drill xr-m11-5 xr-m11-6
 
 ### 3.3 Down, or up but not passing traffic
 

@@ -1,0 +1,514 @@
+# IOS XR の素振り台の練習: XR トラック M5(ルーティング ポリシー言語)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-03 の XR01 の初めの設定(学習ラボのテンプレートから cli_drill.py が描く。M5 の出発点= PRIVATE と、pass の無い ISPB-IN が
+# ISP-B の着信に付いている・ISP-A と顧客にはポリシーが無い)。RT01〜RT04 はこの盤面に無いので BGP のセッションは上がらない。
+# 確かめは設定と、相手が要らない表示に限る: 近隣の詳細のポリシーの行・show rpl …・XR01 が自分で作るルート(network と再配送)の
+# BGP テーブルの表示(ポリシーの判定と書き換えは、自分で作るルートで実機の上で見える)。
+# 値は学習ラボの課題(ISP-FILTER・ISP-OUT・ISP-IN($lp, $tag)・CUST-IN など)からずらしてある。
+# 再配送の材料= 前置きの Null0 へのスタティック ルート(198.18.10.0/24・198.18.20.0/24・198.18.30.0/26)。
+# 確かめ方(want/forbid/cmd/show)は iosxr-m0m1.yml・iosxr-m15.yml と同じ。set の行の末尾のカンマは running-config のとおり
+# (最後のエントリには付かない)なので、並びが変わり得るエントリは最後の語を * にしてある。
+
+unit: { ja: M5, en: M5 }
+title: { ja: ルーティング ポリシー言語, en: Routing Policy Language }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-03, node: XR01 }
+topology: { problem: XRT-03 }
+
+x-statics: &statics
+  label: STATICS
+  lines: |-
+    router static
+     address-family ipv4 unicast
+      198.18.10.0/24 Null0
+      198.18.20.0/24 Null0
+      198.18.30.0/26 Null0
+x-filter: &filter
+  label: STATIC-FILTER
+  lines: |-
+    route-policy STATIC-FILTER
+      if destination in (0.0.0.0/0 ge 25) then
+        drop
+      endif
+      pass
+    end-policy
+    router bgp 65000
+     address-family ipv4 unicast
+      redistribute static route-policy STATIC-FILTER
+
+sections:
+  - id: s1
+    title: { ja: ポリシーが必要な理由, en: Why a policy is required }
+    page: 50-m5-rpl
+    drills:
+      - id: xr-m5-1
+        title: { ja: ポリシーの無い eBGP の近隣に、両方向のポリシーを付ける, en: Give an eBGP neighbor without policies a policy in both directions }
+        device: XR01
+        task:
+          ja: |-
+            顧客(10.0.13.2)には着信のポリシーも発信のポリシーもありません。まず、この近隣の詳細を表示して、ポリシーが無いことを確かめます。
+            次に、198.51.100.0/23 の内側で /24 までのプレフィックスだけを受け入れる CUST-V4-IN と、すべてを送る SEND-ALL を作り、
+            顧客の IPv4 ユニキャストの着信と発信に付けて commit してください。
+          en: |-
+            The customer (10.0.13.2) has neither an inbound nor an outbound policy. First, display the details of this neighbor and check that
+            it has no policy. Then create CUST-V4-IN, which accepts only the prefixes inside 198.51.100.0/23 up to /24, and SEND-ALL, which
+            sends everything, attach them inbound and outbound to the IPv4 unicast of the customer, and commit.
+        want:
+          - - route-policy CUST-V4-IN if destination in (198.51.100.0/23 le 24) then pass
+            - route-policy CUST-V4-IN if destination in (198.51.100.0/23 ge 23 le 24) then pass
+            - all:   # 名前付きの prefix-set で書いてもよい(BL-291)
+                - route-policy CUST-V4-IN if destination in $PSET then pass
+                - [prefix-set $PSET 198.51.100.0/23 le 24, prefix-set $PSET 198.51.100.0/23 ge 23 le 24]
+          - route-policy SEND-ALL pass
+          - router bgp 65000 neighbor 10.0.13.2 address-family ipv4 unicast route-policy CUST-V4-IN in
+          - router bgp 65000 neighbor 10.0.13.2 address-family ipv4 unicast route-policy SEND-ALL out
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?neighbors?\s+10\.0\.13\.2\b'
+            say: { ja: 顧客の近隣の詳細を表示した, en: You displayed the details of the customer neighbor }
+            sayNg: { ja: 顧客の近隣の詳細(show bgp neighbor 10.0.13.2)を表示していない, en: You did not display the details of the customer neighbor (show bgp neighbor 10.0.13.2) }
+        show:
+          - cmd: show bgp neighbor 10.0.13.2
+            match: 'Policy for incoming advertisements is CUST-V4-IN'
+            wait: 30
+            say: { ja: 顧客の着信のポリシーは CUST-V4-IN, en: The inbound policy of the customer is CUST-V4-IN }
+            sayNg: { ja: 顧客の着信のポリシーが CUST-V4-IN になっていない, en: The inbound policy of the customer is not CUST-V4-IN }
+          - cmd: show bgp neighbor 10.0.13.2
+            match: 'Policy for outgoing advertisements is SEND-ALL'
+            wait: 30
+            say: { ja: 顧客の発信のポリシーは SEND-ALL, en: The outbound policy of the customer is SEND-ALL }
+            sayNg: { ja: 顧客の発信のポリシーが SEND-ALL になっていない, en: The outbound policy of the customer is not SEND-ALL }
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            sh bgp nei 10.0.13.2 | i olic
+            configure
+            prefix-set CUST-V4
+              198.51.100.0/23 ge 23 le 24
+            end-set
+            route-policy CUST-V4-IN
+              if destination in CUST-V4 then
+                pass
+              endif
+            end-policy
+            route-policy SEND-ALL
+              pass
+            end-policy
+            router bgp 65000
+             neighbor 10.0.13.2
+              address-family ipv4 unicast
+               route-policy CUST-V4-IN in
+               route-policy SEND-ALL out
+               commit
+               end
+        answer: |-
+          show bgp neighbor 10.0.13.2 | include olic
+          configure
+          route-policy CUST-V4-IN
+            if destination in (198.51.100.0/23 le 24) then
+              pass
+            endif
+          end-policy
+          route-policy SEND-ALL
+            pass
+          end-policy
+          router bgp 65000
+           neighbor 10.0.13.2
+            address-family ipv4 unicast
+             route-policy CUST-V4-IN in
+             route-policy SEND-ALL out
+             commit
+             end
+
+  - id: s2
+    title: { ja: set, en: Sets }
+    page: 50-m5-rpl
+    drills:
+      - id: xr-m5-2
+        title: { ja: set にエントリを 1 つ足す, en: Add one entry to a set }
+        device: XR01
+        task:
+          ja: |-
+            prefix-set PRIVATE に、共有アドレス空間 100.64.0.0/10(プレフィックス長は問わない)を足して commit してください。
+            PRIVATE にある 3 つのエントリは残します。その後、PRIVATE の中身を表示して確かめてください。
+          en: |-
+            Add the shared address space 100.64.0.0/10 (any prefix length) to the prefix-set PRIVATE, and commit.
+            Keep the three entries that PRIVATE has. Then display the contents of PRIVATE and check them.
+        want:
+          - prefix-set PRIVATE 100.64.0.0/10 le *
+          - prefix-set PRIVATE 10.0.0.0/8 le *
+          - prefix-set PRIVATE 172.16.0.0/12 le *
+          - prefix-set PRIVATE 192.168.0.0/16 le *
+        show:
+          - cmd: show rpl prefix-set PRIVATE
+            match: '100\.64\.0\.0/10 le 32'
+            say: { ja: PRIVATE に 100.64.0.0/10 le 32 がある, en: PRIVATE has 100.64.0.0/10 le 32 }
+            sayNg: { ja: PRIVATE に 100.64.0.0/10 le 32 が無い, en: PRIVATE does not have 100.64.0.0/10 le 32 }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+rpl\s+prefix-set\s+PRIVATE\b'
+            say: { ja: PRIVATE の中身を表示した, en: You displayed the contents of PRIVATE }
+            sayNg: { ja: PRIVATE の中身(show rpl prefix-set PRIVATE)を表示していない, en: You did not display the contents of PRIVATE (show rpl prefix-set PRIVATE) }
+        answer: |-
+          configure
+          prefix-set PRIVATE
+            10.0.0.0/8 le 32,
+            172.16.0.0/12 le 32,
+            192.168.0.0/16 le 32,
+            100.64.0.0/10 le 32
+          end-set
+          commit
+          end
+          show rpl prefix-set PRIVATE
+
+      - id: xr-m5-3
+        title: { ja: AS パスとコミュニティの set を条件に使う, en: Use an AS-path set and a community set as conditions }
+        device: XR01
+        task:
+          ja: |-
+            AS 65201 を起点とするルートに一致する as-path-set FROM-CUST(正規表現 _65201$)と、顧客の範囲のコミュニティ 65201:(何でも)に一致する
+            community-set CUST-RANGE を作ります。両方に一致するルートだけを受け入れるポリシー CUST-TAGGED を作って commit してください。
+            (どこにも付けません。)
+          en: |-
+            Create the as-path-set FROM-CUST (regular expression _65201$), which matches the routes that originate in AS 65201, and the
+            community-set CUST-RANGE, which matches the communities 65201:(anything) of the customer's range. Create the policy CUST-TAGGED,
+            which accepts only the routes that match both, and commit. (Do not attach it anywhere.)
+        want:
+          - as-path-set FROM-CUST ios-regex '_65201$'
+          - community-set CUST-RANGE 65201:*
+          - route-policy CUST-TAGGED if as-path in FROM-CUST and community matches-any CUST-RANGE then pass
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            configure
+            as-path-set FROM-CUST
+              ios-regex '_65201$'
+            end-set
+            community-set CUST-RANGE
+              65201:*
+            end-set
+            route-policy CUST-TAGGED
+              if community matches-any CUST-RANGE and as-path in FROM-CUST then
+                pass
+              endif
+            end-policy
+            commit
+            end
+          - |-
+            configure
+            as-path-set FROM-CUST
+              ios-regex '_65201$'
+            end-set
+            community-set CUST-RANGE
+              65201:*
+            end-set
+            route-policy CUST-TAGGED
+              if (community matches-any CUST-RANGE) and (as-path in FROM-CUST) then
+                pass
+              endif
+            end-policy
+            commit
+            end
+          - |-
+            configure
+            as-path-set FROM-CUST
+              ios-regex '_65201$'
+            end-set
+            community-set CUST-RANGE
+              65201:*
+            end-set
+            route-policy CUST-TAGGED
+              if as-path in FROM-CUST then
+                if community matches-any CUST-RANGE then
+                  pass
+                endif
+              endif
+            end-policy
+            commit
+            end
+        answer: |-
+          configure
+          as-path-set FROM-CUST
+            ios-regex '_65201$'
+          end-set
+          community-set CUST-RANGE
+            65201:*
+          end-set
+          route-policy CUST-TAGGED
+            if as-path in FROM-CUST and community matches-any CUST-RANGE then
+              pass
+            endif
+          end-policy
+          commit
+          end
+
+  - id: s3
+    title: { ja: ポリシーの判定のしかた, en: How a policy decides }
+    page: 50-m5-rpl
+    drills:
+      - id: xr-m5-4
+        title: { ja: 終わりに達したルートは捨てられる, en: A route that reaches the end is dropped }
+        device: XR01
+        setupCommits: [*statics]
+        task:
+          ja: |-
+            Null0 へのスタティック ルート(198.18.10.0/24・198.18.20.0/24・198.18.30.0/26)があります。スタティック ルートを BGP に再配送します。
+            ポリシー STATIC-TO-BGP は、/25 以上に長いプレフィックスを捨て、ほかはすべて受け入れます。再配送に付けて commit してください。
+            その後、198.18.20.0/24 が BGP テーブルにあり、198.18.30.0/26 が無いことを確かめてください(BGP に入るまで数秒かかることがあります)。
+          en: |-
+            There are static routes to Null0 (198.18.10.0/24, 198.18.20.0/24, 198.18.30.0/26). Redistribute the static routes into BGP.
+            The policy STATIC-TO-BGP drops the prefixes of /25 or longer, and accepts everything else. Attach it to the redistribution, and commit.
+            Then check that 198.18.20.0/24 is in the BGP table and that 198.18.30.0/26 is not (it can take a few seconds to reach BGP).
+        want:
+          - router bgp 65000 address-family ipv4 unicast redistribute static route-policy STATIC-TO-BGP
+        show:
+          - cmd: show bgp ipv4 unicast 198.18.20.0/24
+            match: 'BGP routing table entry for 198\.18\.20\.0/24'
+            wait: 60
+            say: { ja: 198.18.20.0/24 が BGP に入っている, en: 198.18.20.0/24 is in BGP }
+            sayNg: { ja: 198.18.20.0/24 が BGP に入っていない(ポリシーの終わりで捨てられていないか), en: "198.18.20.0/24 is not in BGP (is it dropped at the end of the policy?)" }
+          - cmd: show bgp ipv4 unicast 198.18.30.0/26
+            match: 'Network not in table'
+            say: { ja: 198.18.30.0/26 は BGP に入っていない, en: 198.18.30.0/26 is not in BGP }
+            sayNg: { ja: 198.18.30.0/26 が BGP に入っている, en: 198.18.30.0/26 is in BGP }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp(\s+ipv4\s+unicast)?(\s+198\.18\.|\s*($|\|))'   # 宛先を付けない表全体でもよい
+            say: { ja: BGP テーブルで再配送したルートを確かめた, en: You checked the redistributed routes in the BGP table }
+            sayNg: { ja: BGP テーブル(show bgp ipv4 unicast 198.18.20.0/24 など)で確かめていない, en: You did not check the BGP table (show bgp ipv4 unicast 198.18.20.0/24 and so on) }
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            configure
+            route-policy STATIC-TO-BGP
+              if destination in (0.0.0.0/0 ge 25) then
+                drop
+              else
+                pass
+              endif
+            end-policy
+            router bgp 65000
+             address-family ipv4 unicast
+              redistribute static route-policy STATIC-TO-BGP
+              commit
+              do s bgp
+              do sh bgp ipv4 uni
+              end
+        answer: |-
+          configure
+          route-policy STATIC-TO-BGP
+            if destination in (0.0.0.0/0 ge 25) then
+              drop
+            endif
+            pass
+          end-policy
+          router bgp 65000
+           address-family ipv4 unicast
+            redistribute static route-policy STATIC-TO-BGP
+            commit
+            end
+          show bgp ipv4 unicast 198.18.20.0/24
+          show bgp ipv4 unicast 198.18.30.0/26
+
+  - id: s4
+    title: { ja: パラメータと apply, en: Parameters and apply }
+    page: 50-m5-rpl
+    drills:
+      - id: xr-m5-5
+        title: { ja: パラメータ付きのポリシー, en: A policy with a parameter }
+        device: XR01
+        task:
+          ja: |-
+            MED を値で受け取って設定するポリシー SET-MED($med) を作ります。XR01 が network 文で作る 203.0.113.0/24 に、MED 70 を渡して付け、
+            commit してください。その後、BGP テーブルの 203.0.113.0/24 で MED(metric)を確かめてください。
+          en: |-
+            Create the policy SET-MED($med), which takes the MED as a value and sets it. Attach it, passing the MED 70, to 203.0.113.0/24, which
+            XR01 originates with a network statement, and commit. Then check the MED (metric) of 203.0.113.0/24 in the BGP table.
+        want:
+          - route-policy SET-MED($med) set med $med
+          - router bgp 65000 address-family ipv4 unicast network 203.0.113.0/24 route-policy SET-MED(70)
+        show:
+          - cmd: show bgp ipv4 unicast 203.0.113.0/24
+            match: 'metric 70,'
+            wait: 60
+            say: { ja: 203.0.113.0/24 の MED が 70, en: The MED of 203.0.113.0/24 is 70 }
+            sayNg: { ja: 203.0.113.0/24 の MED が 70 になっていない, en: The MED of 203.0.113.0/24 is not 70 }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?203\.0\.113\.0'
+            say: { ja: BGP テーブルで 203.0.113.0/24 を確かめた, en: You checked 203.0.113.0/24 in the BGP table }
+            sayNg: { ja: BGP テーブル(show bgp ipv4 unicast 203.0.113.0/24)で確かめていない, en: You did not check the BGP table (show bgp ipv4 unicast 203.0.113.0/24) }
+        answer: |-
+          configure
+          route-policy SET-MED($med)
+            set med $med
+          end-policy
+          router bgp 65000
+           address-family ipv4 unicast
+            network 203.0.113.0/24 route-policy SET-MED(70)
+            commit
+            end
+          show bgp ipv4 unicast 203.0.113.0/24
+
+      - id: xr-m5-6
+        title: { ja: apply で再利用し、コミュニティを足す, en: Reuse a policy with apply and add a community }
+        device: XR01
+        setupCommits: [*statics, *filter]
+        task:
+          ja: |-
+            スタティック ルートの再配送には STATIC-FILTER(/25 以上を捨て、ほかを受け入れる)が付いています。STATIC-FILTER を写さずに再利用し、
+            受け入れたルートにコミュニティ 65000:77 を(元のコミュニティを残して)足すポリシー TAG-STATIC を作ります。
+            再配送のポリシーを TAG-STATIC に替えて commit し、BGP テーブルの 198.18.20.0/24 でコミュニティを確かめてください(反映まで数秒かかることがあります)。
+          en: |-
+            The redistribution of the static routes has STATIC-FILTER (drops /25 or longer, accepts the rest). Create the policy TAG-STATIC, which
+            reuses STATIC-FILTER without copying it and adds the community 65000:77 (keeping the existing communities) to the accepted routes.
+            Change the policy of the redistribution to TAG-STATIC, commit, and check the community of 198.18.20.0/24 in the BGP table
+            (it can take a few seconds to show).
+        want:
+          - route-policy TAG-STATIC apply STATIC-FILTER
+          - - route-policy TAG-STATIC set community (65000:77) additive
+            - all:   # 名前付きの community-set で書いてもよい(BL-291)
+                - route-policy TAG-STATIC set community $CSET additive
+                - community-set $CSET 65000:77
+          - router bgp 65000 address-family ipv4 unicast redistribute static route-policy TAG-STATIC
+        show:
+          - cmd: show bgp ipv4 unicast 198.18.20.0/24
+            match: 'Community: 65000:77'
+            wait: 60
+            say: { ja: 198.18.20.0/24 に 65000:77 が付いている, en: 198.18.20.0/24 carries 65000:77 }
+            sayNg: { ja: 198.18.20.0/24 に 65000:77 が付いていない, en: 198.18.20.0/24 does not carry 65000:77 }
+          - cmd: show bgp ipv4 unicast 198.18.30.0/26
+            match: 'Network not in table'
+            say: { ja: 198.18.30.0/26 は引き続き捨てられている, en: 198.18.30.0/26 is still dropped }
+            sayNg: { ja: 198.18.30.0/26 が BGP に入っている(STATIC-FILTER の判定が効いていない), en: 198.18.30.0/26 is in BGP (the decision of STATIC-FILTER does not apply) }
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            configure
+            community-set TAG77
+              65000:77
+            end-set
+            route-policy TAG-STATIC
+              apply STATIC-FILTER
+              set community TAG77 additive
+            end-policy
+            router bgp 65000
+             address-family ipv4 unicast
+              redistribute static route-policy TAG-STATIC
+              commit
+              end
+            sh bgp ipv4 uni 198.18.20.0/24
+        answer: |-
+          configure
+          route-policy TAG-STATIC
+            apply STATIC-FILTER
+            set community (65000:77) additive
+          end-policy
+          router bgp 65000
+           address-family ipv4 unicast
+            redistribute static route-policy TAG-STATIC
+            commit
+            end
+          show bgp ipv4 unicast 198.18.20.0/24
+
+  - id: s5
+    title: { ja: アタッチ ポイントと確認, en: Attach points and checking }
+    page: 50-m5-rpl
+    drills:
+      - id: xr-m5-7
+        title: { ja: 使われていないポリシーを見つけて消す, en: Find an unused policy and remove it }
+        device: XR01
+        setupCommits:
+          - label: LEGACY
+            lines: |-
+              route-policy LEGACY-DROP
+                drop
+              end-policy
+        task:
+          ja: |-
+            どこにも付いておらず、どのポリシーからも参照されていないポリシーを一覧で表示して見つけ、削除して commit してください。
+            その後、もう一度一覧を表示して、残っていないことを確かめてください。
+          en: |-
+            Display the list of the policies that are attached nowhere and referenced by no policy, find the one there, remove it, and commit.
+            Then display the list again, and check that none is left.
+        forbid:
+          - route-policy LEGACY-DROP **
+        want:
+          - route-policy ISPB-IN if destination in PRIVATE then drop
+        show:
+          - cmd: show rpl unused route-policy
+            match: 'None found with this status'
+            say: { ja: 使われていないポリシーは残っていない, en: No unused policy is left }
+            sayNg: { ja: 使われていないポリシーが残っている, en: An unused policy is still there }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+rpl\s+unused\s+route-policy'
+            say: { ja: 使われていないポリシーの一覧を表示した, en: You displayed the list of unused policies }
+            sayNg: { ja: 使われていないポリシーの一覧(show rpl unused route-policy)を表示していない, en: You did not display the list of unused policies (show rpl unused route-policy) }
+        answer: |-
+          show rpl unused route-policy
+          configure
+          no route-policy LEGACY-DROP
+          commit
+          end
+          show rpl unused route-policy
+
+  - id: s6
+    title: { ja: ポリシーの変更, en: Changing a policy }
+    page: 50-m5-rpl
+    drills:
+      - id: xr-m5-8
+        title: { ja: 付いているポリシーを替え、古い方を同じ commit で消す, en: Replace an attached policy and remove the old one in the same commit }
+        device: XR01
+        task:
+          ja: |-
+            ISP-B(10.0.12.2)の着信の ISPB-IN には pass が無く、私設アドレス以外も捨てています。私設アドレス(PRIVATE)を捨て、ほかを受け入れる
+            新しいポリシー B-IN を作り、ISP-B の着信を B-IN に替え、ISPB-IN を削除します。付いているポリシーは削除できないので、
+            1 回の commit で行ってください。その後、B-IN がどこに付いているかを表示して確かめてください。
+          en: |-
+            ISPB-IN, the inbound policy of ISP-B (10.0.12.2), has no pass and drops more than the private addresses. Create the new policy B-IN,
+            which drops the private addresses (PRIVATE) and accepts the rest, change the inbound policy of ISP-B to B-IN, and remove ISPB-IN.
+            An attached policy cannot be removed, so do it in one commit. Then display where B-IN is attached, and check it.
+        want:
+          - route-policy B-IN if destination in PRIVATE then drop
+          - [route-policy B-IN pass, route-policy B-IN else pass]   # else pass でもよい(BL-291)
+          - router bgp 65000 neighbor 10.0.12.2 address-family ipv4 unicast route-policy B-IN in
+        forbid:
+          - route-policy ISPB-IN **
+        show:
+          - cmd: show rpl route-policy B-IN attachpoints
+            match: '10\.0\.12\.2\s+--\s+IPv4/uni\s+in\s+default\s+B-IN'
+            say: { ja: B-IN が ISP-B の着信に付いている, en: B-IN is attached inbound to ISP-B }
+            sayNg: { ja: B-IN が ISP-B の着信に付いていない, en: B-IN is not attached inbound to ISP-B }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+rpl\s+route-policy\s+B-IN\s+attach\w*'
+            say: { ja: B-IN の付いている場所を表示した, en: You displayed where B-IN is attached }
+            sayNg: { ja: B-IN の付いている場所(show rpl route-policy B-IN attachpoints)を表示していない, en: You did not display where B-IN is attached (show rpl route-policy B-IN attachpoints) }
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            configure
+            route-policy B-IN
+              if destination in PRIVATE then
+                drop
+              else
+                pass
+              endif
+            end-policy
+            router bgp 65000
+             neighbor 10.0.12.2
+              address-family ipv4 unicast
+               route-policy B-IN in
+               root
+            no route-policy ISPB-IN
+            commit
+            end
+            sh rpl route-policy B-IN att
+        answer: |-
+          configure
+          route-policy B-IN
+            if destination in PRIVATE then
+              drop
+            endif
+            pass
+          end-policy
+          router bgp 65000
+           neighbor 10.0.12.2
+            address-family ipv4 unicast
+             route-policy B-IN in
+             root
+          no route-policy ISPB-IN
+          commit
+          end
+          show rpl route-policy B-IN attachpoints

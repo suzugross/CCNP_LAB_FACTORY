@@ -130,6 +130,31 @@ body.embed .ebar{display:flex}
 .drillbreak .bh button{border:1px solid var(--pri);background:var(--pri);color:#fff;border-radius:6px;padding:.2rem .7rem;font-size:.85rem}
 .drillbreak iframe{display:block;width:100%;height:31rem;border:0;border-top:1px solid var(--line)}
 .drillbreak iframe[hidden]{display:none}
+/* 実機の素振り(BL-289): ワークスペース(lab_console)の /drill/ から開いた時だけ。端末は xterm.js */
+.modebar{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;font-size:.82rem;margin:0 0 .45rem}
+.modebar[hidden]{display:none}
+.modebar .lb{color:var(--sub)}
+.modebar button{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:.1rem .6rem;font-size:.8rem}
+.modebar button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.modebar button:disabled{opacity:.45;cursor:default}
+.modebar .st{flex:1;min-width:8rem;color:var(--sub);font-size:.76rem}
+.xt{position:relative;background:#0c0f14;border-radius:10px;height:min(52vh,30rem)}
+.xt[hidden]{display:none}
+body.embed .xt{height:20rem}
+.xt .box{position:absolute;inset:.4rem .5rem}
+.xt .cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.7rem;padding:1rem 1.2rem;
+  background:rgba(12,15,20,.94);color:#d8dee9;border-radius:10px;text-align:center;font-size:.88rem;line-height:1.6}
+.xt .cover[hidden]{display:none}
+.xt .cover button{border:1px solid #6ea2ef;background:#1f63c6;color:#fff;border-radius:8px;padding:.35rem 1.4rem;font-size:.95rem}
+.xt .cover button[hidden]{display:none}
+.lnote{color:var(--sub);font-size:.76rem;margin:.3rem 0 0}
+.lnote[hidden]{display:none}
+.lnote summary{cursor:pointer}
+.lnote pre{white-space:pre-wrap;font-size:.74rem;margin:.2rem 0 0}
+body.live .keys [data-k]{display:none}
+.term[hidden]{display:none}
+.unit h2 .osl.lv{color:var(--ok);border-color:var(--ok)}
+body.needlive .keys [data-k]{display:none}
 </style>
 </head>
 <body>
@@ -153,7 +178,11 @@ body.embed .ebar{display:flex}
       <div class="fig" id="topofig"></div>
       <div class="det" id="topodet" hidden></div>
     </div>
+    <div class="modebar" id="modebar" hidden><span class="lb" data-w="modeLbl"></span><button id="mlive" data-w="modeLive"></button><button id="msim" data-w="modeSim"></button><span class="st" id="lstat"></span></div>
     <div class="term" id="term"><pre id="out"></pre><div class="inl"><span id="pr"></span><input id="in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></div></div>
+    <div class="xt" id="xt" hidden><div class="box" id="xtbox"></div><div class="cover" id="xcover"><div id="xmsg"></div><button id="xstart" data-w="liveStart"></button></div></div>
+    <p class="lnote" id="lbgp" hidden data-w="liveBgpWait"></p>
+    <details class="lnote" id="lnote" hidden><summary id="lnsum"></summary><pre id="lntx"></pre></details>
     <div class="keys">
       <button data-k="tab">Tab</button><button data-k="?">?</button><button data-k="up">↑</button><button data-k="down">↓</button><button data-k="clr" data-w="clr"></button>
       <span class="gap"></span>
@@ -293,6 +322,21 @@ const W = {
     baseErr: '素振り台: 盤面の初めの設定に、骨組みで読めない行がありました: ',
     startLine: (dev, lab, xr, extra) => `--- ${dev}(盤面= ${lab} の初めの${xr ? '状態' : '設定'}${extra ? '＋このお題の前置き' : ''})---`,
     bundleErr: 'bundle.json を読めません: ',
+    modeLbl: '打つ相手:', modeLive: '実機(XRd)', modeSim: 'シミュレータ',
+    liveStat: lab => `素振り用ラボ ${lab}`, liveOff: why => `実機は使えません(${why})`,
+    liveIntro: dev => `素振り用ラボの XRd を、このお題の盤面(${dev} の初めの状態＋前置き)に戻してから端末をつなぎます。機器の設定とコミットの履歴は置き換わります。`,
+    liveStart: '始める',
+    liveStarting: '盤面を用意しています…(コミットの履歴つきの盤面は 20 秒ほど。機器が応答しない時は起こし直すので 2 分ほど)',
+    liveFail: e => `盤面を用意できませんでした: ${e}`,
+    liveBusy: '同じ機器の盤面を、ほかの画面が用意しています。少し待ってからもう一度押してください。',
+    liveNotes: n => `この盤面は XRd に合わせて ${n} 件を変えています(記録を採った実機は XRv 9000 のことがあります)`,
+    liveBgpWait: 'BGP はいま起動したところです。IGP の収束の知らせを受けるまで最良パスを選ばないので、show bgp に「>」が付くまで 5 分ほどかかることがあります。',
+    liveResetConfirm: '盤面をこのお題の初めの状態に戻します(機器の設定とコミットの履歴を作り直します)。',
+    liveCheckErr: e => `実機から状態を取れませんでした: ${e}`,
+    liveNotStarted: 'この機器は今、このお題の盤面になっていません。「やり直す」で始めてから確かめてください。',
+    liveDisc: '[切れました — Enter でつなぎ直します(盤面はそのまま)]',
+    liveTag: '実機',
+    needLive: 'このお題は実機(素振り用ラボの XRd)で打つお題で、シミュレータでは打てません。ワークスペース(http://<制御ホスト>:8897/drill/)から開き、素振り用ラボが起きている時に「実機(XRd)」で打ってください。',
   },
   en: {
     appTitle: 'CLI drill (preview)', back: '← List', rules: 'Rules', close: 'Close', langName: '日本語',
@@ -313,6 +357,21 @@ const W = {
     baseErr: 'Drill: the initial configuration of the board has lines the schema cannot read: ',
     startLine: (dev, lab, xr, extra) => `--- ${dev} (board: ${lab} initial ${xr ? 'state' : 'configuration'}${extra ? ' + the setup of this task' : ''}) ---`,
     bundleErr: 'Cannot read bundle.json: ',
+    modeLbl: 'Type on:', modeLive: 'Real device (XRd)', modeSim: 'Simulator',
+    liveStat: lab => `drill lab ${lab}`, liveOff: why => `The real device is not available (${why})`,
+    liveIntro: dev => `The XRd in the drill lab is reset to the board of this task (${dev} initial state + the setup of this task), and then the terminal connects. The configuration and the commit history of the device are replaced.`,
+    liveStart: 'Start',
+    liveStarting: 'Preparing the board… (about 20 seconds for a board with a commit history; about 2 minutes if the device does not answer and has to be restarted)',
+    liveFail: e => `Could not prepare the board: ${e}`,
+    liveBusy: 'Another page is preparing the board of the same device. Wait a moment and press again.',
+    liveNotes: n => `This board was adjusted for XRd in ${n} places (the captures may come from XRv 9000)`,
+    liveBgpWait: 'BGP has just started. It selects no best path until it is notified that the IGP has converged, so it can take about 5 minutes before show bgp marks a path with ">".',
+    liveResetConfirm: 'Reset the board to the initial state of this task? (The configuration and the commit history of the device are rebuilt.)',
+    liveCheckErr: e => `Could not read the state from the device: ${e}`,
+    liveNotStarted: 'The device is not on the board of this task now. Press Reset to start it, and then check.',
+    liveDisc: '[Disconnected — press Enter to reconnect (the board stays as it is)]',
+    liveTag: 'real device',
+    needLive: 'This task is typed on a real device (the XRd in the drill lab); the simulator does not cover it. Open it from the workspace (http://<control host>:8897/drill/) and use "Real device (XRd)" while the drill lab is running.',
   },
 };
 function t(k, ...a) { const v = W[LANG][k]; return typeof v === 'function' ? v(...a) : v; }
@@ -362,7 +421,8 @@ function renderHome() {
   const solved = store.get();
   let h = '';
   for (const u of B.units) {
-    h += `<div class="unit"><h2><span class="osl">${osOf(u) === 'iosxr' ? 'IOS XR' : 'Junos'}</span> ${esc(pick(u.unit))} ${esc(pick(u.title))}</h2>`;
+    h += `<div class="unit"><h2><span class="osl">${osOf(u) === 'iosxr' ? 'IOS XR' : 'Junos'}</span> ${esc(pick(u.unit))} ${esc(pick(u.title))}`
+      + `${u.liveOnly ? ` <span class="osl lv">${esc(t('liveTag'))}</span>` : ''}</h2>`;
     for (const s of u.sections) {
       h += `<div class="sec"><div class="st">${esc(pick(s.title))}</div>`;
       s.drills.forEach((d, i) => {
@@ -553,6 +613,7 @@ window.addEventListener('resize', () => { clearTimeout(topoTimer); topoTimer = s
 /* ---------- お題の画面 ---------- */
 function makeSim(d) {
   const u = DRILLS.find(x => x.d.id === d.id).u;
+  if (u.liveOnly) return null;     // 実機だけのお題(BL-289)
   if (osOf(u) === 'iosxr') return ENG(u).create(B.os.iosxr, { host: d.device, base: u.devices[d.device], setupCommits: d.setupCommits || [], lang: LANG });
   return ENG(u).create(B.os[osOf(u)], {
     host: hostOf(u, d.device), user: 'admin',
@@ -572,16 +633,19 @@ function openDrill(id) {
   $('ans').hidden = true; $('res').hidden = true;
   startSim();
   show('drill');
+  setLive(liveFor(cur) && livePref.get());         // 実機の素振り(BL-289)。使えなければシミュレータ
   TOPO.unit = ent.u; TOPO.sel = null;
   if (TOPO.open == null) { const p = topoPref.get(); TOPO.open = p == null ? !EMBED : p; }
   renderTopo();
   if (!EMBED) history.replaceState(null, '', '?drill=' + encodeURIComponent(id) + (Q.get('lang') ? '&lang=' + LANG : ''));
-  setTimeout(() => $('in').focus(), 0);
+  if (!LIVE.on) setTimeout(() => $('in').focus(), 0);
 }
 function startSim() {
   sim = makeSim(cur);
   hist = []; hpos = 0;
   $('out').textContent = '';
+  document.body.classList.toggle('needlive', !sim);
+  if (!sim) { print([{ c: 'sim', s: t('needLive') }]); $('pr').textContent = ''; $('in').value = ''; return; }
   if (sim.baseErr.length || sim.candErr.length) print([{ c: 'sim', s: t('baseErr') + sim.baseErr.concat(sim.candErr).join(' / ') }]);
   const u = DRILLS.find(x => x.d === cur).u;
   const lab = (u.topo && u.topo.lab) || '';
@@ -600,11 +664,12 @@ function print(lines) {
   }
   $('term').scrollTop = $('term').scrollHeight;
 }
-function setPrompt() { $('pr').textContent = sim.prompt().text; }
+function setPrompt() { if (sim) $('pr').textContent = sim.prompt().text; }
 function echo(s) { print([{ c: 'echo', s: sim.prompt().text + s }]); }
 function bannerLine() { const p = sim.prompt(); if (p.banner) print([{ c: 'dev', s: p.banner }]); }
 
 function runLine(line) {
+  if (!sim) return;
   echo(line);
   if (line.trim()) { hist.push(line); }
   hpos = hist.length;
@@ -617,12 +682,14 @@ function runLine(line) {
   $('res').hidden = true;
 }
 function doHelp() {
+  if (!sim) return;
   const v = $('in').value;
   echo(v + '?');
   print(sim.help(v).out);
   bannerLine();
 }
 function doTab(bySpace) {
+  if (!sim) return;
   const v = $('in').value;
   const r = sim.complete(v, bySpace);
   if (r.out) { echo(v); print(r.out); bannerLine(); }
@@ -634,6 +701,7 @@ inp.addEventListener('keydown', e => {
   if (e.isComposing) return;
   if (e.key === '?') { e.preventDefault(); doHelp(); return; }
   if (e.key === 'Tab') { e.preventDefault(); doTab(false); return; }
+  if (!sim) { if (e.key === 'Enter' || e.key === 'Tab' || e.key === '?') e.preventDefault(); return; }
   if (e.key === ' ' && inp.selectionStart === inp.value.length) {
     const quotes = (inp.value.match(/"/g) || []).length;
     if (quotes % 2 === 0 && sim.S.mode !== 'ask') {
@@ -663,18 +731,143 @@ for (const b of document.querySelectorAll('.keys [data-k]')) {
     inp.focus();
   };
 }
-$('check').onclick = () => {
-  const r = ENG(DRILLS.find(x => x.d === cur).u).checkDrill(sim, cur);
+function renderRes(r, err) {
+  if (err) { $('res').innerHTML = `<div class="ng">${esc(err)}</div>`; $('res').hidden = false; return; }
   const h = [`<div class="head ${r.ok ? 'ok' : 'ng'}">${r.ok ? t('okHead') : t('ngHead')}</div>`];
   for (const it of r.items) h.push(`<div class="${it.ok ? 'ok' : 'ng'}">${it.ok ? '✓' : '✗'} ${esc(it.s)}</div>`);
   $('res').innerHTML = h.join('');
   $('res').hidden = false;
   if (r.ok) store.set(cur.id);
+}
+$('check').onclick = () => {
+  if (LIVE.on) { liveCheck(); return; }
+  if (!sim) { renderRes(null, t('needLive')); return; }
+  renderRes(ENG(DRILLS.find(x => x.d === cur).u).checkDrill(sim, cur));
 };
-$('reset').onclick = () => { if (confirm(t('resetConfirm'))) { startSim(); $('res').hidden = true; inp.focus(); } };
+$('reset').onclick = () => {
+  if (LIVE.on) { if (confirm(t('liveResetConfirm'))) liveStart(); return; }
+  if (confirm(t('resetConfirm'))) { startSim(); $('res').hidden = true; inp.focus(); }
+};
+
+/* ---------- 実機の素振り(BL-289)。ワークスペース(lab_console)の /drill/ から開いた時だけ ----------
+   打つ相手= 素振り用ラボの XRd(topologies/xr_drill_live.py)。「始める」「やり直す」でお題の盤面へ戻し、端末(xterm.js)を
+   SSH の中継(/ws/drill)へつなぐ。「確かめる」は実機から判定の材料(/api/drill/state)を取り、シミュレータと同じ checkDrill に渡す。 */
+const LIVE = { api: /^\/drill\//.test(location.pathname), ok: false, why: '', lab: '', on: false, ws: null, term: null, fit: null, xload: null };
+const enc = new TextEncoder();
+const livePref = {
+  get() { try { return localStorage.getItem('cli-drill:live') !== '0'; } catch (e) { return true; } },
+  set(v) { try { localStorage.setItem('cli-drill:live', v ? '1' : '0'); } catch (e) {} },
+};
+async function liveProbe() {
+  if (!LIVE.api) return;
+  try {
+    const r = await (await fetch('/api/drill/live', { cache: 'no-store' })).json();
+    LIVE.ok = !!r.ok; LIVE.lab = r.lab || '';
+    LIVE.why = r.why || Object.entries(r.nodes || {}).filter(([, v]) => !v).map(([k]) => k + ' unreachable').join(', ');
+  } catch (e) { LIVE.ok = false; LIVE.why = String(e); }
+}
+function liveFor(d) { return LIVE.api && !!d && osOf(DRILLS.find(x => x.d === d).u) === 'iosxr' && d.live !== false; }
+function loadXterm() {
+  if (LIVE.xload) return LIVE.xload;
+  const add = (tag, attrs) => new Promise((ok, ng) => {
+    const el = document.createElement(tag); Object.assign(el, attrs);
+    el.onload = ok; el.onerror = () => ng(new Error('cannot load ' + (attrs.src || attrs.href)));
+    document.head.appendChild(el);
+  });
+  LIVE.xload = add('link', { rel: 'stylesheet', href: '/vendor/xterm.css' })
+    .then(() => add('script', { src: '/vendor/xterm.js' })).then(() => add('script', { src: '/vendor/addon-fit.js' }));
+  return LIVE.xload;
+}
+function liveBar() {
+  const xr = liveFor(cur);
+  $('modebar').hidden = !xr;
+  if (!xr) return;
+  $('mlive').disabled = !LIVE.ok;
+  $('msim').disabled = !!DRILLS.find(x => x.d === cur).u.liveOnly;
+  $('mlive').classList.toggle('on', LIVE.on); $('msim').classList.toggle('on', !LIVE.on);
+  $('lstat').textContent = LIVE.ok ? t('liveStat', LIVE.lab) : t('liveOff', LIVE.why);
+}
+function setLive(on) {
+  LIVE.on = !!on && LIVE.ok && liveFor(cur);
+  document.body.classList.toggle('live', LIVE.on);
+  $('term').hidden = LIVE.on; $('xt').hidden = !LIVE.on;
+  $('res').hidden = true; $('lnote').hidden = true;
+  liveClose();
+  if (LIVE.on) { liveCover(t('liveIntro', cur.device), true); setTimeout(() => $('xstart').focus(), 0); }
+  liveBar();
+}
+function liveCover(msg, btn) { $('xcover').hidden = false; $('xmsg').textContent = msg; $('xstart').hidden = !btn; }
+function liveClose() { if (LIVE.ws) { const w = LIVE.ws; LIVE.ws = null; try { w.close(); } catch (e) {} } }
+async function liveStart() {
+  const id = cur.id;
+  liveClose();
+  liveCover(t('liveStarting'), false);
+  $('res').hidden = true; $('lnote').hidden = true; $('lbgp').hidden = true;
+  let r;
+  try {
+    await loadXterm();
+    r = await (await fetch('/api/drill/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drill: id }) })).json();
+  } catch (e) { r = { ok: false, error: String(e) }; }
+  if (!cur || cur.id !== id || !LIVE.on) return;          // 用意の間に別のお題・シミュレータへ移った
+  if (!r.ok) { liveCover(r.busy ? t('liveBusy') : t('liveFail', r.error || '?'), true); return; }
+  const diff = r.diff || {};
+  const notes = (r.notes || []).concat((diff.missing || []).map(x => 'missing: ' + x), (diff.extra || []).map(x => 'extra: ' + x));
+  if (notes.length) { $('lnsum').textContent = t('liveNotes', notes.length); $('lntx').textContent = notes.join('\n'); $('lnote').hidden = false; }
+  $('lbgp').hidden = !r.bgpWait;
+  $('xcover').hidden = true;
+  liveOpen();
+}
+function liveTerm() {
+  if (LIVE.term) return LIVE.term;
+  const term = new Terminal({
+    fontSize: 13, fontFamily: 'Consolas,"Cascadia Mono",Menlo,"DejaVu Sans Mono",monospace', cursorBlink: true, scrollback: 5000,
+    theme: { background: '#0c0f14', foreground: '#d8dee9', cursor: '#d8dee9', selectionBackground: '#3b5b85' },
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open($('xtbox'));
+  term.onData(d => {
+    if (LIVE.ws && LIVE.ws.readyState === WebSocket.OPEN) LIVE.ws.send(enc.encode(d));
+    else if (d === '\r' && LIVE.on && $('xcover').hidden) liveOpen();     // 切れた後の Enter でつなぎ直す(盤面は戻さない)
+  });
+  term.onResize(({ cols, rows }) => { if (LIVE.ws && LIVE.ws.readyState === WebSocket.OPEN) LIVE.ws.send(JSON.stringify({ resize: [cols, rows] })); });
+  // Ctrl+C は選択があればコピー(無ければ ^C を機器へ)。Ctrl+V はブラウザの貼り付けに任せる(ワークスペースと同じ)
+  term.attachCustomKeyEventHandler(e => {
+    if (e.type !== 'keydown' || !e.ctrlKey || e.altKey) return true;
+    const k = e.key.toLowerCase();
+    if (k === 'c' && !e.shiftKey && term.hasSelection()) return false;
+    return k !== 'v';
+  });
+  if (window.ResizeObserver) new ResizeObserver(() => { try { fit.fit(); } catch (e) {} }).observe($('xtbox'));
+  LIVE.term = term; LIVE.fit = fit;
+  return term;
+}
+function liveOpen() {
+  const term = liveTerm();
+  term.reset();
+  try { LIVE.fit.fit(); } catch (e) {}
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws/drill?drill=${encodeURIComponent(cur.id)}&cols=${term.cols}&rows=${term.rows}`);
+  ws.binaryType = 'arraybuffer';
+  LIVE.ws = ws;
+  ws.onmessage = e => { if (typeof e.data === 'string') term.write('\r\n\x1b[33m' + e.data + '\x1b[0m\r\n'); else term.write(new Uint8Array(e.data)); };
+  ws.onclose = () => { if (LIVE.ws === ws) { LIVE.ws = null; term.write('\r\n\x1b[33m' + t('liveDisc') + '\x1b[0m\r\n'); } };
+  term.focus();
+}
+async function liveCheck() {
+  let st;
+  try { st = await (await fetch('/api/drill/state?drill=' + encodeURIComponent(cur.id), { cache: 'no-store' })).json(); }
+  catch (e) { st = { ok: false, error: String(e) }; }
+  if (!st.ok) { renderRes(null, t('liveCheckErr', st.error || '?')); return; }
+  if (st.started !== cur.id) { renderRes(null, t('liveNotStarted')); return; }
+  renderRes(XrSim.checkDrill(XrSim.liveAdapter(st, LANG), cur));
+}
+$('xstart').onclick = () => liveStart();
+$('mlive').onclick = () => { livePref.set(true); setLive(true); };
+$('msim').onclick = () => { livePref.set(false); setLive(false); startSim(); inp.focus(); };
 $('showans').onclick = () => { $('ans').hidden = !$('ans').hidden; };
 $('topotg').onclick = () => { TOPO.open = !TOPO.open; topoPref.set(TOPO.open); renderTopo(); };
-$('back').onclick = () => { history.replaceState(null, '', location.pathname); renderHome(); };
+$('back').onclick = () => { liveClose(); history.replaceState(null, '', location.pathname); renderHome(); };
 $('erules').onclick = () => $('rules').onclick();
 $('rules').onclick = () => {
   const os = !$('drill').hidden && cur ? osOf(DRILLS.find(x => x.d === cur).u) : null;
@@ -711,7 +904,8 @@ function selftest() {
   let ng = 0;
   const say = (ok, name, detail) => { if (!ok) ng++; res.push(`${ok ? 'OK' : 'NG'} ${name}${detail ? ': ' + detail : ''}`); };
   // 1) お題: 盤面が骨組みで読める・初めは満たさない・答えの例で満たす・答えの例で素振り台の注記が出ない
-  for (const { d } of DRILLS) {
+  for (const { u, d } of DRILLS) {
+    if (u.liveOnly) continue;      // 実機だけのお題(BL-289)はシミュレータで打たない= 試験は xr_drill_live.py e2e
     const s = makeSim(d);
     say(!s.baseErr.length && !s.candErr.length, `${d.id} 盤面`, s.baseErr.concat(s.candErr).join(' / '));
     const E = ENG(DRILLS.find(x => x.d === d).u);
@@ -725,6 +919,13 @@ function selftest() {
     say(c.ok, `${d.id} 答えの例で満たす`, c.ok ? '' : c.items.filter(x => !x.ok).map(x => x.s).join(' / '));
     say(!notes.length, `${d.id} 答えの例に注記なし`, notes.join(' / '));
   }
+  // 1a) お題の正規表現(cmd の line・mode、show の match)が JavaScript で組める(Python の (?i) などは組めない・BL-289)
+  for (const { d } of DRILLS) {
+    const bad = [];
+    for (const c of d.cmd || []) for (const k of ['line', 'mode']) if (c[k]) { try { new RegExp(c[k]); } catch (e) { bad.push(c[k]); } }
+    for (const c of d.show || []) { try { new RegExp(c.match, 'm'); } catch (e) { bad.push(c.match); } }
+    if (bad.length || (d.cmd || []).length || (d.show || []).length) say(!bad.length, `${d.id} 正規表現が組める`, bad.join(' / '));
+  }
   // 1b) 英語(XR): お題の文言が両方の言語にある・英語の素振り台で答えの例を打つと、注記と確かめの結果に日本語が混ざらない
   const CJK = /[\u3040-\u30ff\u4e00-\u9fff]/;
   const both = v => !!v && typeof v === 'object' && !!v.ja && !!v.en && !CJK.test(v.en);
@@ -735,6 +936,7 @@ function selftest() {
       .concat((d.cmd || []).flatMap((c, i) => [[`cmd[${i}].say`, c.say], [`cmd[${i}].sayNg`, c.sayNg]]))
       .filter(([, v]) => !both(v)).map(([k]) => k);
     say(!miss.length, `${d.id} お題の文言が日英にある`, miss.join(' '));
+    if (u.liveOnly) continue;
     const s = XrSim.create(B.os.iosxr, { host: d.device, base: u.devices[d.device], setupCommits: d.setupCommits || [], lang: 'en' });
     const bad = [];
     for (const ln of ['show ip route', 'configure exclusive'].concat((d.answer || '').split('\n'))) {
@@ -743,21 +945,60 @@ function selftest() {
     for (const it of XrSim.checkDrill(s, d).items) if (CJK.test(it.s)) bad.push(it.s);
     say(!bad.length, `${d.id} 英語の素振り台の注記と結果`, bad.slice(0, 3).join(' / '));
   }
+  // 1c) cmd の型の読み替え(BL-291): 略した語は通す・別の語に化ける略し方(to と to-exclude・ospf と ospfv3)と名前の略は通さない
+  for (const [pat, line, want] of [
+    ['^\\s*(do\\s+)?show\\s+bgp\\s+(ipv4\\s+unicast\\s+)?198\\.18\\.', 'do sh bgp ipv4 unicast 198.18.20.0/24', true],
+    ['^\\s*(do\\s+)?show\\s+bgp\\s+(ipv4\\s+unicast\\s+)?198\\.18\\.', 'sh bgp ipv4 uni 198.18.20.0/24', true],
+    ['^\\s*(do\\s+)?show\\s+bgp\\s+(ipv4\\s+unicast\\s+)?198\\.18\\.', 'show bgp ipv4 unicast 198.18.20.0/24', true],
+    ['^\\s*(do\\s+)?show\\s+bgp\\s+(ipv4\\s+unicast\\s+)?198\\.18\\.', 'showx bgp 198.18.20.0/24', false],
+    ['^\\s*(do\\s+)?show\\s+bgp\\s+(ipv4\\s+unicast\\s+)?198\\.18\\.', 'show bgp ipv4 unicastx 198.18.20.0/24', false],
+    ['^\\s*rol\\w*\\s+conf\\w*\\s+(last\\s+2|to-ex\\w*\\s+(CHG2001|1000000008)|to\\s+(WORK-1|1000000009))\\s*$', 'rollback configuration to CHG2001', false],
+    ['^\\s*rol\\w*\\s+conf\\w*\\s+(last\\s+2|to-ex\\w*\\s+(CHG2001|1000000008)|to\\s+(WORK-1|1000000009))\\s*$', 'roll conf to-e CHG2001', true],
+    ['^\\s*rol\\w*\\s+conf\\w*\\s+(last\\s+2|to-ex\\w*\\s+(CHG2001|1000000008)|to\\s+(WORK-1|1000000009))\\s*$', 'rol con l 2', true],
+    ['^\\s*(do\\s+)?show\\s+ospfv3\\s+int\\w*', 'sh ospf int', false],
+    ['^\\s*(do\\s+)?show\\s+ospfv3\\s+int\\w*', 'sh ospfv3 int', true],
+    ['^\\s*(do\\s+)?show\\s+bgp\\s+(ipv4\\s+unicast\\s+)?summ\\w*', 'sh bgp sum', true],
+    ['^\\s*(do\\s+)?show\\s+isis\\s+int\\w*\\s+(GigabitEthernet|Gi\\w*)\\s*0/0/0/0', 'sh isis int gi0/0/0/0', true],
+    ['^\\s*(do\\s+)?show\\s+vrf\\s+CUST-C\\s+det\\w*', 'sh vrf CUST det', false],
+    ['^\\s*(do\\s+)?show\\s+run\\w*(-config)?\\s+router\\s+bgp', 'sh run rou bgp', true],
+    ['^\\s*(do\\s+)?show\\s+run\\w*(-config)?\\s+router\\s+bgp', 'show running-config router bgp', true],
+  ]) say(new RegExp(XrSim.abbrevRe(pat)).test(line) === want, `略した語の読み替え ${line} → ${want ? '通す' : '通さない'}`, XrSim.abbrevRe(pat));
+  {   // 機器が弾いた行は数えない(シミュレータの印)
+    const s = XrSim.create(B.os.iosxr, { host: 'XR01', base: B.units.find(x => osOf(x) === 'iosxr').devices.XR01 });
+    s.exec('s bgp'); s.exec('xyzzy'); s.exec('show version');
+    say(s.S.log.length === 3 && s.S.log[0].err && s.S.log[1].err && !s.S.log[2].err, '機器が弾いた行に印が付き、通った行には付かない', JSON.stringify(s.S.log));
+  }
+  // 1d) route-policy の形そろえ(BL-291): 条件の並び・かっこ・入れ子の if が違っても同じ形になる。インラインのセット・or はそのまま
+  {
+    const C = XrSim.canonRpl, ref = C('route-policy P if as-path in A and community matches-any C then pass');
+    for (const v of ['route-policy P if community matches-any C and as-path in A then pass',
+      'route-policy P if (as-path in A) and (community matches-any C) then pass',
+      'route-policy P if (as-path in A and community matches-any C) then pass',
+      'route-policy P if as-path in A then if community matches-any C then pass',
+      'route-policy P if community matches-any C then if (as-path in A) then pass']) say(C(v) === ref, `route-policy の形そろえ ${v}`, `${C(v)} / ${ref}`);
+    for (const v of ['route-policy P if destination in (10.0.0.0/8 le 24) then pass', 'route-policy P if destination in A or med eq 5 then pass',
+      'route-policy SET-MED($med) set med $med', 'route-policy P else pass', 'route-policy P elseif destination in A then drop']) say(C(v) === v, `route-policy の形そろえで変わらない ${v}`, C(v));
+    say(C('route-policy P if med eq 5 or med eq 6 then if as-path in A then pass') === 'route-policy P if (med eq 5 or med eq 6) and as-path in A then pass',
+      'route-policy の形そろえ: or の条件はかっこで包んでまとめる', C('route-policy P if med eq 5 or med eq 6 then if as-path in A then pass'));
+  }
   // 2) 盤面の図: お題の機器がすべて図にある・どの口にもアドレスと網がある・横並びと縦並びの両方で描ける
   for (const u of B.units) {
-    const T = u.topo;
-    say(!!T, `${u.unit} 盤面の図がある`);
+    const T = u.topo, un = typeof u.unit === 'object' ? u.unit.ja : u.unit;
+    say(!!T, `${un} 盤面の図がある`);
     if (!T) continue;
     const labels = T.nodes.map(n => n.label);
     const miss = DRILLS.filter(x => x.u === u && !labels.includes(x.d.device)).map(x => x.d.id);
-    say(!miss.length, `${u.unit} お題の機器が図にある`, miss.join(' '));
-    const bad = T.links.filter(l => !l.a_addr || !l.b_addr || !l.net).map(l => `${l.a} ${l.a_if}–${l.b} ${l.b_if}`);
-    say(!bad.length, `${u.unit} 口のアドレスと網`, bad.join(' / '));
+    say(!miss.length, `${un} お題の機器が図にある`, miss.join(' '));
+    // 学習ラボの初めの設定から描く単元(実機だけ)は、初めはアドレスの無い口がある(L2VPN の AC・バンドルのメンバー・
+    // 課題で設定する PE–CE の口・Linux のサーバ)。そこでは両端にアドレスがあるのに網が出ない線だけを誤りとする
+    const bad = T.links.filter(l => u.liveOnly ? (l.a_addr && l.b_addr && !l.net) : (!l.a_addr || !l.b_addr || !l.net))
+      .map(l => `${l.a} ${l.a_if}–${l.b} ${l.b_if}`);
+    say(!bad.length, `${un} 口のアドレスと網`, bad.join(' / '));
     for (const vert of [false, true]) {
       const g = topoSvg(T, labels[0], vert);
       const nn = (g.svg.match(/data-node=/g) || []).length, nl = (g.svg.match(/<line /g) || []).length;
       say(!/NaN|Infinity/.test(g.svg) && nn === T.nodes.length && nl === T.links.length,
-        `${u.unit} 図を${vert ? '縦' : '横'}並びで描く`, `機器 ${nn}/${T.nodes.length}・線 ${nl}/${T.links.length}`);
+        `${un} 図を${vert ? '縦' : '横'}並びで描く`, `機器 ${nn}/${T.nodes.length}・線 ${nl}/${T.links.length}`);
     }
   }
   // 3) 実機の記録の再現(tests/*.yml)
@@ -788,6 +1029,15 @@ function selftest() {
   const done = () => { res.push(`NG ${ng}`); const el = $('selftest'); el.textContent = res.join('\n'); el.hidden = false; };
   const xu = B.units.find(x => osOf(x) === 'iosxr');
   if (!xu) { done(); return; }
+  // ? は読むだけ: 変更を持ったまま commit・end・exit・abort に ? を付けても、設定・履歴・モードは変わらない
+  for (const q of ['commit label X comment a ', 'commit comment a', 'commit confirmed 60 label Y ', 'end ', 'exit ', 'abort ', 'abort']) {
+    const qs = XrSim.create(B.os.iosxr, { host: 'XR01', base: xu.devices.XR01 });
+    for (const l of ['configure', 'interface Loopback42', 'ipv4 address 10.42.42.42 255.255.255.255']) qs.exec(l);
+    const snap = () => JSON.stringify([qs.runningLines(), qs.targetLines(), qs.history().length, qs.S.mode, qs.S.stack.length, !!qs.S.ask, !!qs.S.trial]);
+    const a = snap();
+    qs.help(q);
+    say(snap() === a, `XR 「${q}?」は状態を変えない`);
+  }
   const xs = XrSim.create(B.os.iosxr, { host: 'XR01', base: xu.devices.XR01 });
   let asyncOut = [];
   xs.onAsync = l => { asyncOut = asyncOut.concat(l); };
@@ -960,7 +1210,7 @@ function uitest() {
 
 /* ---------- 起動 ---------- */
 paintStatic();
-fetch('bundle.json', { cache: 'no-store' }).then(r => r.json()).then(b => {
+Promise.all([fetch('bundle.json', { cache: 'no-store' }).then(r => r.json()), liveProbe()]).then(([b]) => {
   B = b;
   for (const u of B.units) for (const s of u.sections) for (const d of s.drills) DRILLS.push({ u, s, d });
   if (Q.get('selftest') === '1') { selftest(); return; }

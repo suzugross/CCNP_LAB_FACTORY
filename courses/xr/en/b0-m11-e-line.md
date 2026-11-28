@@ -257,6 +257,8 @@ the pseudowire does not come up, look for the row that differs.
 On RT02, `show l2vpn atom vc` and `show l2vpn atom vc vcid 100 detail` tell the same. The detail's `imposed label stack
 {16001 24031}` is the two labels RT02 puts on (section 2.2).
 
+:::drill xr-m11-1
+
 ### 3.3 Reading a pseudowire that stays down
 
 When a pseudowire does not come up, IOS XR's detail ends with an `Error:` line. What each mismatch shows:
@@ -282,6 +284,8 @@ An example result: XR01's AC MTU became 1504, and the pseudowire went down with 
 `Last error: Pseudowire MTU mismatch with peer`, MTU rows 1500 and 1504). The ping failed. With the rewrite back, it came
 up within 30 seconds.
 :::
+
+:::drill xr-m11-2 xr-m11-3
 
 ## 4. Command names
 

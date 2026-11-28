@@ -158,6 +158,8 @@ router bgp 65000
 IOS XR では、`evpn` の下に何も書かなくても、EVI は自動の RD とルート ターゲットで動きます。ルート ターゲットを
 決め打ちしたいときは、`evpn` → `evi 400` → `bgp` の下に `route-target import`・`export` を書きます。
 
+:::drill xr-m11-4
+
 ### 3.2 状態の読み方
 
 `show l2vpn xconnect` の Segment 2 には、`EVPN <EVI>,<target>,<相手の PE>` が出ます。
@@ -170,6 +172,8 @@ CUST-B     B-400      UP   Gi0/0/0/3.400          UP       EVPN 400,3,10.255.0.3
 相手の経路がまだ届いていないとき、相手の PE の欄は `None` です。詳細(`show l2vpn xconnect detail`)では、
 `EVPN: neighbor 10.255.0.3, PW ID: evi 400, ac-id 3, state is up ( established )` の下に、ラベル(Local と Remote)が並びます。
 `show evpn evi vpn-id 400 detail` は、自動の RD とルート ターゲット、コントロール ワード、MTU の扱いを表示します。
+
+:::drill xr-m11-5 xr-m11-6
 
 ### 3.3 上がらないとき、上がっているのに通らないとき
 

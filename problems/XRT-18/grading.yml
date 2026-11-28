@@ -1,0 +1,157 @@
+# XRT-18 の最終の確認(M15-1〜M15-5)。poc/xr/gen_grading_xrt18.py で組んだ。
+problem: XRT-18
+total_points: 100
+checks:
+- name: M15-1 All six core routers and all eight core links are in the TE topology (seen from PE1 and from P3)
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng topology brief' --step 'show:P3:show mpls traffic-eng topology brief'
+  raw:
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.1 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.2 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.3 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.4 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.5 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id: 10\.255\.0\.6 '
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?(?:Link\[\d+\]:Point-to-Point[\s\S]*?){16}'
+  - regex: '== SHOW P3: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?(?:link\[\d+\]: Point-to-Point[\s\S]*?){16}'
+  points: 8
+- name: M15-1 Every core link advertises 200 Mbps of reservable bandwidth
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:P3:show isis database verbose'
+  raw:
+  - regex: '(?:Reservable Global Pool BW: 200000 kbits/sec[\s\S]*?){16}'
+  - not_regex: 'Reservable Global Pool BW: (?!200000 )'
+  points: 6
+- name: M15-1 IS-IS is still up and CE1 still reaches CE2
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:P3:show isis neighbors' --step 'show:P4:show isis neighbors' --step 'show:P3:show mpls traffic-eng topology brief' --step 'show:CE1:ping
+    172.16.2.1 source 172.16.1.1 repeat 5 timeout 1'
+  raw:
+  - regex: '== SHOW P3: show\ isis\ neighbors\n(?:(?!== )[\s\S])*?(?:\bUP\b[\s\S]*?){3}'
+  - regex: '== SHOW P4: show\ isis\ neighbors\n(?:(?!== )[\s\S])*?(?:\bUP\b[\s\S]*?){3}'
+  - regex: '== SHOW P3: show\ mpls\ traffic\-eng\ topology\ brief\n(?:(?!== )[\s\S])*?MPLS TE Id:10\.255\.0\.1 '
+  - regex: Success rate is 100 percent
+  points: 2
+- name: M15-2 tunnel-te10 is up in both directions and reserves 20 Mbps
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 10 detail' --step 'show:PE2:show mpls traffic-eng tunnels 10 detail'
+  raw:
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ tunnels\ 10\ detail\n(?:(?!== )[\s\S])*?Name: tunnel-te10\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?Bandwidth:\s+20000 kbps'
+  - regex: '== SHOW PE2: show\ mpls\ traffic\-eng\ tunnels\ 10\ detail\n(?:(?!== )[\s\S])*?Name: tunnel-te10\s+Destination: 10\.255\.0\.1[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?Bandwidth:\s+20000 kbps'
+  points: 10
+- name: M15-2 Traffic between CE1 and CE2 uses the tunnels, and PE1 does not advertise the tunnel into IS-IS
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show route 172.16.2.0/24' --step 'show:PE2:show route 172.16.1.0/24' --step 'show:CE1:traceroute 172.16.2.1 source 172.16.1.1
+    probe 1 timeout 1' --step 'show:CE2:traceroute 172.16.1.1 source 172.16.2.1 probe 1 timeout 1' --step 'show:P3:show isis database verbose PE1.00-00'
+  raw:
+  - regex: '== SHOW PE1: show\ route\ 172\.16\.2\.0/24\n(?:(?!== )[\s\S])*?via tunnel-te10'
+  - regex: '== SHOW PE2: show\ route\ 172\.16\.1\.0/24\n(?:(?!== )[\s\S])*?via tunnel-te10'
+  - regex: '== SHOW CE1: traceroute\ 172\.16\.2\.1\ source\ 172\.16\.1\.1\ probe\ 1\ timeout\ 1\n(?:(?!== )[\s\S])*?MPLS: Label'
+  - regex: '== SHOW CE2: traceroute\ 172\.16\.1\.1\ source\ 172\.16\.2\.1\ probe\ 1\ timeout\ 1\n(?:(?!== )[\s\S])*?MPLS: Label'
+  - regex: '== SHOW P3: show\ isis\ database\ verbose\ PE1\.00\-00\n(?:(?!== )[\s\S])*?IS-Extended P1\.00'
+  - not_regex: IS-Extended PE2\.00
+  points: 8
+- name: M15-3 tunnel-te10 on PE1 uses the explicit path through P3 and P4, with a dynamic path as the fallback
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 10 detail'
+  raw:
+  - regex: 'Name: tunnel-te10\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?path option \d+,\s+type explicit \S+ \(Basis for Setup[\s\S]*?path option \d+,\s+type dynamic'
+  - regex: 'Name: tunnel-te10\s+Destination: 10\.255\.0\.2[\s\S]*?[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2'
+  points: 8
+- name: M15-3 tunnel-te20 avoids the marked link P1 to P2, and tunnels without the constraint can still use it
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 20 detail' --step 'affinity:PE1|20|10.255.0.3|10.0.34.4'
+  raw:
+  - regex: 'Name: tunnel-te20\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?path option \d+,\s+type dynamic\s+\(Basis for Setup[\s\S]*?Bandwidth:\s+30000 kbps'
+  - regex: 'Name: tunnel-te20\s+Destination: 10\.255\.0\.2[\s\S]*?[\s\S]*?Path Info:[\s\S]*?Strict, 10\.255\.0\.2'
+  - not_regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ tunnels\ 20\ detail\n(?:(?!== )[\s\S])*?Strict, 10\.0\.34\.4'
+  - regex: == AFFINITY link 10\.255\.0\.3->10\.0\.34\.4 flags 0x0*[1-9a-f]
+  - regex: '== AFFINITY tunnel-te20 avoids the link: yes'
+  - regex: '== AFFINITY a tunnel with no affinity configured avoids the link: no'
+  points: 6
+- name: M15-4 tunnel-te40 (100 Mbps, priority 4/4) is up on the path through P1 and P2
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 40 detail'
+  raw:
+  - regex: 'Name: tunnel-te40\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?Bandwidth:\s+100000 kbps \(CT0\) Priority:\s+4\s+4'
+  - regex: 'Name: tunnel-te40\s+Destination: 10\.255\.0\.2[\s\S]*?[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict, 10\.0\.24\.2\s+Strict, 10\.255\.0\.2'
+  points: 8
+- name: M15-4 tunnel-te50 (120 Mbps, default priority) is up on the path through P3 and P4
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 50 detail'
+  raw:
+  - regex: 'Name: tunnel-te50\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?Bandwidth:\s+120000 kbps \(CT0\) Priority:\s+7\s+7'
+  - regex: 'Name: tunnel-te50\s+Destination: 10\.255\.0\.2[\s\S]*?[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2'
+  points: 6
+- name: M15-4 PE1 reoptimizes its tunnels every 300 seconds
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show running-config mpls traffic-eng' --step 'show:PE1:show mpls traffic-eng tunnels 40 detail'
+  raw:
+  - regex: reoptimize 300
+  - regex: 'Name: tunnel-te40\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up'
+  points: 4
+- name: M15-5 tunnel-te30 is up on the path through P1 and P2, asks for node protection, and carries the traffic to 172.17.2.0/24
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng tunnels 30 detail' --step 'show:PE1:show route 172.17.2.0/24' --step 'show:CE1:ping 172.17.2.1 source
+    172.16.1.1 repeat 5 timeout 1'
+  raw:
+  - regex: 'Name: tunnel-te30\s+Destination: 10\.255\.0\.2[\s\S]*?Admin:\s+up Oper:\s+up[\s\S]*?Bandwidth:\s+30000 kbps[\s\S]*?Protection Desired: Node'
+  - regex: 'Name: tunnel-te30\s+Destination: 10\.255\.0\.2[\s\S]*?[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict, 10\.0\.24\.2\s+Strict, 10\.255\.0\.2'
+  - regex: '== SHOW PE1: show\ route\ 172\.17\.2\.0/24\n(?:(?!== )[\s\S])*?via tunnel-te30'
+  - regex: Success rate is 100 percent
+  points: 8
+- name: M15-5 PE1 holds a next-next-hop backup and P1 a next-hop backup for tunnel-te30, both ready
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'show:PE1:show mpls traffic-eng fast-reroute database' --step 'show:PE1:show mpls traffic-eng tunnels protection' --step 'show:P1:show
+    mpls traffic-eng fast-reroute database' --step 'show:P1:show mpls traffic-eng tunnels protection'
+  raw:
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ fast\-reroute\ database\n(?:(?!== )[\s\S])*?tt30\s+Gi0/0/0/0:\S+\s+tt\d+:\S+\s+Ready'
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ tunnels\ protection\n(?:(?!== )[\s\S])*?PE1_t30 Tunnel Id: 30[\s\S]*?Backup tunnel-te\d+ to LSP nnhop'
+  - regex: '== SHOW P1: show\ mpls\ traffic\-eng\ fast\-reroute\ database\n(?:(?!== )[\s\S])*?10\.255\.0\.1\s+30\s+\[\d+\]\s+\S+\s+Gi0/0/0/1:\S+\s+tt\d+:\S+\s+Ready'
+  - regex: '== SHOW P1: show\ mpls\ traffic\-eng\ tunnels\ protection\n(?:(?!== )[\s\S])*?PE1_t30 Tunnel Id: 30[\s\S]*?Backup tunnel-te\d+ to LSP nhop'
+  points: 8
+- name: 'M15-5 When the link from P1 to P2 fails, P1 repairs locally: traffic crosses P3 with the backup label on top'
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'need:PE1|show running-config interface tunnel-te30|destination 10\.255\.0\.2' --step 'cfg:P1:interface GigabitEthernet0/0/0/1;;shutdown'
+    --step 'show:P1:show mpls traffic-eng fast-reroute database' --step 'show:CE1:traceroute 172.17.2.1 source 172.16.1.1 probe 1 timeout 1' --cleanup 'cfg:P1:interface GigabitEthernet0/0/0/1;;no shutdown'
+    --cleanup 'sleep:30' --cleanup 'cfg:PE1:@mpls traffic-eng reoptimize' --cleanup 'sleep:20' --cleanup 'cfg:PE1:@mpls traffic-eng reoptimize' --cleanup 'if:PE1|show running-config interface tunnel-te10|destination
+    10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 10 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2|180' --cleanup
+    'if:PE1|show running-config interface tunnel-te40|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 40 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict,
+    10\.0\.24\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'if:PE1|show running-config interface tunnel-te50|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 50 detail|Oper:\s+up[\s\S]*?Path
+    Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'if:PE1|show running-config interface tunnel-te30|destination 10\.255\.0\.2=>wait:PE1|show
+    mpls traffic-eng tunnels 30 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict, 10\.0\.24\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'wait:PE1|show mpls traffic-eng
+    fast-reroute database|tt30\s+\S+\s+tt\d+:\S+\s+Ready|120' --cleanup 'wait:P1|show mpls traffic-eng fast-reroute database|10\.255\.0\.1\s+30\s+\[\d+\]\s+\S+\s+\S+\s+tt\d+:\S+\s+Ready|120'
+  raw:
+  - regex: '== SHOW P1: show\ mpls\ traffic\-eng\ fast\-reroute\ database\n(?:(?!== )[\s\S])*?10\.255\.0\.1\s+30\s+\[\d+\]\s+\S+\s+tt\d+:\S+\s+Active'
+  - regex: '== SHOW CE1: traceroute\ 172\.17\.2\.1\ source\ 172\.16\.1\.1\ probe\ 1\ timeout\ 1\n(?:(?!== )[\s\S])*?10\.0\.35\.5 \[MPLS: Labels \d+/\d+ '
+  points: 9
+- name: 'M15-5 When the link from PE1 to P1 fails, PE1 repairs locally around P1: traffic crosses P3 with the backup label on top'
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/te_probe.py XRT-18 run --step 'need:PE1|show running-config interface tunnel-te30|destination 10\.255\.0\.2' --step 'cfg:PE1:interface GigabitEthernet0/0/0/0;;shutdown'
+    --step 'show:PE1:show mpls traffic-eng fast-reroute database' --step 'show:CE1:traceroute 172.17.2.1 source 172.16.1.1 probe 1 timeout 1' --cleanup 'cfg:PE1:interface GigabitEthernet0/0/0/0;;no shutdown'
+    --cleanup 'sleep:30' --cleanup 'cfg:PE1:@mpls traffic-eng reoptimize' --cleanup 'sleep:20' --cleanup 'cfg:PE1:@mpls traffic-eng reoptimize' --cleanup 'if:PE1|show running-config interface tunnel-te10|destination
+    10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 10 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2|180' --cleanup
+    'if:PE1|show running-config interface tunnel-te40|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 40 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict,
+    10\.0\.24\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'if:PE1|show running-config interface tunnel-te50|destination 10\.255\.0\.2=>wait:PE1|show mpls traffic-eng tunnels 50 detail|Oper:\s+up[\s\S]*?Path
+    Info:[\s\S]*?Strict, 10\.0\.15\.5\s+Strict, 10\.0\.56\.6\s+Strict, 10\.0\.26\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'if:PE1|show running-config interface tunnel-te30|destination 10\.255\.0\.2=>wait:PE1|show
+    mpls traffic-eng tunnels 30 detail|Oper:\s+up[\s\S]*?Path Info:[\s\S]*?Strict, 10\.0\.13\.3\s+Strict, 10\.0\.34\.4\s+Strict, 10\.0\.24\.2\s+Strict, 10\.255\.0\.2|180' --cleanup 'wait:PE1|show mpls traffic-eng
+    fast-reroute database|tt30\s+\S+\s+tt\d+:\S+\s+Ready|120' --cleanup 'wait:P1|show mpls traffic-eng fast-reroute database|10\.255\.0\.1\s+30\s+\[\d+\]\s+\S+\s+\S+\s+tt\d+:\S+\s+Ready|120'
+  raw:
+  - regex: '== SHOW PE1: show\ mpls\ traffic\-eng\ fast\-reroute\ database\n(?:(?!== )[\s\S])*?tt30\s+tt\d+:\S+\s+Active'
+  - regex: '== SHOW CE1: traceroute\ 172\.17\.2\.1\ source\ 172\.16\.1\.1\ probe\ 1\ timeout\ 1\n(?:(?!== )[\s\S])*?10\.0\.15\.5 \[MPLS: Labels \d+/\d+ '
+  - not_regex: '10\.0\.35\.3 '
+  points: 9

@@ -31,6 +31,8 @@ router bgp 65000
 - Session settings (remote AS, update source, timers, password) sit directly under the neighbour. Settings that
   concern routes (policies, next-hop-self, community sending, prefix limits) sit under the neighbour's address family.
 
+:::drill xr-m6-1
+
 ## 2. iBGP between loopbacks
 
 Internal peers usually peer between loopbacks, so that the session survives the loss of one link. Two things are
@@ -61,6 +63,8 @@ Two differences from eBGP are worth noticing in that output:
 - It arrived with its **communities**. XR01 sends communities to iBGP neighbours by default; `send-community-ebgp` is
   needed for eBGP neighbours only.
 
+:::drill xr-m6-2
+
 ## 3. Redistribution
 
 Routes from another protocol enter BGP with `redistribute` under the process's address family. Like every attach
@@ -85,6 +89,8 @@ RP/0/RP0/CPU0:XR01#show bgp ipv4 unicast 203.0.113.128/26
 
 Where a redistributed route goes next is decided by the outbound policies. A prefix-set entry written without `ge`
 or `le` matches that one prefix only, so an outbound filter for `203.0.113.0/24` does not let the /26 prefixes out.
+
+:::drill xr-m6-3
 
 ## 4. Prepending, and a trap with apply
 
@@ -111,6 +117,8 @@ Two correct forms:
 - Use the applied policy as a condition: `if apply ISP-OUT(1002) then prepend as-path own-as 3 endif`.
   The condition is true for the routes the applied policy passes.
 - Make the prepend part of the filtering policy itself, with the count as a parameter.
+
+:::drill xr-m6-4
 
 ## 5. Templates
 
@@ -146,6 +154,8 @@ neighbor 10.0.11.2
 Parameterised policies (M5) and templates work together: the template holds what every provider shares, and each
 neighbour holds its policies with its own values.
 
+:::drill xr-m6-5 xr-m6-6
+
 ## 6. Looking at paths, and command names
 
 Path selection follows the steps you know (weight, local preference, locally originated, AS path length, origin, MED,
@@ -180,6 +190,8 @@ Each losing path ends with the step at which it lost.
 | `neighbor X activate` | the address family under the neighbour |
 | `neighbor X maximum-prefix 1000 80` | `maximum-prefix 1000 80` under the neighbour's address family |
 | `neighbor X peer-group G` | `use neighbor-group G` |
+
+:::drill xr-m6-7
 
 ## Practice
 

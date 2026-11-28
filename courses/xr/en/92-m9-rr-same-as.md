@@ -258,6 +258,8 @@ router bgp 65000
 The PEs have the route reflector as their only neighbour (XR01 and RT02 in section 3.1 of the previous page). Nothing
 about clients is configured on the PEs.
 
+:::drill xr-m9-4
+
 ### 3.2 AS override
 
 The configuration of XR01's neighbour CEA1:
@@ -311,6 +313,8 @@ router bgp 65000
  exit-address-family
 !
 :::
+
+:::drill xr-m9-5
 
 ## Practice
 

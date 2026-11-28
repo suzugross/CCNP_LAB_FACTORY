@@ -1,0 +1,300 @@
+# IOS XR の素振り台の練習: XR トラック M4(IS-IS の 1 ページ目)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-04 の XR01 の初めの設定(同僚が書きかけた IS-IS= インターフェイスを並べただけ・NET のシステム ID が慣習どおりでない)。
+# RT01〜RT03(IOL)はこの盤面に無いので、隣接は上がらない。確かめは XR01 だけで出る表示(インターフェイスの一覧・自分の LSP・
+# show isis・アタッチ ポイント)で行う。2 ページ目(認証・DIS・集約・エリア)は XRT-05 の盤面で iosxr-m4b.yml。
+# 値は学習ラボの課題(エリア 49.0001・メトリック 1000・ループバックのリーク)と読み物の例からずらしてある。
+# 確かめ方(want/forbid/cmd/show)は iosxr-m15.yml と同じ。
+
+unit: { ja: M4, en: M4 }
+title: { ja: IS-IS, en: IS-IS }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-04, node: XR01 }
+topology: { problem: XRT-04 }
+
+# 前置きの塊= 課題 M4-1 を終えた形(慣習どおりの NET・全リンクがポイントツーポイント・IPv4 と IPv6)
+x-isis-base: &isis-base
+  label: ISIS-BASE
+  lines: |-
+    router isis CORE
+     no net 49.0001.0000.0000.0001.00
+     net 49.0001.0102.5500.0001.00
+     interface Loopback0
+      address-family ipv4 unicast
+      address-family ipv6 unicast
+     interface GigabitEthernet0/0/0/0
+      circuit-type level-1
+      point-to-point
+      address-family ipv4 unicast
+      address-family ipv6 unicast
+     interface GigabitEthernet0/0/0/1
+      circuit-type level-2-only
+      point-to-point
+      address-family ipv4 unicast
+      address-family ipv6 unicast
+     interface GigabitEthernet0/0/0/2
+      circuit-type level-2-only
+      point-to-point
+      address-family ipv4 unicast
+      address-family ipv6 unicast
+
+sections:
+  - id: m4
+    title: { ja: IS-IS, en: IS-IS }
+    page: 40-m4-isis
+    drills:
+      - id: xr-m4-1
+        title: { ja: 慣習どおりの NET にする, en: A NET by the usual convention }
+        device: XR01
+        task:
+          ja: |-
+            XR01 の IS-IS(CORE)の NET を、エリア 49.0002 と、Loopback0(10.255.0.1)から慣習どおりに作ったシステム ID にして
+            commit してください。今の NET(システム ID 0000.0000.0001)は残しません。
+            その後、IS-IS のシステム ID とエリアを表示して確かめてください。
+          en: |-
+            Change the NET of IS-IS (CORE) on XR01 to area 49.0002 and the system ID built by the usual convention from Loopback0
+            (10.255.0.1), and commit. Do not keep the current NET (system ID 0000.0000.0001).
+            Then display the system ID and the area of IS-IS, and check them.
+        want:
+          - router isis CORE net 49.0002.0102.5500.0001.00
+        forbid:
+          - router isis CORE net 49.0001.0000.0000.0001.00
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis(\s+prot\w*)?\s*($|\|)'
+            say: { ja: IS-IS の全体(show isis)を表示した, en: You displayed the IS-IS overview (show isis) }
+            sayNg: { ja: IS-IS の全体(show isis)を表示していない, en: You did not display the IS-IS overview (show isis) }
+        show:
+          - cmd: show isis
+            match: 'System Id: 0102\.5500\.0001'
+            say: { ja: システム ID が 0102.5500.0001 になっている, en: The system ID is 0102.5500.0001 }
+            sayNg: { ja: システム ID が 0102.5500.0001 になっていない, en: The system ID is not 0102.5500.0001 }
+          - cmd: show isis
+            match: 'Manual area address\(es\):\s*\n\s*49\.0002\s*\n\s*Routing'
+            say: { ja: XR01 のエリアは 49.0002 だけ, en: The only area of XR01 is 49.0002 }
+            sayNg: { ja: XR01 のエリアが 49.0002 だけになっていない, en: The area of XR01 is not 49.0002 alone }
+        answer: |-
+          configure
+          router isis CORE
+           no net 49.0001.0000.0000.0001.00
+           net 49.0002.0102.5500.0001.00
+           commit
+           end
+          show isis
+
+      - id: xr-m4-2
+        title: { ja: レベル 2 だけワイド メトリック, en: Wide metrics at Level 2 only }
+        device: XR01
+        setupCommits: [*isis-base]
+        task:
+          ja: |-
+            CORE-B(GigabitEthernet0/0/0/2)で XR01 から出る IPv4 のメトリックを 200 にします。エリア(レベル 1)はナロー メトリックの
+            ままにし、バックボーン(レベル 2)だけワイド メトリックを生成するようにして commit してください。
+            その後、XR01 自身の LSP を詳しく表示し、レベル 2 で 10.0.13.0/24 がメトリック 200 で広告されていることを確かめてください。
+          en: |-
+            Set the IPv4 metric out of XR01 on CORE-B (GigabitEthernet0/0/0/2) to 200. Keep narrow metrics in the area (Level 1),
+            have only the backbone (Level 2) generate wide metrics, and commit.
+            Then display XR01's own LSP in detail, and check that 10.0.13.0/24 is advertised at Level 2 with metric 200.
+        want:
+          - router isis CORE address-family ipv4 unicast metric-style wide level 2
+          - - router isis CORE interface GigabitEthernet0/0/0/2 address-family ipv4 unicast metric 200
+            - router isis CORE interface GigabitEthernet0/0/0/2 address-family ipv4 unicast metric 200 level 2
+        forbid:
+          - router isis CORE address-family ipv4 unicast metric-style wide
+          - router isis CORE address-family ipv4 unicast metric-style wide level 1
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+data\w*\s+det\w*'
+            say: { ja: LSP を詳しく表示した, en: You displayed the LSPs in detail }
+            sayNg: { ja: LSP を詳しく(show isis database detail)表示していない, en: You did not display the LSPs in detail (show isis database detail) }
+        show:
+          - cmd: show isis database detail level 2 XR01.00-00
+            match: 'Metric: 200\s+IP-Extended 10\.0\.13\.0/24'
+            wait: 15
+            say: { ja: レベル 2 で 10.0.13.0/24 がワイド形式のメトリック 200 で広告されている, en: 10.0.13.0/24 is advertised at Level 2 with the wide metric 200 }
+            sayNg: { ja: レベル 2 の LSP に 10.0.13.0/24 がワイド形式のメトリック 200 で載っていない(ナローなら 63 に切り詰められる), en: The Level 2 LSP does not carry 10.0.13.0/24 with the wide metric 200 (narrow cuts it to 63) }
+        answer: |-
+          configure
+          router isis CORE
+           address-family ipv4 unicast
+            metric-style wide level 2
+            root
+          router isis CORE
+           interface GigabitEthernet0/0/0/2
+            address-family ipv4 unicast
+             metric 200
+             commit
+             end
+          show isis database detail XR01.00-00
+
+      - id: xr-m4-3
+        title: { ja: IPv6 を単一トポロジで運ぶ, en: Carry IPv6 in a single topology }
+        device: XR01
+        setupCommits:
+          - *isis-base
+          - label: CORE-B-300
+            lines: |-
+              router isis CORE
+               address-family ipv4 unicast
+                metric-style wide level 2
+               interface GigabitEthernet0/0/0/2
+                address-family ipv4 unicast
+                 metric 300
+        task:
+          ja: |-
+            IOS ルータと同じく、IPv6 を IPv4 と同じ 1 つのトポロジ(単一トポロジ)で運ぶようにします。CORE-B(GigabitEthernet0/0/0/2)の
+            IPv4 のメトリックは 300 です。IPv6 も同じ道を通るよう、CORE-B の IPv6 のメトリックも 300 にして commit してください。
+            その後、XR01 自身のレベル 2 の LSP を詳しく表示し、2001:db8:13::/64 がマルチトポロジの印(MT)なしにメトリック 300 で
+            載っていることを確かめてください。
+          en: |-
+            As on the IOS routers, carry IPv6 in the same single topology as IPv4. The IPv4 metric of CORE-B (GigabitEthernet0/0/0/2)
+            is 300. So that IPv6 takes the same path, set the IPv6 metric of CORE-B to 300 as well, and commit.
+            Then display XR01's own Level 2 LSP in detail, and check that 2001:db8:13::/64 is in it with metric 300 and without the
+            multi-topology mark (MT).
+        want:
+          - router isis CORE address-family ipv6 unicast single-topology
+          - - router isis CORE interface GigabitEthernet0/0/0/2 address-family ipv6 unicast metric 300
+            - router isis CORE interface GigabitEthernet0/0/0/2 address-family ipv6 unicast metric 300 level 2
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+data\w*\s+det\w*'
+            say: { ja: LSP を詳しく表示した, en: You displayed the LSPs in detail }
+            sayNg: { ja: LSP を詳しく(show isis database detail)表示していない, en: You did not display the LSPs in detail (show isis database detail) }
+        show:
+          - cmd: show isis database detail level 2 XR01.00-00
+            match: 'Metric: 300\s+IPv6 2001:db8:13::/64'
+            wait: 15
+            say: { ja: 2001:db8:13::/64 が単一トポロジの形(MT なし)でメトリック 300, en: 2001:db8:13::/64 is in the single-topology form (no MT) with metric 300 }
+            sayNg: { ja: 2001:db8:13::/64 が MT なしのメトリック 300 で載っていない, en: 2001:db8:13::/64 is not there without MT and with metric 300 }
+        answer: |-
+          configure
+          router isis CORE
+           address-family ipv6 unicast
+            single-topology
+            root
+          router isis CORE
+           interface GigabitEthernet0/0/0/2
+            address-family ipv6 unicast
+             metric 300
+             commit
+             end
+          show isis database detail level 2 XR01.00-00
+
+      - id: xr-m4-4
+        title: { ja: インターフェイスで IS-IS を動かす, en: Run IS-IS on an interface }
+        device: XR01
+        task:
+          ja: |-
+            同僚が書きかけた IS-IS(CORE)は、インターフェイスを並べただけで何もしていません。まず Loopback0 と CORE-A
+            (GigabitEthernet0/0/0/1)を動かします。どちらも IPv4 と IPv6 で IS-IS を動かし、CORE-A はポイントツーポイントのリンクで、
+            レベル 2 のハローだけを送るようにして commit してください。
+            その後、IS-IS のインターフェイスの一覧を表示し、CORE-A のレベル 1 が止まっていて(-)、2 つのアドレス ファミリが
+            動いていることを確かめてください。
+          en: |-
+            The IS-IS (CORE) that a colleague started only lists the interfaces and does nothing. Bring up Loopback0 and CORE-A
+            (GigabitEthernet0/0/0/1) first. Run IS-IS for IPv4 and IPv6 on both, make CORE-A a point-to-point link that sends only
+            Level 2 hellos, and commit.
+            Then display the list of IS-IS interfaces, and check that Level 1 is stopped on CORE-A (-) and that two address
+            families are running.
+        want:
+          - router isis CORE interface Loopback0 address-family ipv4 unicast
+          - router isis CORE interface Loopback0 address-family ipv6 unicast
+          - router isis CORE interface GigabitEthernet0/0/0/1 point-to-point
+          - router isis CORE interface GigabitEthernet0/0/0/1 circuit-type level-2-only
+          - router isis CORE interface GigabitEthernet0/0/0/1 address-family ipv4 unicast
+          - router isis CORE interface GigabitEthernet0/0/0/1 address-family ipv6 unicast
+        cmd:
+          - line: '^\s*(do\s+)?show\s+isis\s+int\w*\s+br\w*'
+            say: { ja: IS-IS のインターフェイスの一覧を表示した, en: You displayed the list of IS-IS interfaces }
+            sayNg: { ja: IS-IS のインターフェイスの一覧(show isis interface brief)を表示していない, en: You did not display the list of IS-IS interfaces (show isis interface brief) }
+        show:
+          - cmd: show isis interface brief
+            match: 'Gi0/0/0/1\s+Yes\s+-\s+\d+\s+2/2'
+            say: { ja: CORE-A はレベル 1 が止まり(-)、2 つのアドレス ファミリが動いている, en: "CORE-A has Level 1 stopped (-) and two address families running" }
+            sayNg: { ja: CORE-A がレベル 2 だけ・2 つのアドレス ファミリで動いていない, en: CORE-A is not running Level 2 only with two address families }
+          - cmd: show isis interface brief
+            match: 'Lo0\s+Yes\s+\d+\s+\d+\s+2/2'
+            say: { ja: Loopback0 で 2 つのアドレス ファミリが動いている, en: Loopback0 runs two address families }
+            sayNg: { ja: Loopback0 で 2 つのアドレス ファミリが動いていない, en: Loopback0 does not run two address families }
+          - cmd: show isis interface GigabitEthernet0/0/0/1
+            match: 'Media Type:\s+P2P'
+            say: { ja: CORE-A はポイントツーポイント, en: CORE-A is point-to-point }
+            sayNg: { ja: CORE-A がポイントツーポイントになっていない, en: CORE-A is not point-to-point }
+        answer: |-
+          configure
+          router isis CORE
+           interface Loopback0
+            address-family ipv4 unicast
+            address-family ipv6 unicast
+            root
+          router isis CORE
+           interface GigabitEthernet0/0/0/1
+            circuit-type level-2-only
+            point-to-point
+            address-family ipv4 unicast
+            address-family ipv6 unicast
+            commit
+            end
+          show isis interface brief
+
+      - id: xr-m4-5
+        title: { ja: ルート ポリシーでレベル 1 へリークする, en: Leak into Level 1 with a route policy }
+        device: XR01
+        setupCommits: [*isis-base]
+        task:
+          ja: |-
+            RT02 と RT03 のサービス ネットワーク(10.20.0.0/16・10.30.0.0/16 と 2001:db8:1020::/64・2001:db8:1030::/64)だけを、
+            レベル 2 からレベル 1 へリークします。4 つを 1 つの prefix-set SVC-NETS に入れ、route-policy LEAK-SVC で選び、
+            IPv4 と IPv6 の両方のアドレス ファミリで使って commit してください。
+            その後、LEAK-SVC がどこに付いているか(アタッチ ポイント)を表示して確かめてください。
+          en: |-
+            Leak only the service networks of RT02 and RT03 (10.20.0.0/16, 10.30.0.0/16, 2001:db8:1020::/64 and 2001:db8:1030::/64)
+            from Level 2 into Level 1. Put the four in one prefix-set SVC-NETS, select them with route-policy LEAK-SVC, use it in both
+            the IPv4 and the IPv6 address family, and commit.
+            Then display where LEAK-SVC is attached (its attach points), and check it.
+        want:
+          - - prefix-set SVC-NETS 10.20.0.0/16,
+            - prefix-set SVC-NETS 10.20.0.0/16
+          - - prefix-set SVC-NETS 10.30.0.0/16,
+            - prefix-set SVC-NETS 10.30.0.0/16
+          - - prefix-set SVC-NETS 2001:db8:1020::/64,
+            - prefix-set SVC-NETS 2001:db8:1020::/64
+          - - prefix-set SVC-NETS 2001:db8:1030::/64,
+            - prefix-set SVC-NETS 2001:db8:1030::/64
+          - route-policy LEAK-SVC if destination in SVC-NETS then pass
+          - router isis CORE address-family ipv4 unicast propagate level 2 into level 1 route-policy LEAK-SVC
+          - router isis CORE address-family ipv6 unicast propagate level 2 into level 1 route-policy LEAK-SVC
+        cmd:
+          - line: '^\s*(do\s+)?show\s+rpl\s+route-pol\w*\s+LEAK-SVC\s+att\w*'
+            say: { ja: LEAK-SVC のアタッチ ポイントを表示した, en: You displayed the attach points of LEAK-SVC }
+            sayNg: { ja: LEAK-SVC のアタッチ ポイント(show rpl route-policy LEAK-SVC attachpoints)を表示していない, en: You did not display the attach points of LEAK-SVC (show rpl route-policy LEAK-SVC attachpoints) }
+        show:
+          - cmd: show rpl route-policy LEAK-SVC attachpoints
+            match: 'CORE\s+IPv4/uni\s+Level-2\s+Level-1\s+LEAK-SVC'
+            say: { ja: IPv4 でレベル 2 からレベル 1 へのリーク(inter-area-propagate)に付いている, en: It is attached to the IPv4 leak from Level 2 to Level 1 (inter-area-propagate) }
+            sayNg: { ja: IPv4 のレベル 2 からレベル 1 へのリークに付いていない, en: It is not attached to the IPv4 leak from Level 2 to Level 1 }
+          - cmd: show rpl route-policy LEAK-SVC attachpoints
+            match: 'CORE\s+IPv6/uni\s+Level-2\s+Level-1\s+LEAK-SVC'
+            say: { ja: IPv6 でもレベル 2 からレベル 1 へのリークに付いている, en: It is attached to the IPv6 leak from Level 2 to Level 1 as well }
+            sayNg: { ja: IPv6 のレベル 2 からレベル 1 へのリークに付いていない, en: It is not attached to the IPv6 leak from Level 2 to Level 1 }
+        answer: |-
+          configure
+          prefix-set SVC-NETS
+            10.20.0.0/16,
+            10.30.0.0/16,
+            2001:db8:1020::/64,
+            2001:db8:1030::/64
+          end-set
+          route-policy LEAK-SVC
+            if destination in SVC-NETS then
+              pass
+            endif
+          end-policy
+          router isis CORE
+           address-family ipv4 unicast
+            propagate level 2 into level 1 route-policy LEAK-SVC
+            root
+          router isis CORE
+           address-family ipv6 unicast
+            propagate level 2 into level 1 route-policy LEAK-SVC
+            commit
+            end
+          show rpl route-policy LEAK-SVC attachpoints

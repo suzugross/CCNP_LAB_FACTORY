@@ -1,0 +1,29 @@
+# 素振り用ラボ(BL-289)。素振り台(games/cli-drill/)の IOS XR のお題を打つ相手の XRd 2 台を、常に起動しておく。
+# 問題ではない(CATALOG・パック・出題履歴には載せない)。お題を始めるたびに、その盤面の設定へ commit replace で入れ替わる
+# (topologies/xr_drill_live.py)。起こす= `python3 topologies/xr_drill_live.py up`。設計= problems/_drafts/CLI-DRILL-LIVE.design.md §5.12。
+# 試作(_POC-XRDRILLLIVE)から 2026-11-24 に正式化した。
+id: DRILL-XR-01
+title: "XR live CLI drill board"
+exam: TOOL
+topics: [iosxr, tutorial]
+difficulty: 0
+topology: generated
+access: ssh
+target_nodes: [XR1, XR2]
+points: 0
+image_family: iol
+node_image_families: { XR1: iosxr, XR2: iosxr }
+node_xr_platforms: { XR1: iosxrd, XR2: iosxrd }
+# 素振りで使う機器と順。お題の機器(打つ機器)を 1 台目に、相手の機器を 2 台目に置く
+drill_live_nodes: [XR1, XR2]
+lab:
+  positions: { XR1: [-300, 0], XR2: [300, 0] }
+  links:
+    # 線は、お題の盤面(学習ラボの結線)と口の名前が一致するものだけを、お題ごとに CML で通す(ほかは止める)。
+    # Gi0/0/0/0 同士= XRT-18 の PE1–P1(M15)・XRT-16 の PE1–PE2・XRT-17 の PE1–P1 の形
+    - { a: XR1, a_if: 3, b: XR2, b_if: 3 }
+    # Gi0/0/0/1 同士= XRT-16 の P1–PE2 の形
+    - { a: XR1, a_if: 4, b: XR2, b_if: 4 }
+    # ★XRd は機器に無い口の設定を「事前設定(interface preconfigure)」として黙って受け、running-config に出さない。
+    #   お題の盤面は Gi0/0/0/6 まで使うので、Gi0/0/0/7 まで作る(XRd は間の slot も定義される= Gi0/0/0/0〜7)
+    - { a: XR1, a_if: 10, b: XR2, b_if: 10 }

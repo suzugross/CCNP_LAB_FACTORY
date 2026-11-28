@@ -1,0 +1,371 @@
+# IOS XR の素振り台の練習: XR トラック M6(BGP)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= XRT-03 の XR01 の初めの設定(学習ラボのテンプレートから cli_drill.py が描く)。RT01〜RT04 はこの盤面に無いので
+# BGP のセッションは上がらない。確かめは設定と、相手が要らない表示に限る: 近隣の詳細・show bgp neighbor … configuration
+# (値ごとの出どころ)・show rpl … attachpoints・XR01 が自分で作るルート(再配送)の BGP テーブルの表示。
+# 値は学習ラボの課題(RT04 4.4.4.4 の update-source・ISP-OUT のプリペンド 3 回・ISP / ISP-AF の 1000 80)からずらしてある。
+# 確かめ方(want/forbid/cmd/show)は iosxr-m0m1.yml・iosxr-m15.yml と同じ。
+
+unit: { ja: M6, en: M6 }
+title: { ja: BGP, en: BGP }
+os: iosxr
+course: xr
+devices:
+  XR01: { problem: XRT-03, node: XR01 }
+topology: { problem: XRT-03 }
+
+sections:
+  - id: s1
+    title: { ja: 設定の組み立て, en: How the configuration is laid out }
+    page: 60-m6-bgp
+    drills:
+      - id: xr-m6-1
+        title: { ja: eBGP の近隣を足す, en: Add an eBGP neighbor }
+        device: XR01
+        setupCommits:
+          - label: CUST2-POLICIES
+            lines: |-
+              route-policy CUST2-IN
+                if destination in (198.51.102.0/24) then
+                  pass
+                endif
+              end-policy
+              route-policy SEND-ALL
+                pass
+              end-policy
+        task:
+          ja: |-
+            2 社目の顧客 10.0.15.2(AS 65202・説明 CUSTOMER-2)を近隣に足します。IPv4 ユニキャストで有効にし、着信に CUST2-IN、
+            発信に SEND-ALL(どちらも定義済み)を付けて commit してください。その後、この近隣の詳細を表示し、相手の AS とポリシーを確かめてください
+            (表示に出るまで数秒かかることがあります)。
+          en: |-
+            Add the second customer 10.0.15.2 (AS 65202, description CUSTOMER-2) as a neighbor. Enable it for IPv4 unicast, attach CUST2-IN
+            inbound and SEND-ALL outbound (both are defined), and commit. Then display the details of this neighbor, and check its AS and policies
+            (it can take a few seconds to show).
+        want:
+          - router bgp 65000 neighbor 10.0.15.2 remote-as 65202
+          - router bgp 65000 neighbor 10.0.15.2 description CUSTOMER-2
+          - router bgp 65000 neighbor 10.0.15.2 address-family ipv4 unicast route-policy CUST2-IN in
+          - router bgp 65000 neighbor 10.0.15.2 address-family ipv4 unicast route-policy SEND-ALL out
+        show:
+          - cmd: show bgp neighbor 10.0.15.2
+            match: 'Remote AS 65202, local AS 65000, external link'
+            wait: 30
+            say: { ja: 10.0.15.2 は AS 65202 の eBGP の近隣, en: 10.0.15.2 is an eBGP neighbor in AS 65202 }
+            sayNg: { ja: 10.0.15.2 が AS 65202 の近隣になっていない, en: 10.0.15.2 is not a neighbor in AS 65202 }
+          - cmd: show bgp neighbor 10.0.15.2
+            match: 'Policy for incoming advertisements is CUST2-IN'
+            wait: 30
+            say: { ja: IPv4 ユニキャストで有効になり、着信に CUST2-IN が付いている, en: It is enabled for IPv4 unicast with CUST2-IN inbound }
+            sayNg: { ja: IPv4 ユニキャストの着信に CUST2-IN が付いていない, en: CUST2-IN is not attached inbound for IPv4 unicast }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?neighbors?\s+10\.0\.15\.2\b'
+            say: { ja: 近隣の詳細を表示した, en: You displayed the details of the neighbor }
+            sayNg: { ja: 近隣の詳細(show bgp neighbor 10.0.15.2)を表示していない, en: You did not display the details of the neighbor (show bgp neighbor 10.0.15.2) }
+        answer: |-
+          configure
+          router bgp 65000
+           neighbor 10.0.15.2
+            remote-as 65202
+            description CUSTOMER-2
+            address-family ipv4 unicast
+             route-policy CUST2-IN in
+             route-policy SEND-ALL out
+             commit
+             end
+          show bgp neighbor 10.0.15.2
+
+  - id: s2
+    title: { ja: ループバック間の iBGP, en: iBGP between loopbacks }
+    page: 60-m6-bgp
+    drills:
+      - id: xr-m6-2
+        title: { ja: ループバックで張る iBGP の近隣, en: An iBGP neighbor over loopbacks }
+        device: XR01
+        task:
+          ja: |-
+            社内のルータ RT05 と、ループバックの間で iBGP を張ります。RT05 の Loopback0 は 5.5.5.5 です。近隣 5.5.5.5(AS 65000・説明 RT05)を足し、
+            XR01 の Loopback0 からセッションを開くようにします。IPv4 ユニキャストで有効にし、eBGP で学習したルートを XR01 自身をネクスト ホップにして
+            渡すようにして commit してください。その後、この近隣の設定を値ごとの出どころ付きで表示して確かめてください。
+          en: |-
+            Run iBGP with the internal router RT05 between the loopbacks. The Loopback0 of RT05 is 5.5.5.5. Add the neighbor 5.5.5.5 (AS 65000,
+            description RT05) and have XR01 open the session from its Loopback0. Enable it for IPv4 unicast, have XR01 pass the routes learned over
+            eBGP with itself as the next hop, and commit. Then display the configuration of this neighbor with the source of each value, and check it.
+        want:
+          - router bgp 65000 neighbor 5.5.5.5 remote-as 65000
+          - router bgp 65000 neighbor 5.5.5.5 update-source Loopback0
+          - router bgp 65000 neighbor 5.5.5.5 address-family ipv4 unicast next-hop-self
+        show:
+          - cmd: show bgp neighbor 5.5.5.5 configuration
+            match: 'update-source Loopback0\s+\[\]'
+            wait: 30
+            say: { ja: 5.5.5.5 は Loopback0 からセッションを開く, en: 5.5.5.5 is reached from Loopback0 }
+            sayNg: { ja: 5.5.5.5 の update-source が Loopback0 になっていない, en: The update-source of 5.5.5.5 is not Loopback0 }
+          - cmd: show bgp neighbor 5.5.5.5 configuration
+            match: 'next-hop-self\s+\[\]'
+            wait: 30
+            say: { ja: 5.5.5.5 へは XR01 自身をネクスト ホップにする, en: XR01 makes itself the next hop towards 5.5.5.5 }
+            sayNg: { ja: 5.5.5.5 の next-hop-self が無い, en: 5.5.5.5 has no next-hop-self }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+neighbors?\s+5\.5\.5\.5\s+conf\w*'
+            say: { ja: 近隣の設定を出どころ付きで表示した, en: You displayed the configuration of the neighbor with the sources }
+            sayNg: { ja: 近隣の設定(show bgp neighbor 5.5.5.5 configuration)を表示していない, en: You did not display the configuration of the neighbor (show bgp neighbor 5.5.5.5 configuration) }
+        answer: |-
+          configure
+          router bgp 65000
+           neighbor 5.5.5.5
+            remote-as 65000
+            description RT05
+            update-source Loopback0
+            address-family ipv4 unicast
+             next-hop-self
+             commit
+             end
+          show bgp neighbor 5.5.5.5 configuration
+
+  - id: s3
+    title: { ja: 再配送, en: Redistribution }
+    page: 60-m6-bgp
+    drills:
+      - id: xr-m6-3
+        title: { ja: つながっているルートのうち、ループバックだけを再配送する, en: Redistribute only the loopback of the connected routes }
+        device: XR01
+        task:
+          ja: |-
+            XR01 の直結のルートを BGP に再配送します。ただし入れるのは Loopback0 の 1.1.1.1/32 だけで、リンクのサブネットは入れません。
+            ポリシー LO0-ONLY を作って再配送に付け、commit してください。その後、BGP テーブルで 1.1.1.1/32 のオリジンと、
+            10.0.14.0/24 が無いことを確かめてください(BGP に入るまで数秒かかることがあります)。
+          en: |-
+            Redistribute the connected routes of XR01 into BGP. Bring in only 1.1.1.1/32 of Loopback0, not the link subnets.
+            Create the policy LO0-ONLY, attach it to the redistribution, and commit. Then check the origin of 1.1.1.1/32 in the BGP table,
+            and that 10.0.14.0/24 is not there (it can take a few seconds to reach BGP).
+        want:
+          - router bgp 65000 address-family ipv4 unicast redistribute connected route-policy LO0-ONLY
+        show:
+          - cmd: show bgp ipv4 unicast 1.1.1.1/32
+            match: 'Origin incomplete, metric 0, localpref 100, weight 32768, valid, redistributed'
+            wait: 60
+            say: { ja: 1.1.1.1/32 が再配送されて BGP にある(オリジン incomplete), en: 1.1.1.1/32 is in BGP as a redistributed route (origin incomplete) }
+            sayNg: { ja: 1.1.1.1/32 が再配送されていない, en: 1.1.1.1/32 is not redistributed }
+          - cmd: show bgp ipv4 unicast 10.0.14.0/24
+            match: 'Network not in table'
+            say: { ja: リンクのサブネット 10.0.14.0/24 は BGP に入っていない, en: The link subnet 10.0.14.0/24 is not in BGP }
+            sayNg: { ja: リンクのサブネット 10.0.14.0/24 が BGP に入っている, en: The link subnet 10.0.14.0/24 is in BGP }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?1\.1\.1\.1'
+            say: { ja: BGP テーブルで 1.1.1.1/32 を確かめた, en: You checked 1.1.1.1/32 in the BGP table }
+            sayNg: { ja: BGP テーブル(show bgp ipv4 unicast 1.1.1.1/32)で確かめていない, en: You did not check the BGP table (show bgp ipv4 unicast 1.1.1.1/32) }
+        answer: |-
+          configure
+          route-policy LO0-ONLY
+            if destination in (1.1.1.1/32) then
+              pass
+            endif
+          end-policy
+          router bgp 65000
+           address-family ipv4 unicast
+            redistribute connected route-policy LO0-ONLY
+            commit
+            end
+          show bgp ipv4 unicast 1.1.1.1/32
+          show bgp ipv4 unicast 10.0.14.0/24
+
+  - id: s4
+    title: { ja: プリペンドと、apply の罠, en: "Prepending, and a trap with apply" }
+    page: 60-m6-bgp
+    drills:
+      - id: xr-m6-4
+        title: { ja: apply を条件にしてプリペンドする, en: Prepend with apply as the condition }
+        device: XR01
+        setupCommits:
+          - label: ADV-OWN
+            lines: |-
+              prefix-set OWN
+                203.0.113.0/24
+              end-set
+              route-policy ADV-OWN
+                if destination in OWN then
+                  pass
+                endif
+              end-policy
+        task:
+          ja: |-
+            ISP-B(10.0.12.2)の発信に、ADV-OWN が受け入れるルートだけを、AS 65000 を 2 回多く付けて送るポリシー B-PREPEND を付けます。
+            ADV-OWN は写さずに再利用し、ADV-OWN が受け入れなかったルートは送りません(apply を条件に使います)。commit した後、
+            B-PREPEND がどこに付いているかを表示して確かめてください。
+          en: |-
+            Attach the policy B-PREPEND outbound to ISP-B (10.0.12.2). It sends only the routes that ADV-OWN accepts, with AS 65000 added twice more.
+            Reuse ADV-OWN without copying it, and do not send the routes that ADV-OWN did not accept (use apply as a condition). After the commit,
+            display where B-PREPEND is attached, and check it.
+        want:
+          - - route-policy B-PREPEND if apply ADV-OWN then prepend as-path own-as 2
+            - route-policy B-PREPEND if apply ADV-OWN then prepend as-path 65000 2   # 自分の AS 番号で書いてもよい(BL-291)
+          - router bgp 65000 neighbor 10.0.12.2 address-family ipv4 unicast route-policy B-PREPEND out
+        forbid:
+          - route-policy B-PREPEND apply ADV-OWN
+        show:
+          - cmd: show rpl route-policy B-PREPEND attachpoints
+            match: '10\.0\.12\.2\s+--\s+IPv4/uni\s+out\s+default\s+B-PREPEND'
+            say: { ja: B-PREPEND が ISP-B の発信に付いている, en: B-PREPEND is attached outbound to ISP-B }
+            sayNg: { ja: B-PREPEND が ISP-B の発信に付いていない, en: B-PREPEND is not attached outbound to ISP-B }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+rpl\s+route-policy\s+B-PREPEND\s+attach\w*'
+            say: { ja: B-PREPEND の付いている場所を表示した, en: You displayed where B-PREPEND is attached }
+            sayNg: { ja: B-PREPEND の付いている場所(show rpl route-policy B-PREPEND attachpoints)を表示していない, en: You did not display where B-PREPEND is attached (show rpl route-policy B-PREPEND attachpoints) }
+        altAnswers:   # 別の正しい書き方・略した語(xr_drill_live.py e2e --alt が実機で打って確かめる・BL-291)
+          - |-
+            configure
+            route-policy B-PREPEND
+              if apply ADV-OWN then
+                prepend as-path 65000 2
+              endif
+            end-policy
+            router bgp 65000
+             neighbor 10.0.12.2
+              address-family ipv4 unicast
+               route-policy B-PREPEND out
+               commit
+               end
+            sh rpl route-policy B-PREPEND att
+        answer: |-
+          configure
+          route-policy B-PREPEND
+            if apply ADV-OWN then
+              prepend as-path own-as 2
+            endif
+          end-policy
+          router bgp 65000
+           neighbor 10.0.12.2
+            address-family ipv4 unicast
+             route-policy B-PREPEND out
+             commit
+             end
+          show rpl route-policy B-PREPEND attachpoints
+
+  - id: s5
+    title: { ja: テンプレート, en: Templates }
+    page: 60-m6-bgp
+    drills:
+      - id: xr-m6-5
+        title: { ja: af-group と neighbor-group, en: An af-group and a neighbor-group }
+        device: XR01
+        task:
+          ja: |-
+            顧客に共通の設定を 1 か所に置きます。af-group CUST-AF(IPv4 ユニキャスト)に、eBGP へのコミュニティの送信と、受信プレフィックス数の
+            上限 200・75% での警告を入れます。neighbor-group CUSTOMERS の IPv4 ユニキャストが CUST-AF を使い、顧客 10.0.13.2 が CUSTOMERS を使うようにして
+            commit してください。その後、10.0.13.2 の設定を値ごとの出どころ付きで表示して確かめてください。
+          en: |-
+            Put the settings common to the customers in one place. In the af-group CUST-AF (IPv4 unicast), send communities to eBGP and set the
+            maximum of received prefixes to 200 with a warning at 75%. Have the IPv4 unicast of the neighbor-group CUSTOMERS use CUST-AF, have the
+            customer 10.0.13.2 use CUSTOMERS, and commit. Then display the configuration of 10.0.13.2 with the source of each value, and check it.
+        want:
+          - router bgp 65000 af-group CUST-AF address-family ipv4 unicast send-community-ebgp
+          - router bgp 65000 af-group CUST-AF address-family ipv4 unicast maximum-prefix 200 75
+          - router bgp 65000 neighbor-group CUSTOMERS address-family ipv4 unicast use af-group CUST-AF
+          - router bgp 65000 neighbor 10.0.13.2 use neighbor-group CUSTOMERS
+        forbid:
+          - router bgp 65000 neighbor 10.0.13.2 address-family ipv4 unicast maximum-prefix **
+          - router bgp 65000 neighbor 10.0.13.2 address-family ipv4 unicast send-community-ebgp
+        show:
+          - cmd: show bgp neighbor 10.0.13.2 configuration
+            match: 'maximum-prefix 200 75\s+\[n:CUSTOMERS\s+a:CUST-AF\s*\]'
+            wait: 30
+            say: { ja: 10.0.13.2 は上限を CUSTOMERS と CUST-AF から継承している, en: 10.0.13.2 inherits the maximum from CUSTOMERS and CUST-AF }
+            sayNg: { ja: 10.0.13.2 の上限が CUSTOMERS・CUST-AF からの継承になっていない, en: The maximum of 10.0.13.2 is not inherited from CUSTOMERS and CUST-AF }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+neighbors?\s+10\.0\.13\.2\s+conf\w*'
+            say: { ja: 近隣の設定を出どころ付きで表示した, en: You displayed the configuration of the neighbor with the sources }
+            sayNg: { ja: 近隣の設定(show bgp neighbor 10.0.13.2 configuration)を表示していない, en: You did not display the configuration of the neighbor (show bgp neighbor 10.0.13.2 configuration) }
+        answer: |-
+          configure
+          router bgp 65000
+           af-group CUST-AF address-family ipv4 unicast
+            send-community-ebgp
+            maximum-prefix 200 75
+            exit
+           neighbor-group CUSTOMERS
+            address-family ipv4 unicast
+             use af-group CUST-AF
+             exit
+            exit
+           neighbor 10.0.13.2
+            use neighbor-group CUSTOMERS
+            commit
+            end
+          show bgp neighbor 10.0.13.2 configuration
+
+      - id: xr-m6-6
+        title: { ja: session-group へ移し、近隣からは外す, en: Move settings to a session-group and remove them from the neighbor }
+        device: XR01
+        task:
+          ja: |-
+            社内の近隣に共通のセッションの設定を session-group IBGP に置きます。IBGP は相手の AS 65000 と、Loopback0 からセッションを開く設定を持ちます。
+            近隣 4.4.4.4 が IBGP を使うようにし、4.4.4.4 自身に書いてある相手の AS は外して commit してください(自身の値が残っていると、そちらが勝ちます)。
+            その後、4.4.4.4 の設定を値ごとの出どころ付きで表示して確かめてください。
+          en: |-
+            Put the session settings common to the internal neighbors in the session-group IBGP. IBGP holds the remote AS 65000 and opens the session
+            from Loopback0. Have the neighbor 4.4.4.4 use IBGP, remove the remote AS written on 4.4.4.4 itself, and commit (a value of its own would win).
+            Then display the configuration of 4.4.4.4 with the source of each value, and check it.
+        want:
+          - router bgp 65000 session-group IBGP remote-as 65000
+          - router bgp 65000 session-group IBGP update-source Loopback0
+          - router bgp 65000 neighbor 4.4.4.4 use session-group IBGP
+        forbid:
+          - router bgp 65000 neighbor 4.4.4.4 remote-as **
+          - router bgp 65000 neighbor 4.4.4.4 update-source **
+        show:
+          - cmd: show bgp neighbor 4.4.4.4 configuration
+            match: 'remote-as 65000\s+\[s:IBGP\]'
+            wait: 30
+            say: { ja: 4.4.4.4 は相手の AS を IBGP から継承している, en: 4.4.4.4 inherits the remote AS from IBGP }
+            sayNg: { ja: 4.4.4.4 の相手の AS が IBGP からの継承になっていない, en: The remote AS of 4.4.4.4 is not inherited from IBGP }
+          - cmd: show bgp neighbor 4.4.4.4 configuration
+            match: 'update-source Loopback0\s+\[s:IBGP\]'
+            wait: 30
+            say: { ja: 4.4.4.4 は update-source を IBGP から継承している, en: 4.4.4.4 inherits the update-source from IBGP }
+            sayNg: { ja: 4.4.4.4 の update-source が IBGP からの継承になっていない, en: The update-source of 4.4.4.4 is not inherited from IBGP }
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+neighbors?\s+4\.4\.4\.4\s+conf\w*'
+            say: { ja: 近隣の設定を出どころ付きで表示した, en: You displayed the configuration of the neighbor with the sources }
+            sayNg: { ja: 近隣の設定(show bgp neighbor 4.4.4.4 configuration)を表示していない, en: You did not display the configuration of the neighbor (show bgp neighbor 4.4.4.4 configuration) }
+        answer: |-
+          configure
+          router bgp 65000
+           session-group IBGP
+            remote-as 65000
+            update-source Loopback0
+            exit
+           neighbor 4.4.4.4
+            use session-group IBGP
+            no remote-as
+            commit
+            end
+          show bgp neighbor 4.4.4.4 configuration
+
+  - id: s6
+    title: { ja: パスの見方とコマンドの名前, en: "Looking at paths, and command names" }
+    page: 60-m6-bgp
+    drills:
+      - id: xr-m6-7
+        title: { ja: IOS の show を XR の名前で打つ, en: Type the IOS show commands with their XR names }
+        device: XR01
+        task:
+          ja: |-
+            IOS の show ip bgp summary・show ip bgp neighbors 10.0.11.2 にあたるものを IOS XR の名前で表示し、続けて、
+            IOS には無い「10.0.11.2 の設定を値ごとの出どころ付きで」表示してください。
+          en: |-
+            Display the IOS XR equivalents of show ip bgp summary and show ip bgp neighbors 10.0.11.2, and then the display that IOS does not have:
+            the configuration of 10.0.11.2 with the source of each value.
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?summ\w*'
+            say: { ja: BGP の summary を表示した, en: You displayed the BGP summary }
+            sayNg: { ja: BGP の summary(show bgp ipv4 unicast summary)を表示していない, en: You did not display the BGP summary (show bgp ipv4 unicast summary) }
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?neighbors?\s+10\.0\.11\.2\s*(\|.*)?$'
+            say: { ja: 近隣 10.0.11.2 の詳細を表示した, en: You displayed the details of the neighbor 10.0.11.2 }
+            sayNg: { ja: 近隣 10.0.11.2 の詳細(show bgp neighbor 10.0.11.2)を表示していない, en: You did not display the details of the neighbor 10.0.11.2 (show bgp neighbor 10.0.11.2) }
+          - line: '^\s*(do\s+)?show\s+bgp\s+neighbors?\s+10\.0\.11\.2\s+conf\w*'
+            say: { ja: 近隣の設定を出どころ付きで表示した, en: You displayed the configuration of the neighbor with the sources }
+            sayNg: { ja: 近隣の設定(show bgp neighbor 10.0.11.2 configuration)を表示していない, en: You did not display the configuration of the neighbor (show bgp neighbor 10.0.11.2 configuration) }
+        answer: |-
+          show bgp ipv4 unicast summary
+          show bgp neighbor 10.0.11.2 | include "Remote AS|olic"
+          show bgp neighbor 10.0.11.2 configuration
