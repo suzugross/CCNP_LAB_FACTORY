@@ -1,0 +1,77 @@
+#!/bin/bash
+# _POC-XRMIG SRV — RPKI のキャッシュ(RTR)と DNS64(Ubuntu 24.04)。BL-257 M16 の PoC。
+#   ens3 = 10.0.50.10/24・2001:db8:50::10/64(PE1 Gi0/0/0/3 の先)
+#   道具= stayrtr(手で書いた VRP を RTR で配る)・bind9(DNS64= 2001:db8:64::/96 で AAAA を合成)・tcpdump・jq・curl
+#   受け手の起動・VRP の中身は PoC の段で行う(stayrtr は入れるだけ・bind9 は DNS64 の設定まで)。
+set -e
+export DEBIAN_FRONTEND=noninteractive
+log() { echo "[$(date -Is)] $*"; }
+
+log "盤面の NIC と経路"
+cat > /etc/netplan/61-ccnp-inband.yaml <<'NP'
+network:
+  version: 2
+  ethernets:
+    ens3:
+      addresses: [10.0.50.10/24, "2001:db8:50::10/64"]
+      routes:
+        - to: 10.0.0.0/8
+          via: 10.0.50.1
+        - to: 100.64.0.0/10
+          via: 10.0.50.1
+        - to: 198.51.100.0/24
+          via: 10.0.50.1
+        - to: 203.0.113.0/24
+          via: 10.0.50.1
+        - to: 192.0.2.0/24
+          via: 10.0.50.1
+        - to: "2001:db8::/32"
+          via: "2001:db8:50::1"
+NP
+chmod 600 /etc/netplan/61-ccnp-inband.yaml
+netplan apply
+
+log "パッケージ"
+for i in 1 2 3; do
+  apt-get update -qq && apt-get install -y -qq bind9 bind9-dnsutils tcpdump jq curl && break
+  sleep 10
+done
+
+log "stayrtr {{ stayrtr_ver | default('0.6.4') }}"
+cd /tmp
+V={{ stayrtr_ver | default('0.6.4') }}
+for i in 1 2 3; do curl -fsSL -o stayrtr.deb "https://github.com/bgp/stayrtr/releases/download/v${V}/stayrtr_${V}_amd64.deb" && break; sleep 5; done
+dpkg -i stayrtr.deb || true
+systemctl disable --now stayrtr 2>/dev/null || true
+install -d -m 755 /etc/rpki-lab
+
+log "DNS64(bind9)"
+cat > /etc/bind/named.conf.options <<'NC'
+options {
+  directory "/var/cache/bind";
+  listen-on { any; };
+  listen-on-v6 { any; };
+  allow-query { any; };
+  recursion yes;
+  dnssec-validation no;
+  dns64 2001:db8:64::/96 {
+    clients { any; };
+  };
+};
+NC
+cat > /etc/bind/named.conf.local <<'NC'
+zone "lab.example" { type master; file "/etc/bind/db.lab.example"; };
+NC
+cat > /etc/bind/db.lab.example <<'DB'
+$TTL 60
+@       IN SOA ns.lab.example. root.lab.example. (1 60 60 600 60)
+@       IN NS  ns.lab.example.
+ns      IN A   10.0.50.10
+ns      IN AAAA 2001:db8:50::10
+www     IN A   203.0.113.1
+v4only  IN A   192.0.2.1
+dual    IN A   203.0.113.1
+dual    IN AAAA 2001:db8:101::2
+DB
+systemctl restart named || systemctl restart bind9
+log "完了"

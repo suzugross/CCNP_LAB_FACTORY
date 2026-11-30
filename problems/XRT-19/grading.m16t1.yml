@@ -1,0 +1,39 @@
+# 確認は poc/xr/gen_grading_xrt19.py で組んだ(中身を直したら組み直す)。道具= topologies/mig_probe.py。
+problem: XRT-19
+total_points: 100
+checks:
+- name: M16-1 H1 and CPE2 reach 203.0.113.1
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:H1:ping 203.0.113.1 repeat 2' --step 'show:CPE2:ping 203.0.113.1 repeat 2' --step 'show:H1:ping 203.0.113.1 repeat 5' --step 'show:CPE2:ping
+    203.0.113.1 repeat 5'
+  raw:
+  - regex: '== SHOW H1: ping\ 203\.0\.113\.1\ repeat\ 5\n(?:(?!== )[\s\S])*?Success rate is 100 percent'
+  - regex: '== SHOW CPE2: ping\ 203\.0\.113\.1\ repeat\ 5\n(?:(?!== )[\s\S])*?Success rate is 100 percent'
+  points: 40
+- name: M16-1 CGN1 translates to the pool and keeps no destination in the table
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:H1:ping 203.0.113.1 repeat 2' --step 'show:CPE2:ping 203.0.113.1 repeat 2' --step 'tcp:CPE2|203.0.113.1|23|15' --step 'sleep:4'
+    --step 'show:CGN1:show ip nat translations'
+  raw:
+  - regex: '== SHOW CGN1: show\ ip\ nat\ translations\n(?:(?!== )[\s\S])*?icmp\s+198\.51\.100\.(?:6[5-9]|7[0-8]):\d+\s+100\.64\.0\.11:\d+\s+---\s+---'
+  - regex: '== SHOW CGN1: show\ ip\ nat\ translations\n(?:(?!== )[\s\S])*?tcp\s+198\.51\.100\.(?:6[5-9]|7[0-8]):\d+\s+100\.64\.0\.12:\d+\s+---\s+---'
+  - not_regex: (?m)^(?:icmp|tcp|udp)\s+\S+\s+100\.64\.\d+\.\d+:\d+\s+(?!---)\S
+  points: 27
+- name: M16-1 CGN1 runs the CGN mode, pairs each subscriber with one address, and limits an address to 60 subscribers
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:CGN1:show running-config | include ip nat settings'
+  raw:
+  - regex: ip nat settings mode cgn
+  - regex: ip nat settings pap limit 60\b
+  points: 27
+- name: M16-1 The pool is advertised, and 100.64.0.0/10 is not
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:PE1:show bgp ipv4 unicast 198.51.100.64/28' --step 'show:X1:show ip bgp' --step 'show:PE1:show bgp ipv4 unicast'
+  raw:
+  - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ 198\.51\.100\.64/28\n(?:(?!== )[\s\S])*?10\.255\.0\.2'
+  - not_regex: 100\.64\.\d+\.\d+
+  points: 6

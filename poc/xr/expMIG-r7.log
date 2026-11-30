@@ -1,0 +1,201 @@
+
+######## 13:02:20 r7: IOS XE(X1)で検証(eBGP で X2 から受ける)。既定で Invalid が最良経路になるか
+terminal length 0
+X1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+X1(config)#
+ip route 10.0.50.0 255.255.255.0 10.0.101.1
+X1(config)#
+router bgp 65010
+X1(config-router)#
+bgp rpki server tcp 10.0.50.10 port 8282 refresh 60
+X1(config-router)#
+end
+X1#
+terminal length 0
+X1#
+show ip bgp rpki servers
+BGP SOVC neighbor is 10.0.50.10/8282 connected to port 8282
+Flags 64, Refresh time is 60, Serial number is 0, Session ID is 39500
+InQ has 0 messages, OutQ has 0 messages, formatted msg 1
+Session IO flags 3, Session flags 4008
+ Neighbor Statistics:
+  Prefixes 3
+  Connection attempts: 1
+  Connection failures: 0
+  Errors sent: 0
+  Errors received: 0
+
+Connection state is ESTAB, I/O status: 1, unread input bytes: 0            
+Connection is ECN Disabled, Mininum incoming TTL 0, Outgoing TTL 255
+Local host: 10.0.101.2, Local port: 53059
+Foreign host: 10.0.50.10, Foreign port: 8282
+Connection tableid (VRF): 0
+Maximum output segment queue size: 50
+
+Enqueued packets for retransmit: 0, input: 0  mis-ordered: 0 (0 bytes)
+
+Event Timers (current time is 0x199792):
+Timer          Starts    Wakeups            Next
+Retrans             2          0             0x0
+TimeWait            0          0             0x0
+AckHold             3          2             0x0
+SendWnd             0          0             0x0
+KeepAlive          10          0        0x19A556
+GiveUp              0          0             0x0
+PmtuAger            1          0        0x225796
+DeadWait            0          0             0x0
+Linger              0          0             0x0
+ProcessQ            0          0             0x0
+
+iss: 2023547290  snduna: 2023547299  sndnxt: 2023547299
+irs: 2380508250  rcvnxt: 2380508331
+
+sndwnd:  64256  scale:      7  maxrcvwnd:  16384
+rcvwnd:  16304  scale:      0  delrcvwnd:     80
+
+SRTT: 234 ms, RTTO: 2984 ms, RTV: 2750 ms, KRTT: 0 ms
+minRTT: 2 ms, maxRTT: 1000 ms, ACK hold: 200 ms
+uptime: 26558 ms, Sent idletime: 11476 ms, Receive idletime: 11476 ms 
+Status Flags: active open
+Option Flags: keepalive running, nagle, path mtu capable, 
+  SACK option permitted, win-scale
+IP Precedence value : 6
+Window update Optimisation : Enabled
+ACK Optimisation : Dynamic ACK Tuning Enabled
+
+Datagrams (max data segment is 1460 bytes):
+Peer MSS:       1460
+Rcvd: 10 (out of order: 0), with data: 2, total data bytes: 80
+Sent: 11 (retransmit: 0, fastretransmit: 0, partialack: 0, Second Congestion: 0), with data: 1, total data bytes: 8
+
+ Packets received in fast path: 0, fast processed: 0, slow path: 0
+ fast lock acquisition failures: 0, slow path: 0
+TCP Semaphore      0x727F2E69FA88  FREE 
+X1#
+show ip bgp rpki table
+3 BGP sovc network entries using 480 bytes of memory
+3 BGP sovc record entries using 96 bytes of memory
+
+Network              Maxlen  Origin-AS  Source  Neighbor
+192.0.2.0/24         25      65020      0       10.0.50.10/8282
+198.51.100.0/24      24      65000      0       10.0.50.10/8282
+203.0.113.0/24       24      65010      0       10.0.50.10/8282
+
+X1#
+show ip bgp
+BGP table version is 24, local router ID is 10.255.1.1
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal, 
+              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter, 
+              x best-external, a additional-path, c RIB-compressed, 
+              t secondary path, L long-lived-stale,
+Origin codes: i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+     Network          Next Hop            Metric LocPrf Weight Path
+N*    10.99.0.0/16     10.0.101.1                             0 65000 65020 i
+N*>                    10.0.112.2               0             0 65020 i
+V*    192.0.2.0        10.0.101.1                             0 65000 65020 i
+V*>                    10.0.112.2               0             0 65020 i
+V*>   192.0.2.128/25   10.0.112.2               0             0 65020 i
+V*                     10.0.101.1                             0 65000 65020 i
+I*    192.0.2.192/26   10.0.112.2               0             0 65020 i
+V*>   198.51.100.0     10.0.101.1                             0 65000 i
+V*                     10.0.112.2                             0 65020 65000 i
+I*    203.0.113.0      10.0.112.2               0             0 65020 i
+V*>                    0.0.0.0                  0         32768 i
+I*    203.0.113.128/25 10.0.112.2               0             0 65020 i
+X1#
+show ip bgp 203.0.113.128/25
+BGP routing table entry for 203.0.113.128/25, version 24
+Paths: (1 available, no best path)
+  Not advertised to any peer
+  Refresh Epoch 1
+  65020
+    10.0.112.2 from 10.0.112.2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 100, valid, external
+      path 727F2ECA2978 RPKI State invalid
+      rx pathid: 0, tx pathid: 0
+      Updated on Nov 30 2026 12:54:19 UTC
+X1#
+show ip bgp 192.0.2.192/26
+BGP routing table entry for 192.0.2.192/26, version 18
+Paths: (1 available, no best path)
+  Not advertised to any peer
+  Refresh Epoch 1
+  65020
+    10.0.112.2 from 10.0.112.2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 100, valid, external
+      path 727F2ECA2A98 RPKI State invalid
+      rx pathid: 0, tx pathid: 0
+      Updated on Nov 30 2026 12:54:19 UTC
+X1#
+show ip route 203.0.113.129
+Routing entry for 203.0.113.0/24
+  Known via "connected", distance 0, metric 0 (connected, via interface)
+  Advertised by bgp 65010
+  Routing Descriptor Blocks:
+  * directly connected, via Loopback1
+      Route metric is 0, traffic share count is 1
+X1#
+terminal length 0
+X1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+X1(config)#
+router bgp 65010
+X1(config-router)#
+bgp bestpath prefix-validate allow-invalid
+X1(config-router)#
+end
+X1#
+terminal length 0
+X1#
+show ip bgp
+BGP table version is 26, local router ID is 10.255.1.1
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal, 
+              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter, 
+              x best-external, a additional-path, c RIB-compressed, 
+              t secondary path, L long-lived-stale,
+Origin codes: i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+     Network          Next Hop            Metric LocPrf Weight Path
+N*    10.99.0.0/16     10.0.101.1                             0 65000 65020 i
+N*>                    10.0.112.2               0             0 65020 i
+V*    192.0.2.0        10.0.101.1                             0 65000 65020 i
+V*>                    10.0.112.2               0             0 65020 i
+V*>   192.0.2.128/25   10.0.112.2               0             0 65020 i
+V*                     10.0.101.1                             0 65000 65020 i
+I*>   192.0.2.192/26   10.0.112.2               0             0 65020 i
+V*>   198.51.100.0     10.0.101.1                             0 65000 i
+V*                     10.0.112.2                             0 65020 65000 i
+I*    203.0.113.0      10.0.112.2               0             0 65020 i
+V*>                    0.0.0.0                  0         32768 i
+I*>   203.0.113.128/25 10.0.112.2               0             0 65020 i
+X1#
+show ip bgp 203.0.113.128/25
+BGP routing table entry for 203.0.113.128/25, version 26
+Paths: (1 available, best #1, table default)
+  Advertised to update-groups:
+     6         
+  Refresh Epoch 1
+  65020
+    10.0.112.2 from 10.0.112.2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 100, valid, external, best
+      path 727F2ECA2978 RPKI State invalid
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 12:54:19 UTC
+X1#
+terminal length 0
+X1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+X1(config)#
+router bgp 65010
+X1(config-router)#
+no bgp bestpath prefix-validate allow-invalid
+X1(config-router)#
+end
+X1#

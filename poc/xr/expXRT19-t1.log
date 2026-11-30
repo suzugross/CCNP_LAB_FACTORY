@@ -1,0 +1,147 @@
+######## t1
+== SHOW H1: ping 203.0.113.1 repeat 3
+ping 203.0.113.1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+.!!
+Success rate is 66 percent (2/3), round-trip min/avg/max = 2/2/3 ms
+H1#
+== SHOW CPE2: ping 203.0.113.1 repeat 3
+ping 203.0.113.1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+...
+Success rate is 0 percent (0/3)
+CPE2#
+== TCP CPE2: telnet 203.0.113.1 23 (background, 20 s)
+== SHOW CGN1: show ip nat translations
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+tcp  198.51.100.1:12803    100.64.0.12:12803     ---                   ---
+icmp 198.51.100.1:1024     100.64.0.12:0         ---                   ---
+icmp 198.51.100.1:1025     100.64.0.11:1025      ---                   ---
+Total number of translations: 3
+
+CGN1#
+== SHOW CGN1: show ip nat statistics
+show ip nat statistics
+Total active translations: 2 (0 static, 2 dynamic; 2 extended)
+Outside interfaces:
+  GigabitEthernet2
+Inside interfaces: 
+  GigabitEthernet1
+Hits: 10  Misses: 2
+ Reserved port setting disabled provisioned no
+ Dynamic overload mapping configured: 1
+Expired translations: 0
+Dynamic mappings:
+-- Inside Source
+[Id: 1] access-list SUBSCRIBERS pool CGN-POOL refcount 2
+ pool CGN-POOL: id 1, netmask 255.255.255.240
+	start 198.51.100.1 end 198.51.100.14
+	type generic, total addresses 14, allocated 1 (7%), misses 0
+nat-limit statistics:
+ max entry: max allowed 0, used 0, missed 0
+In-to-out drops: 0  Out-to-in drops: 0
+Pool stats drop: 0  Mapping stats drop: 0
+Port block alloc fail: 0
+IP alias add fail: 0
+Limit entry add fail: 0
+CGN1#
+== SHOW CGN1: show ip nat bpa
+show ip nat bpa
+BPA not configured.
+
+CGN1#
+== SHOW CGN1: show running-config | include ip nat|198.51
+show running-config | include ip nat|198.51
+ ip nat inside
+ ip nat outside
+  network 198.51.100.0 mask 255.255.255.240
+ip route 198.51.100.0 255.255.255.240 Null0
+ip nat settings mode cgn
+no ip nat settings support mapping outside
+ip nat settings pap 
+ip nat pool CGN-POOL 198.51.100.1 198.51.100.14 prefix-length 28
+ip nat inside source list SUBSCRIBERS pool CGN-POOL overload
+CGN1#
+== SHOW X1: show users
+show users
+    Line       User       Host(s)              Idle       Location
+   2 vty 0                idle                 00:00:08 198.51.100.1
+*  3 vty 1     SUZUKI     idle                 00:00:00 10.1.10.3
+
+  Interface    User               Mode         Idle     Peer Address
+
+X1#
+== SHOW X1: show ip bgp | include 100.64
+show ip bgp | include 100.64
+X1#
+== SHOW X1: show ip bgp 198.51.100.0
+show ip bgp 198.51.100.0
+BGP routing table entry for 198.51.100.0/24, version 9
+Paths: (2 available, best #1, table default)
+  Advertised to update-groups:
+     1         
+  Refresh Epoch 1
+  65000, (aggregated by 65000 10.255.0.1)
+    10.0.101.1 from 10.0.101.1 (10.255.0.1)
+      Origin IGP, localpref 100, valid, external, atomic-aggregate, best
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 13:34:37 UTC
+  Refresh Epoch 1
+  65020 65000, (aggregated by 65000 10.255.0.1)
+    10.0.112.2 from 10.0.112.2 (10.255.2.2)
+      Origin IGP, localpref 100, valid, external, atomic-aggregate
+      rx pathid: 0, tx pathid: 0
+      Updated on Nov 30 2026 13:34:37 UTC
+X1#
+== SHOW PE1: show bgp ipv4 unicast 198.51.100.0/28
+show bgp ipv4 unicast 198.51.100.0/28
+Mon Nov 30 13:36:03.892 UTC
+BGP routing table entry for 198.51.100.0/28
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 23           23
+Last Modified: Nov 30 13:35:21.351 for 00:00:42
+Paths: (1 available, best #1)
+Advertisements of this net are suppressed by an aggregate.
+  Not advertised to any peer
+  Path #1: Received by speaker 0
+  Not advertised to any peer
+  Local
+    10.255.0.2 (metric 10) from 10.255.0.2 (10.255.0.2)
+      Origin IGP, metric 0, localpref 100, valid, internal, best, group-best
+      Received Path ID 0, Local Path ID 1, version 23
+RP/0/RP0/CPU0:PE1#
+== SHOW CPE1: show ip nat translations
+show ip nat translations
+Pro Inside global         Inside local          Outside local         Outside global
+icmp 100.64.0.11:1025     192.168.1.10:1        203.0.113.1:1         203.0.113.1:1025
+CPE1#
+######## t1b
+== SHOW CPE2: ping 203.0.113.1 repeat 5
+ping 203.0.113.1 repeat 5
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/1/2 ms
+CPE2#
+== SHOW H1: ping 203.0.113.1 repeat 5
+ping 203.0.113.1 repeat 5
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 2/3/6 ms
+H1#
+== SHOW CGN1: show ip nat translations
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+icmp 198.51.100.1:2        100.64.0.11:1024      ---                   ---
+tcp  198.51.100.1:12803    100.64.0.12:12803     ---                   ---
+icmp 198.51.100.1:1024     100.64.0.12:0         ---                   ---
+icmp 198.51.100.1:1        100.64.0.12:1         ---                   ---
+icmp 198.51.100.1:1025     100.64.0.11:1025      ---                   ---
+Total number of translations: 5
+
+CGN1#

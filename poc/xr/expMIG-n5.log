@@ -1,0 +1,67 @@
+
+######## 12:48:05 n5: MAP-T の BR(CGN1)
+terminal length 0
+CGN1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CGN1(config)#
+nat64 map-t domain 1
+CGN1(config-nat64-mapt)#
+default-mapping-rule 2001:db8:46::/64
+CGN1(config-nat64-mapt)#
+basic-mapping-rule
+CGN1(config-nat64-mapt-bmr)#
+ipv6-prefix 2001:db8:100::/56
+CGN1(config-nat64-mapt-bmr)#
+ipv4-prefix 198.51.100.32/28
+CGN1(config-nat64-mapt-bmr)#
+port-parameters share-ratio 1
+CGN1(config-nat64-mapt-bmr)#
+exit
+CGN1(config-nat64-mapt)#
+exit
+CGN1(config)#
+ip route 198.51.100.32 255.255.255.240 Null0
+CGN1(config)#
+ipv6 route 2001:db8:100::/56 2001:db8:a::30
+CGN1(config)#
+router bgp 65000
+CGN1(config-router)#
+address-family ipv4
+CGN1(config-router-af)#
+network 198.51.100.32 mask 255.255.255.240
+CGN1(config-router-af)#
+end
+CGN1#
+terminal length 0
+CGN1#
+show running-config | section map-t
+nat64 map-t domain 1
+ default-mapping-rule 2001:DB8:46::/64
+ basic-mapping-rule
+  ipv6-prefix 2001:DB8:100::/56
+  ipv4-prefix 198.51.100.32/28
+  port-parameters share-ratio 1
+CGN1#
+show nat64 map-t domain 1
+MAP-T Domain 1
+   Mode MAP
+   Default-mapping-rule
+      Ip-v6-prefix 2001:DB8:46::/64
+   Basic-mapping-rule
+      Ip-v6-prefix 2001:DB8:100::/56
+      Ip-v4-prefix 198.51.100.32/28
+      Port-parameters
+         Share-ratio 1   Contiguous-ports 1024   Start-port 1024
+         Share-ratio-bits 0   Contiguous-ports-bits 10   Port-offset-bits 6
+
+
+CGN1#
+show nat64 statistics | include MAP-T
+      MAP-T: 0
+      MAP-T: 0
+         MAP-T: 0
+         MAP-T: 0
+         MAP-T: 0
+         MAP-T: 0
+CGN1#

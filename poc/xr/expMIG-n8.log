@@ -1,0 +1,73 @@
+######## n8: IOL(CPE1)で CGN モード・PAP(CGN の役を IOL に置けるか)
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CPE1(config)#
+ip nat pool HOME 100.64.0.11 100.64.0.11 prefix-length 24
+CPE1(config)#
+no ip nat inside source list HOME-LAN interface Ethernet0/0 overload
+%Dynamic mapping in use, cannot remove
+CPE1(config)#
+ip nat inside source list HOME-LAN pool HOME overload
+%Dynamic mapping in use, cannot change
+CPE1(config)#
+ip nat settings mode cgn
+                      ^
+% Invalid input detected at '^' marker.
+
+CPE1(config)#
+no ip nat settings support mapping outside
+                         ^
+% Invalid input detected at '^' marker.
+
+CPE1(config)#
+ip nat settings pap
+                      ^
+% Invalid input detected at '^' marker.
+
+CPE1(config)#
+end
+CPE1#
+show running-config | include ip nat
+ ip nat outside
+ ip nat inside
+ip nat pool HOME 100.64.0.11 100.64.0.11 prefix-length 24
+ip nat inside source list HOME-LAN interface Ethernet0/0 overload
+CPE1#
+terminal length 0
+H1#
+ping 203.0.113.1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 2/2/2 ms
+H1#
+terminal length 0
+CPE1#
+show ip nat translations
+Pro Inside global         Inside local          Outside local         Outside global
+icmp 100.64.0.11:1024     192.168.1.10:5        203.0.113.1:5         203.0.113.1:1024
+tcp 100.64.0.11:4098      192.168.1.10:13316    203.0.113.1:23        203.0.113.1:23
+tcp 100.64.0.11:4097      192.168.1.10:24578    203.0.113.1:23        203.0.113.1:23
+CPE1#
+show ip nat bpa
+                 ^
+% Invalid input detected at '^' marker.
+
+CPE1#
+show ip nat statistics
+Total active translations: 3 (0 static, 3 dynamic; 3 extended)
+Outside interfaces:
+  Ethernet0/0
+Inside interfaces: 
+  Ethernet0/1
+Hits: 215  Misses: 0
+CEF Translated packets: 215, CEF Punted packets: 4
+ Reserved port setting disabled provisioned no
+ Dynamic overload mapping configured: 1
+Expired translations: 14
+Dynamic mappings:
+-- Inside Source
+[Id: 1] access-list HOME-LAN interface Ethernet0/0 refcount 3
+nat-limit statistics:
+ max entry: max allowed 0, used 0, missed 0
+CPE1#

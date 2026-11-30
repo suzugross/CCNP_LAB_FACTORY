@@ -1,0 +1,95 @@
+
+######## 12:53:42 r0: stayrtr に VRP を渡して起動(RTR 8282/tcp)
+$ sudo tee /etc/rpki-lab/vrps.json >/dev/null <<'J'
+{"metadata":{"buildtime":"2026-11-30T00:00:00Z"},"roas":[
+ {"prefix":"203.0.113.0/24","maxLength":24,"asn":"AS65010"},
+ {"prefix":"192.0.2.0/24","maxLength":25,"asn":"AS65020"},
+ {"prefix":"198.51.100.0/24","maxLength":24,"asn":"AS65000"}
+]}
+J
+[rc=0]
+$ sudo pkill stayrtr; true
+[rc=0]
+$ sudo bash -c 'setsid nohup stayrtr -cache /etc/rpki-lab/vrps.json -bind :8282 -checktime=false -refresh 30 > /var/log/stayrtr.log 2>&1 < /dev/null &'; sleep 3; ss -ltnp | grep 8282; tail -5 /var/log/stayrtr.log
+LISTEN 0      4096                                   *:8282            *:*    users:(("stayrtr",pid=2929,fd=7))                     
+time="2026-11-30T12:53:43Z" level=info msg="New update (3 uniques, 3 total prefixes, 0 router keys)."
+time="2026-11-30T12:53:43Z" level=info msg="Update added, new serial 0"
+time="2026-11-30T12:53:43Z" level=info msg="StayRTR Server started (sessionID:39600, refresh:3600, retry:600, expire:7200)"
+time="2026-11-30T12:53:43Z" level=info msg="StayRTR Server v0.6.4 binding to :8282"
+[rc=0]
+
+######## 12:53:46 r1: 試験の経路(X2= AS 65020 が出す)。VRP= 203.0.113.0/24 AS65010 max 24・192.0.2.0/24 AS65020 max 25
+terminal length 0
+X2#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+X2(config)#
+ip route 192.0.2.128 255.255.255.128 Null0
+X2(config)#
+ip route 192.0.2.192 255.255.255.192 Null0
+X2(config)#
+ip route 203.0.113.0 255.255.255.0 Null0
+X2(config)#
+ip route 203.0.113.128 255.255.255.128 Null0
+X2(config)#
+ip route 10.99.0.0 255.255.0.0 Null0
+X2(config)#
+router bgp 65020
+X2(config-router)#
+address-family ipv4
+X2(config-router-af)#
+network 192.0.2.128 mask 255.255.255.128
+X2(config-router-af)#
+network 192.0.2.192 mask 255.255.255.192
+X2(config-router-af)#
+network 203.0.113.0
+X2(config-router-af)#
+network 203.0.113.128 mask 255.255.255.128
+X2(config-router-af)#
+network 10.99.0.0 mask 255.255.0.0
+X2(config-router-af)#
+end
+X2#
+terminal length 0
+Mon Nov 30 12:54:15.451 UTC
+RP/0/RP0/CPU0:PE1#
+show bgp ipv4 unicast
+Mon Nov 30 12:54:15.861 UTC
+BGP router identifier 10.255.0.1, local AS number 65000
+BGP generic scan interval 60 secs
+Non-stop routing is enabled
+BGP table state: Active
+Table ID: 0xe0000000   RD version: 16
+BGP main routing table version 16
+BGP NSR Initial initsync version 6 (Reached)
+BGP NSR/ISSU Sync-Group versions 0/0
+BGP scan interval 60 secs
+
+Status codes: s suppressed, d damped, h history, * valid, > best
+              i - internal, r RIB-failure, S stale, N Nexthop-discard
+Origin codes: i - IGP, e - EGP, ? - incomplete
+   Network            Next Hop            Metric LocPrf Weight Path
+*  192.0.2.0/24       10.0.101.2                             0 65010 65020 i
+*>                    10.0.102.2               0             0 65020 i
+*> 192.0.2.128/25     10.0.102.2               0             0 65020 i
+*> 198.51.100.0/24    0.0.0.0                            32768 i
+s>i198.51.100.0/28    10.255.0.2               0    100      0 i
+s>i198.51.100.16/28   10.255.0.2               0    100      0 i
+s>i198.51.100.32/27   10.255.0.2               0    100      0 i
+*> 203.0.113.0/24     10.0.101.2               0             0 65010 i
+*                     10.0.102.2                             0 65020 65010 i
+
+Processed 7 prefixes, 9 paths
+RP/0/RP0/CPU0:PE1#
+show route ipv4 203.0.113.129
+Mon Nov 30 12:54:16.262 UTC
+
+Routing entry for 203.0.113.0/24
+  Known via "bgp 65000", distance 20, metric 0
+  Tag 65010, type external
+  Installed Nov 30 12:38:05.461 for 00:16:10
+  Routing Descriptor Blocks
+    10.0.101.2, from 10.0.101.2, BGP external
+      Route metric is 0, Wt is 1
+  No advertising protos. 
+RP/0/RP0/CPU0:PE1#

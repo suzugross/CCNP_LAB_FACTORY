@@ -1,0 +1,630 @@
+######## XRT-19 v2 解いた後の記録
+== SHOW CGN1: show running-config | include ip nat
+show running-config | include ip nat
+ ip nat inside
+ ip nat outside
+ip nat settings mode cgn
+no ip nat settings support mapping outside
+ip nat settings pap limit 60 
+ip nat pool CGN-POOL 198.51.100.65 198.51.100.78 prefix-length 28
+ip nat inside source list SUBSCRIBERS pool CGN-POOL overload
+CGN1#
+== SHOW H1: ping 203.0.113.1 repeat 5
+ping 203.0.113.1 repeat 5
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 2/2/3 ms
+H1#
+== SHOW CPE2: ping 203.0.113.1 repeat 5
+ping 203.0.113.1 repeat 5
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/1/2 ms
+CPE2#
+== TCP CPE2: telnet 203.0.113.1 23 (background, 20 s)
+== SHOW CGN1: show ip nat translations
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+icmp 198.51.100.65:15      100.64.0.12:15        ---                   ---
+icmp 198.51.100.65:1024    100.64.0.11:1024      ---                   ---
+tcp  198.51.100.65:22531   100.64.0.12:22531     ---                   ---
+Total number of translations: 3
+
+CGN1#
+== SHOW X1: show users
+show users
+    Line       User       Host(s)              Idle       Location
+   2 vty 0                idle                 00:00:05 198.51.100.65
+*  3 vty 1     SUZUKI     idle                 00:00:00 10.1.10.3
+
+  Interface    User               Mode         Idle     Peer Address
+
+X1#
+== SHOW X1: show ip bgp 198.51.100.0
+show ip bgp 198.51.100.0
+BGP routing table entry for 198.51.100.0/24, version 8
+Paths: (2 available, best #2, table default)
+  Advertised to update-groups:
+     1         
+  Refresh Epoch 1
+  65020 65000, (aggregated by 65000 10.255.0.1)
+    10.0.112.2 from 10.0.112.2 (10.255.2.2)
+      Origin IGP, localpref 100, valid, external, atomic-aggregate
+      rx pathid: 0, tx pathid: 0
+      Updated on Nov 30 2026 15:06:25 UTC
+  Refresh Epoch 1
+  65000, (aggregated by 65000 10.255.0.1)
+    10.0.101.1 from 10.0.101.1 (10.255.0.1)
+      Origin IGP, localpref 100, valid, external, atomic-aggregate, best
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 15:06:25 UTC
+X1#
+== SHOW X1: show ip bgp | include 100.64
+show ip bgp | include 100.64
+X1#
+== SHOW PE1: show bgp ipv4 unicast 198.51.100.64/28
+show bgp ipv4 unicast 198.51.100.64/28
+Mon Nov 30 15:17:14.968 UTC
+BGP routing table entry for 198.51.100.64/28
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 47           47
+Last Modified: Nov 30 15:09:40.351 for 00:07:34
+Paths: (1 available, best #1)
+Advertisements of this net are suppressed by an aggregate.
+  Not advertised to any peer
+  Path #1: Received by speaker 0
+  Not advertised to any peer
+  Local
+    10.255.0.2 (metric 10) from 10.255.0.2 (10.255.0.2)
+      Origin IGP, metric 0, localpref 100, valid, internal, best, group-best
+      Received Path ID 0, Local Path ID 1, version 47
+      Extended community: VALIDITY:0 
+      Origin-AS validity: valid (iBGP signalled)
+RP/0/RP0/CPU0:PE1#
+== SHOW CGN1: show isis neighbors
+show isis neighbors
+
+Tag CORE:
+System Id       Type Interface     IP Address      State Holdtime Circuit Id
+PE1             L2   Gi2           10.0.12.1       UP    29       00
+CGN1#
+== SHOW XLAT1: show nat64 prefix stateful global
+show nat64 prefix stateful global
+
+Global Stateful Prefix: is valid, 2001:DB8:64::/96
+
+IFs Using Global Prefix
+
+   Gi1
+   Gi2
+
+
+XLAT1#
+== SHOW XLAT1: show running-config | section ipv6 access-list
+show running-config | section ipv6 access-list
+ipv6 access-list NAT64-SRC
+ sequence 10 permit ipv6 host 2001:DB8:B::20 any
+XLAT1#
+== SHOW V6H: ping www.lab.example repeat 5
+ping www.lab.example repeat 5
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:64::CB00:7101, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/3/7 ms
+V6H#
+== SHOW CE6: ping 2001:db8:64::cb00:7101 repeat 5
+ping 2001:db8:64::cb00:7101 repeat 5
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:64::CB00:7101, timeout is 2 seconds:
+.....
+Success rate is 0 percent (0/5)
+CE6#
+== TCP V6H: telnet www.lab.example 23 (background, 15 s)
+== SHOW XLAT1: show nat64 translations
+show nat64 translations
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+tcp    203.0.113.1:23        [2001:db8:64::cb00:7101]:23                     
+       198.51.100.81:15874   [2001:db8:b::20]:15874                          
+icmp   203.0.113.1:5422      [2001:db8:64::cb00:7101]:5422                   
+       198.51.100.81:5422    [2001:db8:b::20]:5422                           
+
+Total number of translations: 2
+
+XLAT1#
+== SHOW X1: show users
+show users
+    Line       User       Host(s)              Idle       Location
+   2 vty 0                idle                 00:00:05 198.51.100.81
+*  3 vty 1     SUZUKI     idle                 00:00:00 10.1.10.3
+
+  Interface    User               Mode         Idle     Peer Address
+
+X1#
+== SHOW PE1: show bgp ipv4 unicast 198.51.100.80/28
+show bgp ipv4 unicast 198.51.100.80/28
+Mon Nov 30 15:17:41.389 UTC
+BGP routing table entry for 198.51.100.80/28
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 50           50
+Last Modified: Nov 30 15:09:44.351 for 00:07:57
+Paths: (1 available, best #1)
+Advertisements of this net are suppressed by an aggregate.
+  Not advertised to any peer
+  Path #1: Received by speaker 0
+  Not advertised to any peer
+  Local
+    10.255.0.3 (metric 10) from 10.255.0.3 (10.255.0.3)
+      Origin IGP, metric 0, localpref 100, valid, internal, best, group-best
+      Received Path ID 0, Local Path ID 1, version 50
+      Extended community: VALIDITY:0 
+      Origin-AS validity: valid (iBGP signalled)
+RP/0/RP0/CPU0:PE1#
+== SHOW V6H: ping 2001:db8:50::10
+ping 2001:db8:50::10
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:50::10, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 2/8/32 ms
+V6H#
+== SHOW XLAT1: show nat64 map-t domain 1
+show nat64 map-t domain 1
+MAP-T Domain 1
+   Mode MAP
+   Default-mapping-rule
+      Ip-v6-prefix 2001:DB8:4646::/64
+   Basic-mapping-rule
+      Ip-v6-prefix 2001:DB8:200::/57
+      Ip-v4-prefix 198.51.100.96/28
+      Port-parameters
+         Share-ratio 8   Contiguous-ports 128   Start-port 1024
+         Share-ratio-bits 3   Contiguous-ports-bits 7   Port-offset-bits 6
+
+
+XLAT1#
+== SHOW CE6: clear ipv6 access-list MAP-COUNT
+clear ipv6 access-list MAP-COUNT
+CE6#
+== TCP X1: telnet 198.51.100.101 5510 (background, 12 s)
+== SHOW CE6: show ipv6 access-list MAP-COUNT
+show ipv6 access-list MAP-COUNT
+IPv6 access list MAP-COUNT
+    permit tcp any host 2001:DB8:200:2B:0:C633:6465:3 (3 matches) sequence 1
+    permit udp any host 2001:DB8:200:2B:0:C633:6465:3 sequence 2
+    permit ipv6 any 2001:DB8:200::/57 sequence 3
+    permit tcp any host 2001:DB8:100:1F:0:C633:6421:F sequence 13
+    permit udp any host 2001:DB8:100:1F:0:C633:6421:F sequence 23
+    permit ipv6 any 2001:DB8:100::/56 sequence 33
+    permit ipv6 any any (1 match) sequence 43
+CE6#
+== SHOW CE6: clear ipv6 access-list MAP-COUNT
+clear ipv6 access-list MAP-COUNT
+CE6#
+== TCP X1: telnet 198.51.100.101 6000 (background, 12 s)
+== SHOW CE6: show ipv6 access-list MAP-COUNT
+show ipv6 access-list MAP-COUNT
+IPv6 access list MAP-COUNT
+    permit tcp any host 2001:DB8:200:2B:0:C633:6465:3 sequence 1
+    permit udp any host 2001:DB8:200:2B:0:C633:6465:3 sequence 2
+    permit ipv6 any 2001:DB8:200::/57 (3 matches) sequence 3
+    permit tcp any host 2001:DB8:100:1F:0:C633:6421:F sequence 13
+    permit udp any host 2001:DB8:100:1F:0:C633:6421:F sequence 23
+    permit ipv6 any 2001:DB8:100::/56 sequence 33
+    permit ipv6 any any (1 match) sequence 43
+CE6#
+== SHOW XLAT1: show ip route 198.51.100.101
+show ip route 198.51.100.101
+Routing entry for 198.51.100.96/28
+  Known via "static", distance 1, metric 0
+  Routing Descriptor Blocks:
+  * 128.0.1.0, via NVI0
+      Route metric is 0, traffic share count is 1
+XLAT1#
+== SHOW PE1: show bgp rpki server summary
+show bgp rpki server summary
+Mon Nov 30 15:18:11.739 UTC
+
+Hostname/Address	Transport	State		Time		ROAs (IPv4/IPv6)
+10.0.50.10		TCP:8282	ESTAB		00:09:11	3/1
+
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp rpki server 10.0.50.10
+show bgp rpki server 10.0.50.10
+Mon Nov 30 15:18:13.452 UTC
+
+RPKI Cache-Server 10.0.50.10
+  Identifier: 0
+  Transport: TCP port 8282
+  Bind source: (not configured)
+  Connect state: ESTAB
+  Conn attempts: 1
+  Total byte RX: 292
+  Total byte TX: 116
+RPKI-RTR protocol information
+  Serial number: 0
+  Cache nonce: 0x642F
+  Protocol state: DATA_END
+  Refresh  time: 60 seconds
+  Response time: 30 seconds
+  Purge time:    300 seconds
+  Protocol exchange
+    ROAs announced:      3 IPv4	      1 IPv6
+    ROAs withdrawn:      0 IPv4	      0 IPv6
+    Error Reports :      0 sent	      0 rcvd
+
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp origin-as validity
+show bgp origin-as validity
+Mon Nov 30 15:18:15.263 UTC
+BGP router identifier 10.255.0.1, local AS number 65000
+BGP generic scan interval 60 secs
+Non-stop routing is enabled
+BGP table state: Active
+Table ID: 0xe0000000   RD version: 50
+BGP main routing table version 50
+BGP NSR Initial initsync version 12 (Reached)
+BGP NSR/ISSU Sync-Group versions 0/0
+BGP scan interval 60 secs
+
+Status codes: s suppressed, d damped, h history, * valid, > best
+              i - internal, r RIB-failure, S stale, N Nexthop-discard
+Origin codes: i - IGP, e - EGP, ? - incomplete
+Origin-AS validation codes: V valid, I invalid, N not-found, D disabled
+    Network            Next Hop            Metric LocPrf Weight Path
+N*> 10.99.0.0/16       10.0.101.2                             0 65010 65020 i
+N*                     10.0.102.2               0     80      0 65020 i
+V*  192.0.2.0/24       10.0.101.2                             0 65010 65020 i
+V*>                    10.0.102.2               0             0 65020 i
+V*  192.0.2.128/25     10.0.101.2                             0 65010 65020 i
+V*>                    10.0.102.2               0             0 65020 i
+I*  192.0.2.192/26     10.0.101.2                             0 65010 65020 i
+ *> 198.51.100.0/24    0.0.0.0                            32768 i
+Vs>i198.51.100.32/27   10.255.0.3               0    100      0 i
+Vs>i198.51.100.64/28   10.255.0.2               0    100      0 i
+Vs>i198.51.100.80/28   10.255.0.3               0    100      0 i
+Vs>i198.51.100.96/27   10.255.0.3               0    100      0 i
+V*> 203.0.113.0/24     10.0.101.2               0             0 65010 i
+V*                     10.0.102.2                             0 65020 65010 i
+I*  203.0.113.128/25   10.0.101.2                             0 65010 65020 i
+
+Processed 11 prefixes, 15 paths
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp ipv4 unicast 203.0.113.128/25
+show bgp ipv4 unicast 203.0.113.128/25
+Mon Nov 30 15:18:17.004 UTC
+BGP routing table entry for 203.0.113.128/25
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 40           40
+Last Modified: Nov 30 15:09:05.351 for 00:09:11
+Paths: (1 available, no best path)
+  Not advertised to any peer
+  Path #1: Received by speaker 0
+  Not advertised to any peer
+  65010 65020
+    10.0.101.2 from 10.0.101.2 (10.255.1.1)
+      Origin IGP, localpref 100, valid, external
+      Received Path ID 0, Local Path ID 0, version 0
+      Origin-AS validity: invalid
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: ping 203.0.113.129 count 5
+ping 203.0.113.129 count 5
+Mon Nov 30 15:18:18.706 UTC
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 203.0.113.129 timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/1/2 ms
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp ipv4 unicast 10.99.0.0/16
+show bgp ipv4 unicast 10.99.0.0/16
+Mon Nov 30 15:18:20.590 UTC
+BGP routing table entry for 10.99.0.0/16
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 46           46
+Last Modified: Nov 30 15:09:10.351 for 00:09:10
+Paths: (2 available, best #1)
+  Advertised IPv4 Unicast paths to update-groups (with more than one peer):
+    0.1 0.3 
+  Path #1: Received by speaker 0
+  Advertised IPv4 Unicast paths to update-groups (with more than one peer):
+    0.1 0.3 
+  65010 65020
+    10.0.101.2 from 10.0.101.2 (10.255.1.1)
+      Origin IGP, localpref 100, valid, external, best, group-best
+      Received Path ID 0, Local Path ID 1, version 46
+      Origin-AS validity: not-found
+  Path #2: Received by speaker 0
+  Not advertised to any peer
+  65020
+    10.0.102.2 from 10.0.102.2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 80, valid, external, group-best
+      Received Path ID 0, Local Path ID 0, version 0
+      Origin-AS validity: not-found
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show running-config route-policy X2-IN
+show running-config route-policy X2-IN
+Mon Nov 30 15:18:22.212 UTC
+route-policy X2-IN
+  if validation-state is invalid then
+    drop
+  elseif validation-state is not-found then
+    set local-preference 80
+  endif
+  pass
+end-policy
+!
+
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp ipv4 unicast neighbors 10.0.102.2 routes
+show bgp ipv4 unicast neighbors 10.0.102.2 routes
+Mon Nov 30 15:18:23.987 UTC
+BGP router identifier 10.255.0.1, local AS number 65000
+BGP generic scan interval 60 secs
+Non-stop routing is enabled
+BGP table state: Active
+Table ID: 0xe0000000   RD version: 50
+BGP main routing table version 50
+BGP NSR Initial initsync version 12 (Reached)
+BGP NSR/ISSU Sync-Group versions 0/0
+BGP scan interval 60 secs
+
+Status codes: s suppressed, d damped, h history, * valid, > best
+              i - internal, r RIB-failure, S stale, N Nexthop-discard
+Origin codes: i - IGP, e - EGP, ? - incomplete
+   Network            Next Hop            Metric LocPrf Weight Path
+*  10.99.0.0/16       10.0.102.2               0     80      0 65020 i
+*> 192.0.2.0/24       10.0.102.2               0             0 65020 i
+*> 192.0.2.128/25     10.0.102.2               0             0 65020 i
+*  203.0.113.0/24     10.0.102.2                             0 65020 65010 i
+
+Processed 4 prefixes, 4 paths
+RP/0/RP0/CPU0:PE1#
+== SHOW CGN1: show ip bgp
+show ip bgp
+BGP table version is 16, local router ID is 10.255.0.2
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal, 
+              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter, 
+              x best-external, a additional-path, c RIB-compressed, 
+              t secondary path, L long-lived-stale,
+Origin codes: i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+     Network          Next Hop            Metric LocPrf Weight Path
+N*>i  10.99.0.0/16     10.255.0.1                    100      0 65010 65020 i
+V*>i  192.0.2.0        10.255.0.1               0    100      0 65020 i
+V*>i  192.0.2.128/25   10.255.0.1               0    100      0 65020 i
+N*>i  198.51.100.0     10.255.0.1                    100      0 i
+V*>   198.51.100.64/28 0.0.0.0                  0         32768 i
+V*>i  203.0.113.0      10.255.0.1               0    100      0 65010 i
+CGN1#
+== SHOW CGN1: show ip bgp 192.0.2.0/24
+show ip bgp 192.0.2.0/24
+BGP routing table entry for 192.0.2.0/24, version 12
+Paths: (1 available, best #1, table default)
+  Not advertised to any peer
+  Refresh Epoch 1
+  65020
+    10.255.0.1 (metric 10) from 10.255.0.1 (10.255.0.1)
+      Origin IGP, metric 0, localpref 100, valid, internal, best
+      Extended Community: 0x4300:0:0
+      path 7E279564D6A8 RPKI State valid
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 15:09:09 UTC
+CGN1#
+== SHOW XLAT1: show ip bgp
+show ip bgp
+BGP table version is 18, local router ID is 10.255.0.3
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal, 
+              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter, 
+              x best-external, a additional-path, c RIB-compressed, 
+              t secondary path, L long-lived-stale,
+Origin codes: i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+     Network          Next Hop            Metric LocPrf Weight Path
+N*>i  10.99.0.0/16     10.255.0.1                    100      0 65010 65020 i
+V*>i  192.0.2.0        10.255.0.1               0    100      0 65020 i
+V*>i  192.0.2.128/25   10.255.0.1               0    100      0 65020 i
+N*>i  198.51.100.0     10.255.0.1                    100      0 i
+V*>   198.51.100.32/27 0.0.0.0                  0         32768 i
+V*>   198.51.100.80/28 0.0.0.0                  0         32768 i
+V*>   198.51.100.96/27 0.0.0.0                  0         32768 i
+V*>i  203.0.113.0      10.255.0.1               0    100      0 65010 i
+XLAT1#
+== SHOW PE1: show bgp ipv4 unicast summary
+show bgp ipv4 unicast summary
+Mon Nov 30 15:18:29.232 UTC
+BGP router identifier 10.255.0.1, local AS number 65000
+BGP generic scan interval 60 secs
+Non-stop routing is enabled
+BGP table state: Active
+Table ID: 0xe0000000   RD version: 50
+BGP main routing table version 50
+BGP NSR Initial initsync version 12 (Reached)
+BGP NSR/ISSU Sync-Group versions 0/0
+BGP scan interval 60 secs
+
+BGP is operating in STANDALONE mode.
+
+
+Process    RcvTblVer     bRIB/RIB     LabelVer    ImportVer    SendTblVer   StandbyVer
+Speaker           50            50            50            50            50             0
+
+Neighbor        Spk    AS MsgRcvd MsgSent       TblVer  InQ OutQ  Up/Down  St/PfxRcd
+10.0.101.2        0 65010      22      22           50    0    0 00:16:36          6
+10.0.102.2        0 65020      24      23           50    0    0 00:16:37          4
+10.255.0.2        0 65000      26      35           50    0    0 00:12:52          1
+10.255.0.3        0 65000      28      36           50    0    0 00:13:04          3
+
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show running-config router bgp 65000 address-family ipv6 unicast
+show running-config router bgp 65000 address-family ipv6 unicast
+Mon Nov 30 15:18:30.891 UTC
+router bgp 65000
+ address-family ipv6 unicast
+  bgp origin-as validation enable
+  bgp bestpath origin-as use validity
+ !
+!
+
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp rpki table ipv6
+show bgp rpki table ipv6
+Mon Nov 30 15:18:32.607 UTC
+
+  Network                             Maxlen		Origin-AS	  Server
+  2001:db8:f00::/48                    48		65010		  10.0.50.10
+
+  Processed 1 RPKI entries
+
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: ping 2001:db8:f00:8000::1 count 5
+ping 2001:db8:f00:8000::1 count 5
+Mon Nov 30 15:18:34.213 UTC
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:db8:f00:8000::1, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/2/3 ms
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp ipv6 unicast 2001:db8:f00:8000::/49
+show bgp ipv6 unicast 2001:db8:f00:8000::/49
+Mon Nov 30 15:18:36.676 UTC
+BGP routing table entry for 2001:db8:f00:8000::/49
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 11           11
+Last Modified: Nov 30 15:09:26.351 for 00:09:10
+Paths: (1 available, no best path)
+  Not advertised to any peer
+  Path #1: Received by speaker 0
+  Not advertised to any peer
+  65020
+    2001:db8:102::2 from 2001:db8:102::2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 100, valid, external
+      Received Path ID 0, Local Path ID 0, version 0
+      Origin-AS validity: invalid
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp ipv6 unicast 2001:db8:f00::/48
+show bgp ipv6 unicast 2001:db8:f00::/48
+Mon Nov 30 15:18:38.273 UTC
+BGP routing table entry for 2001:db8:f00::/48
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 10           10
+Last Modified: Nov 30 15:09:09.351 for 00:09:28
+Paths: (1 available, best #1)
+  Advertised IPv6 Unicast paths to update-groups (with more than one peer):
+    0.2 
+  Path #1: Received by speaker 0
+  Advertised IPv6 Unicast paths to update-groups (with more than one peer):
+    0.2 
+  65010
+    2001:db8:101::2 from 2001:db8:101::2 (10.255.1.1)
+      Origin IGP, metric 0, localpref 100, valid, external, best, group-best
+      Received Path ID 0, Local Path ID 1, version 10
+      Origin-AS validity: valid
+RP/0/RP0/CPU0:PE1#
+######## h2 用(別の盤面の出力の取り直し)
+== LX SRV rc=0: dig AAAA www.lab.example @127.0.0.1 +noall +answer; dig AAAA dual.lab.example @127.0.0.1 +noall +answer; dig AAAA v4only.lab.example @127.0.0.1 +noall +answer; dig A www.lab.example @127.0.0.1 +noall +answer
+www.lab.example.	60	IN	AAAA	2001:db8:64::cb00:7101
+dual.lab.example.	60	IN	AAAA	2001:db8:101::2
+v4only.lab.example.	60	IN	AAAA	2001:db8:64::c000:201
+www.lab.example.	60	IN	A	203.0.113.1
+== SHOW XLAT1: show nat64 timeouts
+show nat64 timeouts
+
+NAT64 Timeout
+   Seconds     CLI Cfg Uses 'All'
+
+all flows
+   86400       FALSE   FALSE     
+udp
+   300         FALSE   TRUE      
+tcp
+   7200        FALSE   TRUE      
+tcp-transient
+   240         FALSE   FALSE     
+icmp
+   60          FALSE   TRUE      
+bind
+   3600        FALSE   TRUE      
+
+
+XLAT1#
+== SHOW V6H: ping dual.lab.example repeat 5
+ping dual.lab.example repeat 5
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:101::2, timeout is 2 seconds:
+UUUUU
+Success rate is 0 percent (0/5)
+V6H#
+== SHOW XLAT1: show nat64 statistics
+show nat64 statistics
+NAT64 Statistics
+
+Total active translations: 1 (0 static, 1 dynamic; 1 extended)
+Sessions found: 150
+Sessions created: 22
+Expired translations: 21
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      Stateless: 0
+      Stateful: 87
+      nat46: 0
+      MAP-T: 30
+      MAP-E: 0
+   Packets translated (IPv6 -> IPv4)
+      Stateless: 0
+      Stateful: 85
+      nat46: 0
+      MAP-T: 0
+      MAP-E: 0
+
+Interface Statistics
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 85
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 55
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 87
+         nat46: 0
+         MAP-T: 30
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 0
+Dynamic Mapping Statistics
+   v6v4
+      access-list NAT64-SRC pool NAT64-POOL refcount 1
+         pool NAT64-POOL:
+            start 198.51.100.81 end 198.51.100.94
+            total addresses 14, allocated 1 (7%)
+            address exhaustion packet count 0
+Limit Statistics
+
+
+XLAT1#

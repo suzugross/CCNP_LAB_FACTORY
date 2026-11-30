@@ -1,0 +1,300 @@
+
+######## 13:22:54 r10: IPv6 の ROV と、ルータの静的 ROA(rpki route)。X1 が 2001:db8:f00::/48・X2 が乗っ取りの 2001:db8:f00:8000::/49
+$ sudo python3 - <<'PY'
+import json; p='/etc/rpki-lab/vrps.json'; d=json.load(open(p))
+d['roas']=[r for r in d['roas'] if ':' not in r['prefix']]+[{'prefix':'2001:db8:f00::/48','maxLength':48,'asn':'AS65010'}]
+json.dump(d,open(p,'w'))
+PY
+cat /etc/rpki-lab/vrps.json
+{"metadata": {"buildtime": "2026-11-30T00:00:00Z"}, "roas": [{"prefix": "203.0.113.0/24", "maxLength": 24, "asn": "AS65010"}, {"prefix": "192.0.2.0/24", "maxLength": 25, "asn": "AS65020"}, {"prefix": "198.51.100.0/24", "maxLength": 24, "asn": "AS65000"}, {"prefix": "2001:db8:f00::/48", "maxLength": 48, "asn": "AS65010"}]}
+[rc=0]
+terminal length 0
+X1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+X1(config)#
+interface Loopback11
+X1(config-if)#
+ipv6 address 2001:db8:f00::1/64
+X1(config-if)#
+interface Loopback12
+X1(config-if)#
+ipv6 address 2001:db8:f00:8000::1/64
+X1(config-if)#
+exit
+X1(config)#
+ipv6 route 2001:db8:f00::/48 Null0
+X1(config)#
+router bgp 65010
+X1(config-router)#
+neighbor 2001:db8:101::1 remote-as 65000
+X1(config-router)#
+address-family ipv6
+X1(config-router-af)#
+network 2001:db8:f00::/48
+X1(config-router-af)#
+neighbor 2001:db8:101::1 activate
+X1(config-router-af)#
+end
+X1#
+terminal length 0
+X2#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+X2(config)#
+ipv6 route 2001:db8:f00:8000::/49 Null0
+X2(config)#
+router bgp 65020
+X2(config-router)#
+neighbor 2001:db8:102::1 remote-as 65000
+X2(config-router)#
+address-family ipv6
+X2(config-router-af)#
+network 2001:db8:f00:8000::/49
+X2(config-router-af)#
+neighbor 2001:db8:102::1 activate
+X2(config-router-af)#
+end
+X2#
+terminal length 0
+Mon Nov 30 13:23:08.125 UTC
+RP/0/RP0/CPU0:PE1#
+configure
+Mon Nov 30 13:23:08.531 UTC
+RP/0/RP0/CPU0:PE1(config)#
+router bgp 65000
+RP/0/RP0/CPU0:PE1(config-bgp)#
+address-family ipv6 unicast
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+bgp origin-as validation enable
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+exit
+RP/0/RP0/CPU0:PE1(config-bgp)#
+neighbor 2001:db8:101::2
+RP/0/RP0/CPU0:PE1(config-bgp-nbr)#
+remote-as 65010
+RP/0/RP0/CPU0:PE1(config-bgp-nbr)#
+address-family ipv6 unicast
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+route-policy PASS in
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+route-policy PASS out
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+exit
+RP/0/RP0/CPU0:PE1(config-bgp-nbr)#
+exit
+RP/0/RP0/CPU0:PE1(config-bgp)#
+neighbor 2001:db8:102::2
+RP/0/RP0/CPU0:PE1(config-bgp-nbr)#
+remote-as 65020
+RP/0/RP0/CPU0:PE1(config-bgp-nbr)#
+address-family ipv6 unicast
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+route-policy PASS in
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+route-policy PASS out
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+commit
+Mon Nov 30 13:23:15.566 UTC
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+show configuration failed
+Mon Nov 30 13:23:16.008 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+end
+RP/0/RP0/CPU0:PE1#
+==== validation enable だけ(use validity なし)
+terminal length 0
+Mon Nov 30 13:23:59.051 UTC
+RP/0/RP0/CPU0:PE1#
+show bgp rpki table ipv6
+Mon Nov 30 13:23:59.456 UTC
+
+  Network                             Maxlen		Origin-AS	  Server
+  2001:db8:f00::/48                    48		65010		  10.0.50.10
+
+  Processed 1 RPKI entries
+
+RP/0/RP0/CPU0:PE1#
+show bgp ipv6 unicast origin-as validity
+Mon Nov 30 13:23:59.859 UTC
+RP/0/RP0/CPU0:PE1#
+show bgp ipv6 unicast 2001:db8:f00:8000::/49
+Mon Nov 30 13:24:00.289 UTC
+%% Network not in table
+RP/0/RP0/CPU0:PE1#
+ping 2001:db8:f00:8000::1 repeat 3
+Mon Nov 30 13:24:00.679 UTC
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 2001:db8:f00:8000::1, timeout is 2 seconds:
+.UU
+Success rate is 0 percent (0/3)
+RP/0/RP0/CPU0:PE1#
+terminal length 0
+Mon Nov 30 13:24:04.546 UTC
+RP/0/RP0/CPU0:PE1#
+configure
+Mon Nov 30 13:24:04.958 UTC
+RP/0/RP0/CPU0:PE1(config)#
+router bgp 65000
+RP/0/RP0/CPU0:PE1(config-bgp)#
+address-family ipv6 unicast
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+bgp bestpath origin-as use validity
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+commit
+Mon Nov 30 13:24:06.708 UTC
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+show configuration failed
+Mon Nov 30 13:24:07.104 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+end
+RP/0/RP0/CPU0:PE1#
+==== use validity
+terminal length 0
+Mon Nov 30 13:24:25.200 UTC
+RP/0/RP0/CPU0:PE1#
+show bgp ipv6 unicast 2001:db8:f00:8000::/49
+Mon Nov 30 13:24:25.624 UTC
+%% Network not in table
+RP/0/RP0/CPU0:PE1#
+ping 2001:db8:f00:8000::1 repeat 3
+Mon Nov 30 13:24:26.005 UTC
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 2001:db8:f00:8000::1, timeout is 2 seconds:
+.UU
+Success rate is 0 percent (0/3)
+RP/0/RP0/CPU0:PE1#
+terminal length 0
+Mon Nov 30 13:24:30.062 UTC
+RP/0/RP0/CPU0:PE1#
+configure
+Mon Nov 30 13:24:30.466 UTC
+RP/0/RP0/CPU0:PE1(config)#
+router bgp 65000
+RP/0/RP0/CPU0:PE1(config-bgp)#
+rpki route 2001:db8:f00:8000::/49 max 49 origin 65020
+RP/0/RP0/CPU0:PE1(config-bgp)#
+commit
+Mon Nov 30 13:24:31.776 UTC
+RP/0/RP0/CPU0:PE1(config-bgp)#
+show configuration failed
+Mon Nov 30 13:24:32.188 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-bgp)#
+end
+RP/0/RP0/CPU0:PE1#
+==== 静的 ROA(rpki route)を足した後
+terminal length 0
+Mon Nov 30 13:24:50.461 UTC
+RP/0/RP0/CPU0:PE1#
+show running-config router bgp
+Mon Nov 30 13:24:50.857 UTC
+router bgp 65000
+ bgp router-id 10.255.0.1
+ rpki server 10.0.50.10
+  transport tcp port 8282
+  refresh-time 30
+ !
+ rpki route 2001:db8:f00:8000::/49 max 49 origin 65020
+ bgp origin-as validation signal ibgp
+ address-family ipv4 unicast
+  bgp origin-as validation enable
+  bgp bestpath origin-as use validity
+  aggregate-address 198.51.100.0/24 summary-only
+ !
+ address-family ipv6 unicast
+  bgp origin-as validation enable
+  bgp bestpath origin-as use validity
+ !
+ neighbor 10.0.101.2
+  remote-as 65010
+  description X1
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 10.0.102.2
+  remote-as 65020
+  description X2
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 10.255.0.2
+  remote-as 65000
+  update-source Loopback0
+  address-family ipv4 unicast
+   next-hop-self
+  !
+ !
+ neighbor 2001:db8:ff::2
+  remote-as 65000
+  update-source Loopback0
+  address-family ipv6 unicast
+   next-hop-self
+  !
+ !
+ neighbor 2001:db8:101::2
+  remote-as 65010
+  address-family ipv6 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 2001:db8:102::2
+  remote-as 65020
+  address-family ipv6 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+!
+
+RP/0/RP0/CPU0:PE1#
+show bgp rpki table ipv6
+Mon Nov 30 13:24:51.383 UTC
+
+  Network                             Maxlen		Origin-AS	  Server
+  2001:db8:f00::/48                    48		65010		  10.0.50.10
+  2001:db8:f00:8000::/49               49		65020		  0.0.0.0
+
+  Processed 2 RPKI entries
+
+RP/0/RP0/CPU0:PE1#
+show bgp ipv6 unicast 2001:db8:f00:8000::/49
+Mon Nov 30 13:24:51.849 UTC
+BGP routing table entry for 2001:db8:f00:8000::/49
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                  9            9
+Last Modified: Nov 30 13:24:38.351 for 00:00:13
+Paths: (1 available, best #1)
+  Advertised IPv6 Unicast paths to peers (in unique update groups):
+    2001:db8:ff::2                          
+  Path #1: Received by speaker 0
+  Advertised IPv6 Unicast paths to peers (in unique update groups):
+    2001:db8:ff::2                          
+  65020
+    2001:db8:102::2 from 2001:db8:102::2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 100, valid, external, best, group-best
+      Received Path ID 0, Local Path ID 1, version 9
+      Origin-AS validity: valid
+RP/0/RP0/CPU0:PE1#
+ping 2001:db8:f00:8000::1 repeat 3
+Mon Nov 30 13:24:52.281 UTC
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 2001:db8:f00:8000::1, timeout is 2 seconds:
+.UU
+Success rate is 0 percent (0/3)
+RP/0/RP0/CPU0:PE1#
+show bgp origin-as validity ipv6 unicast
+                                               ^
+% Invalid input detected at '^' marker.
+RP/0/RP0/CPU0:PE1#

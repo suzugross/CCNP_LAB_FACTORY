@@ -1,0 +1,745 @@
+# XRT-19 の学習モード(ワークスペースの Tasks タブ)。lab_console.py --learn XRT-19 が読む。
+# hints は上から 1 段ずつ開く(キーワード → 参照先 → コマンド)。solution は 確認の通過後 か ヒント全開後 に出る。
+# verify= 確かめ方の例(BL-266)。いつでも開け、記録しない。結果を観る手順(入ったか → 流して数える → 届いた先 → 壊していないか)までで、
+# 落とし穴の名前や直し方は書かない(それはヒントと模範解の役目)。出力の例は実機の記録(poc/xr/expXRT19-solved.log)から逐語で抜いた。
+# ここに書いた挙動は XRd 26.1.1・Catalyst 8000V 17.15・IOL 17.15 の実機で確認した(設計= problems/_drafts/XR-TRACK.design.md §34)。
+# 模範解の「On PE1:」などの見出し= 機器ごとの塊(poc/xr/verbatim.py が見出しの機器へ同じ塊を送る)。
+reading: xr
+steps:
+  - id: m16t1
+    title: { en: "M16-1  Share public addresses with CGN", ja: "M16-1  CGN でパブリック アドレスを共有する" }
+    check: m16t1
+    read: [h0-m16-cgn#s2-1, h0-m16-cgn#s2-2, h0-m16-cgn#s3-1]
+    hints:
+      - en: "CGN keeps only the inside half of each flow (endpoint-independent mapping), and paired-address pooling keeps one subscriber on one public address. Two of the settings are global modes of NAT, not part of the translation rule. Besides, the upstreams need a way back to the pool."
+        ja: "CGN は、各フローの内側の半分だけを覚えます(エンドポイント独立のマッピング)。ペア アドレス プーリングは、1 人の加入者を 1 つのパブリック アドレスに保ちます。設定のうち 2 つは、変換のルールの一部ではなく NAT のグローバルな動作モードです。そのほか、上流にはプールへ戻る経路が要ります。"
+      - en: "`show ip nat translations`, `show ip nat statistics`, `show ip nat bpa`, and `show running-config | include ip nat`. Guides: IP Addressing: NAT Configuration Guide, Cisco IOS XE 17.x, 'Carrier Grade Network Address Translation' and 'Paired-Address-Pooling Support for NAT'. On X1, `show ip bgp 198.51.100.0`."
+        ja: "`show ip nat translations`、`show ip nat statistics`、`show ip nat bpa`、`show running-config | include ip nat`。ガイド: IP Addressing: NAT Configuration Guide, Cisco IOS XE 17.x の「Carrier Grade Network Address Translation」と「Paired-Address-Pooling Support for NAT」。X1 では `show ip bgp 198.51.100.0`。"
+      - en: "`ip nat settings mode cgn` and `ip nat settings pap limit <number>` (globally); `ip nat pool …`, `ip nat inside source list … pool … overload`, `ip nat inside` on GigabitEthernet1 and `ip nat outside` on GigabitEthernet2. Advertise the pool in iBGP: a static route for it to Null0 and `network … mask …` under the IPv4 address family."
+        ja: "グローバルに `ip nat settings mode cgn` と `ip nat settings pap limit <数>`。`ip nat pool …`、`ip nat inside source list … pool … overload`、GigabitEthernet1 に `ip nat inside`、GigabitEthernet2 に `ip nat outside`。プールは iBGP で広告します(Null0 向きのスタティック ルートと、IPv4 アドレス ファミリの下の `network … mask …`)。"
+    verify:
+      en: |
+        **1. Is it in?** (CGN1)
+
+        - `show running-config | include ip nat`: the CGN mode, paired addresses, the pool and the rule. The interfaces are inside and outside. Example (excerpt):
+
+        ```
+         ip nat inside
+         ip nat outside
+        ip nat settings mode cgn
+        no ip nat settings support mapping outside
+        ip nat settings pap limit 60 
+        ip nat pool CGN-POOL 198.51.100.65 198.51.100.78 prefix-length 28
+        ip nat inside source list SUBSCRIBERS pool CGN-POOL overload
+        ```
+
+        **2. Send and count** (H1, CPE2, CGN1)
+
+        - `ping 203.0.113.1 repeat 5` on H1 and on CPE2: `Success rate is 100 percent`. The first packets can be lost.
+        - Open a telnet from CPE2 to 203.0.113.1 and, while it is open, look at `show ip nat translations` on CGN1. Both subscribers leave from the same outside address, and the last two columns are `---` (nothing is kept for the destination). Example (excerpt):
+
+        ```
+        Pro  Inside global         Inside local          Outside local         Outside global
+        icmp 198.51.100.65:15      100.64.0.12:15        ---                   ---
+        icmp 198.51.100.65:1024    100.64.0.11:1024      ---                   ---
+        tcp  198.51.100.65:22531   100.64.0.12:22531     ---                   ---
+        ```
+
+        **3. Look where it arrives** (X1)
+
+        - `show users` on X1 while the telnet is open: the location of the session is 198.51.100.65, not 100.64.0.12. X1 cannot tell the subscribers apart except by the port.
+        - `show ip bgp 198.51.100.0` on X1: the prefix 198.51.100.0/24 is there (the aggregate of PE1). `show ip bgp | include 100.64` prints nothing.
+
+        **4. Did anything else break?** (PE1, CGN1)
+
+        - `show bgp ipv4 unicast 198.51.100.64/28` on PE1: the route came from 10.255.0.2. `show isis neighbors` on CGN1: PE1 is still up.
+      ja: |
+        **1. 入ったか**(CGN1)
+
+        - `show running-config | include ip nat`。CGN モード、ペア アドレス、プールとルールが入っています。インターフェイスは inside と outside です。例(抜粋):
+
+        ```
+         ip nat inside
+         ip nat outside
+        ip nat settings mode cgn
+        no ip nat settings support mapping outside
+        ip nat settings pap limit 60 
+        ip nat pool CGN-POOL 198.51.100.65 198.51.100.78 prefix-length 28
+        ip nat inside source list SUBSCRIBERS pool CGN-POOL overload
+        ```
+
+        **2. 流して数える**(H1、CPE2、CGN1)
+
+        - H1 と CPE2 で `ping 203.0.113.1 repeat 5`。`Success rate is 100 percent` となること。最初の数個は失敗することがあります。
+        - CPE2 から 203.0.113.1 に telnet し、開いている間に CGN1 で `show ip nat translations` を見ます。2 人の加入者は同じ外側アドレスから出て、最後の 2 列は `---`(宛先は何も保持していない)です。例(抜粋):
+
+        ```
+        Pro  Inside global         Inside local          Outside local         Outside global
+        icmp 198.51.100.65:15      100.64.0.12:15        ---                   ---
+        icmp 198.51.100.65:1024    100.64.0.11:1024      ---                   ---
+        tcp  198.51.100.65:22531   100.64.0.12:22531     ---                   ---
+        ```
+
+        **3. 届いた先**(X1)
+
+        - telnet を開いている間、X1 で `show users`。セッションの Location は 100.64.0.12 ではなく 198.51.100.65 です。X1 は、ポート以外では加入者を区別できません。
+        - X1 で `show ip bgp 198.51.100.0`。198.51.100.0/24 が見えます(PE1 の集約経路)。`show ip bgp | include 100.64` は何も出しません。
+
+        **4. 壊していないか**(PE1、CGN1)
+
+        - PE1 で `show bgp ipv4 unicast 198.51.100.64/28`。経路は 10.255.0.2 から来ています。CGN1 で `show isis neighbors`。PE1 はまだ up です。
+    solution:
+      en: |
+        On CGN1:
+        configure terminal
+        ip access-list standard SUBSCRIBERS
+         permit 100.64.0.0 0.63.255.255
+        exit
+        ip nat settings mode cgn
+        ip nat settings pap limit 60
+        ip nat pool CGN-POOL 198.51.100.65 198.51.100.78 prefix-length 28
+        ip nat inside source list SUBSCRIBERS pool CGN-POOL overload
+        interface GigabitEthernet1
+         ip nat inside
+        exit
+        interface GigabitEthernet2
+         ip nat outside
+        exit
+        ip route 198.51.100.64 255.255.255.240 Null0
+        router bgp 65000
+         address-family ipv4
+          network 198.51.100.64 mask 255.255.255.240
+         exit-address-family
+        end
+        Traffic of the subscribers is translated once more on CGN1. `ip nat settings mode cgn` makes the table keep only the inside half of
+        each flow, so a flow needs no entry per destination. `ip nat settings pap limit 60` keeps all flows of one inside address on one public
+        address and lets at most 60 inside addresses use it. The static route to Null0 is there to give the BGP network statement something to match, and PE1's aggregate carries the
+        pool to the upstreams.
+      ja: |
+        On CGN1:
+        configure terminal
+        ip access-list standard SUBSCRIBERS
+         permit 100.64.0.0 0.63.255.255
+        exit
+        ip nat settings mode cgn
+        ip nat settings pap limit 60
+        ip nat pool CGN-POOL 198.51.100.65 198.51.100.78 prefix-length 28
+        ip nat inside source list SUBSCRIBERS pool CGN-POOL overload
+        interface GigabitEthernet1
+         ip nat inside
+        exit
+        interface GigabitEthernet2
+         ip nat outside
+        exit
+        ip route 198.51.100.64 255.255.255.240 Null0
+        router bgp 65000
+         address-family ipv4
+          network 198.51.100.64 mask 255.255.255.240
+         exit-address-family
+        end
+        加入者のトラフィックは CGN1 でもう一度変換されます。`ip nat settings mode cgn` を入れると、変換テーブルは各フローの内側の半分だけを
+        覚えるので、宛先ごとのエントリが要りません。`ip nat settings pap limit 60` は、1 つの内側アドレスのフローをすべて 1 つのパブリック アドレスに
+        そろえ、そのアドレスを使う内側アドレスを 60 までにします。Null0 向きのスタティック ルートは、BGP の network 文が参照するものを用意するためです。プールは PE1 の集約経路に含まれて
+        上流へ届きます。
+
+  - id: m16t2
+    title: { en: "M16-2  Give IPv6-only subscribers IPv4 servers", ja: "M16-2  IPv6 だけの加入者を IPv4 のサーバへ通す" }
+    check: m16t2
+    read: [h2-m16-nat64#s2-1, h2-m16-nat64#s2-2, h2-m16-nat64#s3-1]
+    hints:
+      - en: "The client does nothing special: it asks for a name and gets an IPv6 address that contains the IPv4 address of the server. NAT64 recognizes the prefix in that address and translates the packet both ways. The two ends of the chain must use the same prefix."
+        ja: "端末は特別なことをしません。名前を引くと、サーバの IPv4 アドレスが入った IPv6 アドレスが返ってきます。NAT64 はその中のプレフィックスを見て、パケットを両方向に変換します。鎖の両端が同じプレフィックスを使う必要があります。"
+      - en: "`show nat64 translations`, `show nat64 prefix stateful global`, `show nat64 statistics`, and on V6H `ping www.lab.example` (the name server is already set). On SRV, `dig AAAA www.lab.example @127.0.0.1` shows the synthesized address. Guide: IP Addressing: NAT Configuration Guide, Cisco IOS XE 17.x, 'Stateful Network Address Translation 64'."
+        ja: "`show nat64 translations`、`show nat64 prefix stateful global`、`show nat64 statistics`。V6H では `ping www.lab.example`(ネーム サーバは設定済みです)。SRV で `dig AAAA www.lab.example @127.0.0.1` とすると、合成されたアドレスが見えます。ガイド: IP Addressing: NAT Configuration Guide, Cisco IOS XE 17.x の「Stateful Network Address Translation 64」。"
+      - en: "`nat64 prefix stateful <prefix>/96`, an IPv6 access list for the source, `nat64 v4 pool …`, `nat64 v6v4 list … pool … overload`, and `nat64 enable` on both interfaces (GigabitEthernet1 and GigabitEthernet2). Advertise the IPv4 pool in iBGP the same way as in task M16-1."
+        ja: "`nat64 prefix stateful <プレフィックス>/96`、送信元の IPv6 アクセス リスト、`nat64 v4 pool …`、`nat64 v6v4 list … pool … overload`、両方のインターフェイス(GigabitEthernet1 と GigabitEthernet2)に `nat64 enable`。IPv4 プールは課題 M16-1 と同じ形で iBGP に広告します。"
+    verify:
+      en: |
+        **1. Is it in?** (XLAT1)
+
+        - `show nat64 prefix stateful global`: the prefix is valid and the interfaces are listed. Example (excerpt):
+
+        ```
+        Global Stateful Prefix: is valid, 2001:DB8:64::/96
+        IFs Using Global Prefix
+           Gi1
+           Gi2
+        ```
+
+        - `show running-config | section ipv6 access-list`: only the host 2001:DB8:B::20 (V6H) is permitted.
+
+        **2. Send and count** (V6H, XLAT1)
+
+        - `ping www.lab.example repeat 5` on V6H: `Success rate is 100 percent`, and the address in the output is 2001:DB8:64::CB00:7101 (203.0.113.1 in the last 32 bits).
+        - Open a telnet from V6H to www.lab.example. While it is open, `show nat64 translations` on XLAT1 shows the pair of addresses on both sides. Example (excerpt):
+
+        ```
+        Proto  Original IPv4         Translated IPv4
+               Translated IPv6       Original IPv6 
+        ----------------------------------------------------------------------------
+
+        tcp    203.0.113.1:23        [2001:db8:64::cb00:7101]:23                     
+               198.51.100.81:15874   [2001:db8:b::20]:15874                          
+        icmp   203.0.113.1:5422      [2001:db8:64::cb00:7101]:5422                   
+               198.51.100.81:5422    [2001:db8:b::20]:5422                           
+        ```
+
+        **3. Look where it arrives** (X1)
+
+        - `show users` on X1 while the telnet is open: the location is 198.51.100.81, an address of the NAT64 pool.
+
+        **4. Did anything else break?** (PE1, XLAT1)
+
+        - `show bgp ipv4 unicast 198.51.100.80/28` on PE1: the route came from 10.255.0.3. `ping 2001:db8:64::cb00:7101 repeat 5` on CE6: `Success rate is 0 percent` (its traffic is not translated). The ping on V6H to 2001:db8:50::10 (SRV, plain IPv6) still works.
+      ja: |
+        **1. 入ったか**(XLAT1)
+
+        - `show nat64 prefix stateful global`。プレフィックスが valid で、インターフェイスが並んでいます。例(抜粋):
+
+        ```
+        Global Stateful Prefix: is valid, 2001:DB8:64::/96
+        IFs Using Global Prefix
+           Gi1
+           Gi2
+        ```
+
+        - `show running-config | section ipv6 access-list`。ホスト 2001:DB8:B::20(V6H)だけを許可しています。
+
+        **2. 流して数える**(V6H、XLAT1)
+
+        - V6H で `ping www.lab.example repeat 5`。`Success rate is 100 percent` で、出力のアドレスは 2001:DB8:64::CB00:7101 です(下位 32 ビットが 203.0.113.1)。
+        - V6H から www.lab.example に telnet します。開いている間に XLAT1 で `show nat64 translations` を見ると、両側のアドレスが対になって見えます。例(抜粋):
+
+        ```
+        Proto  Original IPv4         Translated IPv4
+               Translated IPv6       Original IPv6 
+        ----------------------------------------------------------------------------
+
+        tcp    203.0.113.1:23        [2001:db8:64::cb00:7101]:23                     
+               198.51.100.81:15874   [2001:db8:b::20]:15874                          
+        icmp   203.0.113.1:5422      [2001:db8:64::cb00:7101]:5422                   
+               198.51.100.81:5422    [2001:db8:b::20]:5422                           
+        ```
+
+        **3. 届いた先**(X1)
+
+        - telnet を開いている間、X1 で `show users`。Location は NAT64 プールのアドレス 198.51.100.81 です。
+
+        **4. 壊していないか**(PE1、XLAT1)
+
+        - PE1 で `show bgp ipv4 unicast 198.51.100.80/28`。経路は 10.255.0.3 から来ています。CE6 で `ping 2001:db8:64::cb00:7101 repeat 5`。`Success rate is 0 percent`(CE6 のトラフィックは変換されません)。V6H から 2001:db8:50::10(SRV、ふつうの IPv6)への ping も引き続き通ります。
+    solution:
+      en: |
+        On XLAT1:
+        configure terminal
+        ipv6 access-list NAT64-SRC
+         permit ipv6 host 2001:db8:b::20 any
+        exit
+        nat64 prefix stateful 2001:db8:64::/96
+        nat64 v4 pool NAT64-POOL 198.51.100.81 198.51.100.94
+        nat64 v6v4 list NAT64-SRC pool NAT64-POOL overload
+        interface GigabitEthernet1
+         nat64 enable
+        exit
+        interface GigabitEthernet2
+         nat64 enable
+        exit
+        ip route 198.51.100.80 255.255.255.240 Null0
+        router bgp 65000
+         address-family ipv4
+          network 198.51.100.80 mask 255.255.255.240
+         exit-address-family
+        end
+        `nat64 enable` on the interface toward the clients makes XLAT1 pick up packets whose destination is inside the prefix. `nat64 enable`
+        on the interface toward PE1 is the side where the translated IPv4 packets appear. The list names V6H alone, so CE6 on the same segment is
+        not translated. Stateful NAT64 keeps an entry per flow, so only the side that starts a session needs to know anything about the prefix.
+      ja: |
+        On XLAT1:
+        configure terminal
+        ipv6 access-list NAT64-SRC
+         permit ipv6 host 2001:db8:b::20 any
+        exit
+        nat64 prefix stateful 2001:db8:64::/96
+        nat64 v4 pool NAT64-POOL 198.51.100.81 198.51.100.94
+        nat64 v6v4 list NAT64-SRC pool NAT64-POOL overload
+        interface GigabitEthernet1
+         nat64 enable
+        exit
+        interface GigabitEthernet2
+         nat64 enable
+        exit
+        ip route 198.51.100.80 255.255.255.240 Null0
+        router bgp 65000
+         address-family ipv4
+          network 198.51.100.80 mask 255.255.255.240
+         exit-address-family
+        end
+        端末側の `nat64 enable` があると、宛先がプレフィックスに入っているパケットを XLAT1 が拾います。PE1 側の `nat64 enable` は、変換後の
+        IPv4 パケットが現れる側です。リストは V6H だけを指すので、同じセグメントの CE6 は変換されません。ステートフル NAT64 はフローごとにエントリを持つので、
+        プレフィックスを知っている必要があるのは、セッションを始める側だけです。
+
+  - id: m16t3
+    title: { en: "M16-3  Build the MAP-T border relay", ja: "M16-3  MAP-T のボーダー リレーを作る" }
+    check: m16t3
+    read: [h4-m16-map-t#s2-1, h4-m16-map-t#s2-2, h4-m16-map-t#s3-1]
+    hints:
+      - en: "Every customer edge has an IPv4 address and a set of ports. Its IPv6 prefix encodes both, so the border relay needs no table: it computes the IPv6 destination from the IPv4 destination. The rule tells the border relay how long the two prefixes are and how many customer edges share an address. Count the bits of the end-user prefix in the task."
+        ja: "カスタマー エッジは、IPv4 アドレスとポートの範囲を 1 組持ちます。IPv6 プレフィックスがその両方を表しているので、ボーダー リレーはテーブルを持たず、IPv4 の宛先から IPv6 の宛先を計算します。ルールは、2 つのプレフィックスの長さと、1 つのアドレスを何台で分けるかを、ボーダー リレーに教えます。課題のエンドユーザ プレフィックスのビットを数えてください。"
+      - en: "`show nat64 map-t domain 1` prints the share ratio, the number of contiguous ports, the start port and the bits of each part. RFC 7597 section 5 (the EA bits) and section 6 (the interface identifier). Guide: IP Addressing: NAT Configuration Guide, Cisco IOS XE 17.x, 'Mapping of Address and Port Using Translation (MAP-T)'."
+        ja: "`show nat64 map-t domain 1` に、共有比、連続ポートの数、開始ポート、各部分のビット数が表示されます。RFC 7597 の 5 節(EA ビット)と 6 節(インターフェイス ID)。ガイド: IP Addressing: NAT Configuration Guide, Cisco IOS XE 17.x の「Mapping of Address and Port Using Translation (MAP-T)」。"
+      - en: "`nat64 map-t domain <n>` with `default-mapping-rule <DMR>` and `basic-mapping-rule` (`ipv6-prefix`, `ipv4-prefix`, `port-parameters share-ratio`). The IPv6 prefix of the rule is the part of the end-user prefix that all customer edges share: the 64 bits of 2001:db8:200:2b::/64 minus the bits for the IPv4 suffix and the PSID. `nat64 enable` is already on the interfaces if you did task M16-2."
+        ja: "`nat64 map-t domain <番号>` の下に、`default-mapping-rule <DMR>` と `basic-mapping-rule`(`ipv6-prefix`、`ipv4-prefix`、`port-parameters share-ratio`)。ルールの IPv6 プレフィックスは、すべてのカスタマー エッジが共有する部分です。つまり 2001:db8:200:2b::/64 の 64 ビットから、IPv4 の残りと PSID のビットを引いた部分です。課題 M16-2 を済ませていれば、インターフェイスの `nat64 enable` はすでにあります。"
+    verify:
+      en: |
+        **1. Is it in?** (XLAT1)
+
+        - `show nat64 map-t domain 1`: the two prefixes, the share ratio 8, start port 1024, and the bits of each part. The share-ratio bits (3) and the IPv4 suffix bits (4) add up to the 7 bits that the rule leaves in the IPv6 prefix. Example (excerpt):
+
+        ```
+        MAP-T Domain 1
+           Mode MAP
+           Default-mapping-rule
+              Ip-v6-prefix 2001:DB8:4646::/64
+           Basic-mapping-rule
+              Ip-v6-prefix 2001:DB8:200::/57
+              Ip-v4-prefix 198.51.100.96/28
+              Port-parameters
+                 Share-ratio 8   Contiguous-ports 128   Start-port 1024
+                 Share-ratio-bits 3   Contiguous-ports-bits 7   Port-offset-bits 6
+        ```
+
+        **2. Send and count** (X1, CE6)
+
+        - On CE6, `clear ipv6 access-list MAP-COUNT`. On X1, `telnet 198.51.100.101 5510`. `show ipv6 access-list MAP-COUNT` on CE6: the first entry has matches (the TCP packets arrived at the MAP address of the CE on CE6). The last octet group of that address is the PSID 3, and 5510 is inside the port set of PSID 3. Example (excerpt):
+
+        ```
+            permit tcp any host 2001:DB8:200:2B:0:C633:6465:3 (3 matches) sequence 1
+            permit udp any host 2001:DB8:200:2B:0:C633:6465:3 sequence 2
+            permit ipv6 any 2001:DB8:200::/57 sequence 3
+        ```
+
+        - Clear again and try port 6000 (PSID 6): now the third entry has matches and the first has none.
+
+        **3. Look where it arrives** (CE6)
+
+        - The same access list is on the interface where the packets arrive. The first entry names the exact address, so a match is the proof.
+
+        **4. Did anything else break?** (V6H, XLAT1)
+
+        - `ping www.lab.example` on V6H still works (NAT64 and MAP-T share the interfaces). `show ip route 198.51.100.101` on XLAT1 shows the route to NVI0, which the BR installed for the rule.
+      ja: |
+        **1. 入ったか**(XLAT1)
+
+        - `show nat64 map-t domain 1`。2 つのプレフィックス、共有比 8、開始ポート 1024、各部分のビット数が表示されます。共有比のビット(3)と IPv4 サフィックスのビット(4)を足すと、ルールが IPv6 プレフィックスに残す 7 ビットになります。例(抜粋):
+
+        ```
+        MAP-T Domain 1
+           Mode MAP
+           Default-mapping-rule
+              Ip-v6-prefix 2001:DB8:4646::/64
+           Basic-mapping-rule
+              Ip-v6-prefix 2001:DB8:200::/57
+              Ip-v4-prefix 198.51.100.96/28
+              Port-parameters
+                 Share-ratio 8   Contiguous-ports 128   Start-port 1024
+                 Share-ratio-bits 3   Contiguous-ports-bits 7   Port-offset-bits 6
+        ```
+
+        **2. 流して数える**(X1、CE6)
+
+        - CE6 で `clear ipv6 access-list MAP-COUNT`。X1 で `telnet 198.51.100.101 5510`。CE6 の `show ipv6 access-list MAP-COUNT` で、最初のエントリに一致が出ます(TCP パケットが、CE6 の MAP アドレスに届きました)。そのアドレスの最後の部分が PSID 3 で、ポート 5510 は PSID 3 のポート セットに入っています。例(抜粋):
+
+        ```
+            permit tcp any host 2001:DB8:200:2B:0:C633:6465:3 (3 matches) sequence 1
+            permit udp any host 2001:DB8:200:2B:0:C633:6465:3 sequence 2
+            permit ipv6 any 2001:DB8:200::/57 sequence 3
+        ```
+
+        - もう一度クリアして、ポート 6000(PSID 6)を試します。今度は 3 つ目のエントリに一致が出て、最初のエントリには出ません。
+
+        **3. 届いた先**(CE6)
+
+        - 同じアクセス リストは、パケットが届くインターフェイスに付いています。最初のエントリはアドレスそのものを指定しているので、一致が証拠です。
+
+        **4. 壊していないか**(V6H、XLAT1)
+
+        - V6H の `ping www.lab.example` は引き続き通ります(NAT64 と MAP-T は同じインターフェイスを使います)。XLAT1 の `show ip route 198.51.100.101` には、BR がルールのために入れた NVI0 への経路が見えます。
+    solution:
+      en: |
+        On XLAT1:
+        configure terminal
+        nat64 map-t domain 1
+         default-mapping-rule 2001:db8:4646::/64
+         basic-mapping-rule
+          ipv6-prefix 2001:db8:200::/57
+          ipv4-prefix 198.51.100.96/28
+          port-parameters share-ratio 8
+         exit
+        exit
+        interface GigabitEthernet1
+         nat64 enable
+        exit
+        interface GigabitEthernet2
+         nat64 enable
+        exit
+        end
+        8 customer edges per IPv4 address need 3 bits (the PSID), and 198.51.100.96/28 leaves 4 bits for the address. The rule's IPv6 prefix
+        is therefore 64 - 4 - 3 = 57 bits long. The rule is enough for the border relay to derive every customer edge's prefix and to check
+        that a packet's port belongs to that prefix. The default mapping rule tells it how to write IPv4 addresses outside the domain.
+      ja: |
+        On XLAT1:
+        configure terminal
+        nat64 map-t domain 1
+         default-mapping-rule 2001:db8:4646::/64
+         basic-mapping-rule
+          ipv6-prefix 2001:db8:200::/57
+          ipv4-prefix 198.51.100.96/28
+          port-parameters share-ratio 8
+         exit
+        exit
+        interface GigabitEthernet1
+         nat64 enable
+        exit
+        interface GigabitEthernet2
+         nat64 enable
+        exit
+        end
+        1 つの IPv4 アドレスを 8 台で分けるには 3 ビット(PSID)が要ります。198.51.100.96/28 にはアドレスを表すのに 4 ビット残っています。
+        したがってルールの IPv6 プレフィックスの長さは 64 - 4 - 3 = 57 ビットです。このルールだけで、ボーダー リレーはすべての
+        カスタマー エッジのプレフィックスを計算でき、パケットのポートがそのプレフィックスのものかを確かめられます。既定のマッピング ルールは、
+        ドメインの外の IPv4 アドレスをどう書くかを決めます。
+
+  - id: m16t4
+    title: { en: "M16-4  Validate the origin of routes (XR)", ja: "M16-4  経路のオリジンを検査する(XR)" }
+    check: m16t4
+    read: [h6-m16-rpki#s2-1, h6-m16-rpki#s2-2, h6-m16-rpki#s3-1]
+    hints:
+      - en: "On IOS XR, connecting to an RPKI cache is not the same as checking, and checking is not the same as acting on the result. Each of these three has its own configuration. The task needs two of them to be effective: the states have to be computed for IPv4, and the best path has to take them into account."
+        ja: "IOS XR では、RPKI キャッシュに接続することと、検査することと、その結果に基づいて動作することは、別々です。この 3 つには、それぞれ独立した設定があります。課題で必要なのは、IPv4 で状態が付くことと、最良経路の選択がその状態を考慮することの 2 つです。"
+      - en: "`show bgp rpki server summary`, `show bgp rpki table ipv4`, `show bgp origin-as validity`, `show bgp ipv4 unicast 203.0.113.128/25` (the last line of each path). Guides: BGP Configuration Guide for Cisco 8000 Series Routers, IOS XR, 'Implementing BGP Prefix Origin Validation'; BGP command reference, `bgp origin-as validation`, `bgp bestpath origin-as`."
+        ja: "`show bgp rpki server summary`、`show bgp rpki table ipv4`、`show bgp origin-as validity`、`show bgp ipv4 unicast 203.0.113.128/25`(各パスの最後の行)。ガイド: BGP Configuration Guide for Cisco 8000 Series Routers, IOS XR の「Implementing BGP Prefix Origin Validation」。BGP コマンド リファレンスの `bgp origin-as validation` と `bgp bestpath origin-as`。"
+      - en: "Under `router bgp 65000`: `rpki server 10.0.50.10` with `transport tcp port 8282`, `refresh-time` and `purge-time`. Under `address-family ipv4 unicast`: `bgp origin-as validation enable` and `bgp bestpath origin-as use validity`. Nothing needs to be dropped on receipt."
+        ja: "`router bgp 65000` の下に `rpki server 10.0.50.10`(`transport tcp port 8282`・`refresh-time`・`purge-time`)。`address-family ipv4 unicast` の下に `bgp origin-as validation enable` と `bgp bestpath origin-as use validity`。受信時に廃棄するものはありません。"
+    verify:
+      en: |
+        **1. Is it in?** (PE1)
+
+        - `show bgp rpki server summary`: the cache is `ESTAB`, with 3 IPv4 and 1 IPv6 authorizations. `show bgp rpki table ipv4` lists them. `show bgp rpki server 10.0.50.10` shows a refresh time of 60 seconds and a purge time of 300 seconds. Example (excerpt):
+
+        ```
+        Hostname/Address	Transport	State		Time		ROAs (IPv4/IPv6)
+        10.0.50.10		TCP:8282	ESTAB		00:09:11	3/1
+        ```
+
+        **2. Send and count** (PE1)
+
+        - `show bgp origin-as validity`: the first letter of each line is the state. 192.0.2.0/24 and 203.0.113.0/24 are `V`, 10.99.0.0/16 is `N`, 192.0.2.192/26 and 203.0.113.128/25 are `I`. `>` marks the selected routes, and the invalid ones have none. Example (excerpt):
+
+        ```
+        I*  192.0.2.192/26     10.0.101.2                             0 65010 65020 i
+        V*> 203.0.113.0/24     10.0.101.2               0             0 65010 i
+        I*  203.0.113.128/25   10.0.101.2                             0 65010 65020 i
+        ```
+
+        **3. Look where it arrives** (PE1, X1)
+
+        - `show bgp ipv4 unicast 203.0.113.128/25`: `no best path`, and the path is still listed with `Origin-AS validity: invalid`. `ping 203.0.113.129 count 5` on PE1: `Success rate is 100 percent`. The packet followed 203.0.113.0/24 to X1.
+
+        **4. Did anything else break?** (PE1, CGN1)
+
+        - `show bgp ipv4 unicast 10.99.0.0/16`: there is a best path although the state is `not-found`. `ping 203.0.113.1` from H1 still works.
+      ja: |
+        **1. 入ったか**(PE1)
+
+        - `show bgp rpki server summary`。キャッシュが `ESTAB` で、IPv4 が 3、IPv6 が 1 の認可です。`show bgp rpki table ipv4` で一覧が見えます。`show bgp rpki server 10.0.50.10` に、refresh time 60 秒と purge time 300 秒が表示されます。例(抜粋):
+
+        ```
+        Hostname/Address	Transport	State		Time		ROAs (IPv4/IPv6)
+        10.0.50.10		TCP:8282	ESTAB		00:09:11	3/1
+        ```
+
+        **2. 流して数える**(PE1)
+
+        - `show bgp origin-as validity`。各行の先頭の文字が状態です。192.0.2.0/24 と 203.0.113.0/24 は `V`、10.99.0.0/16 は `N`、192.0.2.192/26 と 203.0.113.128/25 は `I` です。`>` は選択された経路の印で、Invalid なものには付きません。例(抜粋):
+
+        ```
+        I*  192.0.2.192/26     10.0.101.2                             0 65010 65020 i
+        V*> 203.0.113.0/24     10.0.101.2               0             0 65010 i
+        I*  203.0.113.128/25   10.0.101.2                             0 65010 65020 i
+        ```
+
+        **3. 届いた先**(PE1、X1)
+
+        - `show bgp ipv4 unicast 203.0.113.128/25`。`no best path` と表示され、パスは `Origin-AS validity: invalid` のまま残っています。PE1 で `ping 203.0.113.129 count 5`。`Success rate is 100 percent`。パケットは 203.0.113.0/24 に沿って X1 へ向かいました。
+
+        **4. 壊していないか**(PE1、CGN1)
+
+        - `show bgp ipv4 unicast 10.99.0.0/16`。状態が `not-found` でも最良経路があります。H1 から `ping 203.0.113.1` は引き続き通ります。
+    solution:
+      en: |
+        On PE1:
+        configure
+        router bgp 65000
+         rpki server 10.0.50.10
+          transport tcp port 8282
+          refresh-time 60
+          purge-time 300
+         !
+         address-family ipv4 unicast
+          bgp origin-as validation enable
+          bgp bestpath origin-as use validity
+         !
+        commit
+        end
+        Connecting to the cache fills the RPKI table. `bgp origin-as validation enable` compares each route with it and sets a state
+        (valid, invalid or not-found), but the best path does not look at it yet. `bgp bestpath origin-as use validity` drops the invalid
+        routes from the selection, and the hijacked 203.0.113.128/25 no longer carries traffic. The invalid paths stay in the table, so the
+        state can be inspected.
+      ja: |
+        On PE1:
+        configure
+        router bgp 65000
+         rpki server 10.0.50.10
+          transport tcp port 8282
+          refresh-time 60
+          purge-time 300
+         !
+         address-family ipv4 unicast
+          bgp origin-as validation enable
+          bgp bestpath origin-as use validity
+         !
+        commit
+        end
+        キャッシュへの接続で RPKI テーブルが埋まります。`bgp origin-as validation enable` は、各経路をこのテーブルと照合して状態
+        (Valid、Invalid、NotFound)を付けますが、最良経路の選択はまだ状態を見ません。`bgp bestpath origin-as use validity` が、Invalid な経路を
+        選択から外します。乗っ取られた 203.0.113.128/25 は、もうトラフィックを運びません。Invalid なパスはテーブルに残るので、状態を確認できます。
+
+  - id: m16t5
+    title: { en: "M16-5  Drop on receipt and tell the others", ja: "M16-5  受信時に廃棄し、他へ伝える" }
+    check: m16t5
+    read: [h6-m16-rpki#s3-2, h6-m16-rpki#s3-3]
+    hints:
+      - en: "The state is available to a route policy as a match condition, so it can be used per neighbor. For the routers without a cache, the state can be carried in iBGP. Both ends have to be told: XR sends it, and IOS XE needs to be asked to believe it."
+        ja: "状態は、ルート ポリシーの一致条件として使えるので、ネイバーごとに使い分けられます。キャッシュを持たないルータへは、iBGP で状態を運べます。両端に設定が要ります。XR 側は送り、IOS XE 側は受け取った状態を使うよう指示します。"
+      - en: "XR: `show rpl route-policy`, `show bgp ipv4 unicast neighbors 10.0.102.2 routes`, and, on CGN1 and XLAT1, `show ip bgp` (the RPKI validation codes) and `show ip bgp 192.0.2.0/24` (the extended community `0x4300`). Guide: BGP Configuration Guide, IOS XE, 'BGP Origin AS Validation', the section on signaling over iBGP."
+        ja: "XR では `show rpl route-policy`、`show bgp ipv4 unicast neighbors 10.0.102.2 routes`。CGN1 と XLAT1 では `show ip bgp`(RPKI 検証コード)と `show ip bgp 192.0.2.0/24`(拡張コミュニティ `0x4300`)。ガイド: BGP Configuration Guide, IOS XE の「BGP Origin AS Validation」の iBGP での伝達の節。"
+      - en: "XR: a route policy with `if validation-state is invalid then drop` and `elseif validation-state is not-found then set local-preference 80`, attached to the neighbor 10.0.102.2 in its IPv4 address family, and `bgp origin-as validation signal ibgp` under `router bgp 65000`. IOS XE, under the IPv4 address family on CGN1 and on XLAT1: `neighbor 10.255.0.1 send-community extended`, then `neighbor 10.255.0.1 announce rpki state`."
+        ja: "XR: `if validation-state is invalid then drop` と `elseif validation-state is not-found then set local-preference 80` を含むルート ポリシーを、ネイバー 10.0.102.2 の IPv4 アドレス ファミリに適用し、`router bgp 65000` の下に `bgp origin-as validation signal ibgp`。IOS XE: CGN1 と XLAT1 の IPv4 アドレス ファミリの下に `neighbor 10.255.0.1 send-community extended`、その後に `neighbor 10.255.0.1 announce rpki state`。"
+    verify:
+      en: |
+        **1. Is it in?** (PE1)
+
+        - `show running-config route-policy X2-IN` and `show running-config router bgp`: the policy drops what is invalid and lowers the preference of what is not found, it is on the neighbor 10.0.102.2, and the state is signaled over iBGP.
+
+        **2. Send and count** (PE1)
+
+        - `show bgp ipv4 unicast neighbors 10.0.102.2 routes`: the two invalid routes of X2 are gone, the valid and the not-found ones are still there, and 10.99.0.0/16 has local preference 80 and no `>`. Example (excerpt):
+
+        ```
+        *  10.99.0.0/16       10.0.102.2               0     80      0 65020 i
+        *> 192.0.2.0/24       10.0.102.2               0             0 65020 i
+        *> 192.0.2.128/25     10.0.102.2               0             0 65020 i
+        *  203.0.113.0/24     10.0.102.2                             0 65020 65010 i
+        ```
+
+        - `show bgp ipv4 unicast 203.0.113.128/25`: the path that came through X1 (10.0.101.2) is still in the table, with `Origin-AS validity: invalid`.
+
+        **3. Look where it arrives** (CGN1, XLAT1)
+
+        - `show ip bgp` on each: the first column of the routes from PE1 is now a letter. `show ip bgp 192.0.2.0/24` shows the extended community `0x4300:0:0` and `RPKI State valid`. Example (excerpt):
+
+        ```
+             Network          Next Hop            Metric LocPrf Weight Path
+        N*>i  10.99.0.0/16     10.255.0.1                    100      0 65010 65020 i
+        V*>i  192.0.2.0        10.255.0.1               0    100      0 65020 i
+        V*>i  203.0.113.0      10.255.0.1               0    100      0 65010 i
+        ```
+
+        **4. Did anything else break?** (PE1, CGN1)
+
+        - `show bgp ipv4 unicast summary` on PE1: the sessions with CGN1 and XLAT1 are up. H1 still reaches 203.0.113.1.
+      ja: |
+        **1. 入ったか**(PE1)
+
+        - `show running-config route-policy X2-IN` と `show running-config router bgp`。ポリシーは Invalid なものを捨て、NotFound なものの優先度を下げ、ネイバー 10.0.102.2 に付き、状態は iBGP で伝えられています。
+
+        **2. 流して数える**(PE1)
+
+        - `show bgp ipv4 unicast neighbors 10.0.102.2 routes`。X2 の Invalid な 2 つの経路が消え、Valid と NotFound の経路は残っています。10.99.0.0/16 はローカル プリファレンスが 80 で、`>` が付いていません。例(抜粋):
+
+        ```
+        *  10.99.0.0/16       10.0.102.2               0     80      0 65020 i
+        *> 192.0.2.0/24       10.0.102.2               0             0 65020 i
+        *> 192.0.2.128/25     10.0.102.2               0             0 65020 i
+        *  203.0.113.0/24     10.0.102.2                             0 65020 65010 i
+        ```
+
+        - `show bgp ipv4 unicast 203.0.113.128/25`。X1 経由(10.0.101.2)で来たパスは、`Origin-AS validity: invalid` のままテーブルに残っています。
+
+        **3. 届いた先**(CGN1、XLAT1)
+
+        - それぞれで `show ip bgp`。PE1 からの経路の先頭の列が文字になります。`show ip bgp 192.0.2.0/24` に、拡張コミュニティ `0x4300:0:0` と `RPKI State valid` が見えます。例(抜粋):
+
+        ```
+             Network          Next Hop            Metric LocPrf Weight Path
+        N*>i  10.99.0.0/16     10.255.0.1                    100      0 65010 65020 i
+        V*>i  192.0.2.0        10.255.0.1               0    100      0 65020 i
+        V*>i  203.0.113.0      10.255.0.1               0    100      0 65010 i
+        ```
+
+        **4. 壊していないか**(PE1、CGN1)
+
+        - PE1 で `show bgp ipv4 unicast summary`。CGN1 と XLAT1 とのセッションは up です。H1 は引き続き 203.0.113.1 に届きます。
+    solution:
+      en: |
+        On PE1:
+        configure
+        route-policy X2-IN
+          if validation-state is invalid then
+            drop
+          elseif validation-state is not-found then
+            set local-preference 80
+          endif
+          pass
+        end-policy
+        router bgp 65000
+         bgp origin-as validation signal ibgp
+         neighbor 10.0.102.2
+          address-family ipv4 unicast
+           route-policy X2-IN in
+          !
+         !
+        commit
+        end
+        On CGN1 and XLAT1:
+        configure terminal
+        router bgp 65000
+         address-family ipv4
+          neighbor 10.255.0.1 send-community extended
+          neighbor 10.255.0.1 announce rpki state
+         exit-address-family
+        end
+        The policy is only on the session with X2, so nothing else changes. The lower local preference makes PE1 use the path through X1 for
+        10.99.0.0/16. `signal ibgp` makes PE1 send the state of each route to CGN1 and
+        XLAT1 in an extended community (RFC 8097). IOS XE uses a received state only when it is asked to, with `announce rpki state`.
+      ja: |
+        On PE1:
+        configure
+        route-policy X2-IN
+          if validation-state is invalid then
+            drop
+          elseif validation-state is not-found then
+            set local-preference 80
+          endif
+          pass
+        end-policy
+        router bgp 65000
+         bgp origin-as validation signal ibgp
+         neighbor 10.0.102.2
+          address-family ipv4 unicast
+           route-policy X2-IN in
+          !
+         !
+        commit
+        end
+        On CGN1 and XLAT1:
+        configure terminal
+        router bgp 65000
+         address-family ipv4
+          neighbor 10.255.0.1 send-community extended
+          neighbor 10.255.0.1 announce rpki state
+         exit-address-family
+        end
+        ポリシーは X2 とのセッションだけに付けるので、ほかは変わりません。ローカル プリファレンスが下がるので、PE1 は 10.99.0.0/16 に X1 経由の
+        パスを使います。`signal ibgp` で、PE1 は各経路の状態を拡張コミュニティ(RFC 8097)で
+        CGN1 と XLAT1 へ送ります。IOS XE は、`announce rpki state` で指示されたときだけ、受け取った状態を使います。
+
+  - id: m16t6
+    title: { en: "M16-6  The IPv6 trial of your predecessor", ja: "M16-6  前任者の IPv6 の試行" }
+    check: m16t6
+    read: [h6-m16-rpki#s3-1, h6-m16-rpki#s3-4]
+    hints:
+      - en: "A check that works for IPv4 can behave differently for IPv6, because the settings are per address family. And the result of the check depends on every source of authorizations the router has, not only on the cache."
+        ja: "IPv4 で効いている検査が、IPv6 では違う動きをすることがあります。設定はアドレス ファミリごとだからです。また、検査の結果は、キャッシュだけでなく、ルータが持つ認可の情報すべてに左右されます。"
+      - en: "`show bgp ipv6 unicast 2001:db8:f00:8000::/49` (what does the last line of each path say, and why), `show bgp rpki table ipv6` (look at the column that tells where each entry came from), and `show running-config router bgp`."
+        ja: "`show bgp ipv6 unicast 2001:db8:f00:8000::/49`(各パスの最後の行は何と言っているか、なぜか)、`show bgp rpki table ipv6`(各エントリの出どころを示す列を見る)、`show running-config router bgp`。"
+      - en: "`no bgp bestpath origin-as allow invalid` under `address-family ipv6 unicast`, and `no rpki route 2001:db8:f00::/48 max 64 origin 65020` under `router bgp 65000`. Keep the other two lines of the IPv6 address family."
+        ja: "`address-family ipv6 unicast` の下に `no bgp bestpath origin-as allow invalid`、`router bgp 65000` の下に `no rpki route 2001:db8:f00::/48 max 64 origin 65020`。IPv6 アドレス ファミリの残りの 2 行は残します。"
+    verify:
+      en: |
+        **1. Is it in?** (PE1)
+
+        - `show running-config router bgp`: under `address-family ipv6 unicast` the origin check is enabled and used for the best path, and nothing else is there. There is no `rpki route` line any more.
+
+        **2. Send and count** (PE1)
+
+        - `show bgp rpki table ipv6`: one entry, from the cache (10.0.50.10). An entry whose Server is `0.0.0.0` came from the router itself.
+        - `ping 2001:db8:f00:8000::1 count 5`: `Success rate is 100 percent`.
+
+        **3. Look where it arrives** (PE1)
+
+        - `show bgp ipv6 unicast 2001:db8:f00:8000::/49`: `no best path`, and the path through X2 is still there with `Origin-AS validity: invalid`. `show bgp ipv6 unicast 2001:db8:f00::/48`: the path through X1 is selected and `valid`.
+
+        ```
+        Paths: (1 available, no best path)
+          65020
+            2001:db8:102::2 from 2001:db8:102::2 (10.255.2.2)
+              Origin IGP, metric 0, localpref 100, valid, external
+              Origin-AS validity: invalid
+        ```
+
+        **4. Did anything else break?** (PE1)
+
+        - `show bgp origin-as validity` still shows `I` for 203.0.113.128/25, and `ping 203.0.113.129 count 5` works.
+      ja: |
+        **1. 入ったか**(PE1)
+
+        - `show running-config router bgp`。`address-family ipv6 unicast` の下にオリジン検証の有効化と、最良経路での使用の 2 行だけがあり、`rpki route` の行はもうありません。
+
+        **2. 流して数える**(PE1)
+
+        - `show bgp rpki table ipv6`。キャッシュ(10.0.50.10)からのエントリが 1 つです。Server が `0.0.0.0` のエントリは、ルータ自身が持つものです。
+        - `ping 2001:db8:f00:8000::1 count 5`。`Success rate is 100 percent`。
+
+        **3. 届いた先**(PE1)
+
+        - `show bgp ipv6 unicast 2001:db8:f00:8000::/49`。`no best path` と表示され、X2 経由のパスは `Origin-AS validity: invalid` のまま残っています。`show bgp ipv6 unicast 2001:db8:f00::/48` では、X1 経由のパスが選ばれて `valid` です。
+
+        ```
+        Paths: (1 available, no best path)
+          65020
+            2001:db8:102::2 from 2001:db8:102::2 (10.255.2.2)
+              Origin IGP, metric 0, localpref 100, valid, external
+              Origin-AS validity: invalid
+        ```
+
+        **4. 壊していないか**(PE1)
+
+        - `show bgp origin-as validity` は、引き続き 203.0.113.128/25 に `I` を表示します。`ping 203.0.113.129 count 5` も通ります。
+    solution:
+      en: |
+        On PE1:
+        configure
+        router bgp 65000
+         no rpki route 2001:db8:f00::/48 max 64 origin 65020
+         address-family ipv6 unicast
+          no bgp bestpath origin-as allow invalid
+         !
+        commit
+        end
+        Two things were left. `allow invalid` in the IPv6 address family let an invalid path be selected when nothing else covers the same
+        prefix. And a static authorization on the router itself covered 2001:db8:f00::/48 up to length 64 for AS 65020, so the /49 of X2 was
+        valid: a route is valid if any authorization matches it, whether it comes from the cache or from the router's own configuration.
+      ja: |
+        On PE1:
+        configure
+        router bgp 65000
+         no rpki route 2001:db8:f00::/48 max 64 origin 65020
+         address-family ipv6 unicast
+          no bgp bestpath origin-as allow invalid
+         !
+        commit
+        end
+        残っていたことは 2 つです。IPv6 アドレス ファミリの `allow invalid` が、同じプレフィックスにほかのパスが無いとき、Invalid のパスを選ばせて
+        いました。また、ルータ自身の静的な認可が 2001:db8:f00::/48 を長さ 64 まで AS 65020 に許していたので、X2 の /49 は Valid でした。
+        一致する認可が 1 つでもあれば、それがキャッシュからのものでもルータ自身の設定でも、経路は Valid になります。

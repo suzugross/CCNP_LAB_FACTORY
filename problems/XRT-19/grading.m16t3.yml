@@ -1,0 +1,22 @@
+# 確認は poc/xr/gen_grading_xrt19.py で組んだ(中身を直したら組み直す)。道具= topologies/mig_probe.py。
+problem: XRT-19
+total_points: 100
+checks:
+- name: M16-3 TCP port 5510 of 198.51.100.101 arrives at the MAP address of the CE on CE6, and only there
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:CE6:clear ipv6 access-list MAP-COUNT' --step 'tcp:X1|198.51.100.101|5510|12' --step 'sleep:9' --step 'show:CE6:show ipv6 access-list
+    MAP-COUNT'
+  raw:
+  - regex: '== SHOW CE6: show\ ipv6\ access\-list\ MAP\-COUNT\n(?:(?!== )[\s\S])*?permit tcp any host 2001:DB8:200:2B:0:C633:6465:3 \([1-9]\d* match'
+  - not_regex: '== SHOW CE6: show\ ipv6\ access\-list\ MAP\-COUNT\n(?:(?!== )[\s\S])*?permit ipv6 any 2001:DB8:200::/57 \([1-9]\d* match'
+  points: 60
+- name: M16-3 Port 6000 of 198.51.100.101 goes to another customer edge
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:CE6:clear ipv6 access-list MAP-COUNT' --step 'tcp:X1|198.51.100.101|6000|12' --step 'sleep:9' --step 'show:CE6:show ipv6 access-list
+    MAP-COUNT'
+  raw:
+  - regex: '== SHOW CE6: show\ ipv6\ access\-list\ MAP\-COUNT\n(?:(?!== )[\s\S])*?permit ipv6 any 2001:DB8:200::/57 \([1-9]\d* match'
+  - not_regex: '== SHOW CE6: show\ ipv6\ access\-list\ MAP\-COUNT\n(?:(?!== )[\s\S])*?permit tcp any host 2001:DB8:200:2B:0:C633:6465:3 \([1-9]\d* match'
+  points: 40

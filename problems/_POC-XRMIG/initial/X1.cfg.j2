@@ -1,0 +1,34 @@
+! _POC-XRMIG X1(IOL 17.15)= 上流 AS 65010。インターネット側のサーバ役(Lo1 203.0.113.1)。広告する経路は PoC の段で足す。
+no ip domain lookup
+ipv6 unicast-routing
+!
+interface Loopback1
+ description "server" www.lab.example
+ ip address 203.0.113.1 255.255.255.0
+!
+interface {{ links[0] }}
+ description eBGP to PE1 (AS 65000)
+ ip address 10.0.101.2 255.255.255.0
+ ipv6 address 2001:db8:101::2/64
+ no shutdown
+!
+interface {{ links[1] }}
+ description eBGP to X2 (AS 65020)
+ ip address 10.0.112.1 255.255.255.0
+ no shutdown
+!
+router bgp 65010
+ bgp router-id 10.255.1.1
+ bgp log-neighbor-changes
+ neighbor 10.0.101.1 remote-as 65000
+ neighbor 10.0.112.2 remote-as 65020
+ address-family ipv4
+  network 203.0.113.0
+  neighbor 10.0.101.1 activate
+  neighbor 10.0.112.2 activate
+ exit-address-family
+!
+ip http server
+line vty 0 4
+ transport input telnet ssh
+!

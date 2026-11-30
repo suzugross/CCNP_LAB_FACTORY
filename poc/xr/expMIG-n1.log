@@ -1,0 +1,172 @@
+
+######## 12:43:14 n1: NAT444(家庭の NAT+CGN の既定のモード)
+terminal length 0
+CGN1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CGN1(config)#
+ip access-list standard SUBSCRIBERS
+CGN1(config-std-nacl)#
+permit 100.64.0.0 0.63.255.255
+CGN1(config-std-nacl)#
+exit
+CGN1(config)#
+ip nat pool CGN-POOL 198.51.100.1 198.51.100.14 prefix-length 28
+CGN1(config)#
+ip nat inside source list SUBSCRIBERS pool CGN-POOL overload
+CGN1(config)#
+interface GigabitEthernet1
+CGN1(config-if)#
+ip nat inside
+CGN1(config-if)#
+interface GigabitEthernet2
+CGN1(config-if)#
+ip nat outside
+CGN1(config-if)#
+exit
+CGN1(config)#
+ip route 198.51.100.0 255.255.255.240 Null0
+CGN1(config)#
+router bgp 65000
+CGN1(config-router)#
+address-family ipv4
+CGN1(config-router-af)#
+network 198.51.100.0 mask 255.255.255.240
+CGN1(config-router-af)#
+end
+CGN1#
+terminal length 0
+X1#
+show ip route 198.51.100.0
+Routing entry for 198.51.100.0/24
+  Known via "bgp 65010", distance 20, metric 0
+  Tag 65000, type external
+  Last update from 10.0.101.1 00:00:22 ago
+  Routing Descriptor Blocks:
+  * 10.0.101.1, from 10.0.101.1, 00:00:22 ago
+      opaque_ptr 0x727F2EC92830 
+      Route metric is 0, traffic share count is 1
+      AS Hops 1
+      Route tag 65000
+      MPLS label: none
+X1#
+show ip bgp 198.51.100.0/24
+BGP routing table entry for 198.51.100.0/24, version 5
+Paths: (2 available, best #1, table default)
+  Flag: 0x8100
+  Advertised to update-groups: (Pending Update Generation)
+     2         
+  Refresh Epoch 1
+  65000, (aggregated by 65000 10.255.0.1)
+    10.0.101.1 from 10.0.101.1 (10.255.0.1)
+      Origin IGP, localpref 100, valid, external, atomic-aggregate, best
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 12:43:21 UTC
+  Refresh Epoch 1
+  65020 65000, (aggregated by 65000 10.255.0.1)
+    10.0.112.2 from 10.0.112.2 (10.255.2.2)
+      Origin IGP, localpref 100, valid, external, atomic-aggregate
+      rx pathid: 0, tx pathid: 0
+      Updated on Nov 30 2026 12:43:21 UTC
+X1#
+terminal length 0
+H1#
+ping 203.0.113.1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+.!!
+Success rate is 66 percent (2/3), round-trip min/avg/max = 3/3/3 ms
+H1#
+terminal length 0
+CPE2#
+ping 203.0.113.1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 2/2/2 ms
+CPE2#
+ping 203.0.113.1 repeat 3 source 100.64.0.12
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+Packet sent with a source address of 100.64.0.12 
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/1/2 ms
+CPE2#
+terminal length 0
+CPE1#
+show ip nat translations
+Pro Inside global         Inside local          Outside local         Outside global
+icmp 100.64.0.11:1024     192.168.1.10:0        203.0.113.1:0         203.0.113.1:1024
+CPE1#
+terminal length 0
+CGN1#
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+icmp 198.51.100.1:1024     100.64.0.11:1024      203.0.113.1:1024      203.0.113.1:1024
+icmp 198.51.100.1:2        100.64.0.12:2         203.0.113.1:2         203.0.113.1:2
+icmp 198.51.100.1:3        100.64.0.12:3         203.0.113.1:3         203.0.113.1:3
+Total number of translations: 3
+
+CGN1#
+show ip nat translations verbose
+Pro  Inside global         Inside local          Outside local         Outside global
+icmp 198.51.100.1:1024     100.64.0.11:1024      203.0.113.1:1024      203.0.113.1:1024
+  create: 11/30/26 12:43:46, use: 11/30/26 12:43:48, timeout: 00:00:53
+  RuleID : 1
+  Flags: unknown
+  ALG Application Type: NA
+  WLAN-Flags: unknown
+  Mac-Address: 0000.0000.0000    Input-IDB: GigabitEthernet1
+  entry-id: 0xe8c1c1d0, use_count:1
+  In_pkts: 3 In_bytes: 240, Out_pkts: 3 Out_bytes: 240 
+  Output-IDB: GigabitEthernet2 
+
+icmp 198.51.100.1:2        100.64.0.12:2         203.0.113.1:2         203.0.113.1:2
+  create: 11/30/26 12:43:49, use: 11/30/26 12:43:49, timeout: 00:00:54
+  RuleID : 1
+  Flags: unknown
+  ALG Application Type: NA
+  WLAN-Flags: unknown
+  Mac-Address: 0000.0000.0000    Input-IDB: GigabitEthernet1
+  entry-id: 0xe8c1c320, use_count:1
+  In_pkts: 3 In_bytes: 240, Out_pkts: 3 Out_bytes: 240 
+  Output-IDB: GigabitEthernet2 
+
+icmp 198.51.100.1:3        100.64.0.12:3         203.0.113.1:3         203.0.113.1:3
+  create: 11/30/26 12:43:50, use: 11/30/26 12:43:50, timeout: 00:00:55
+  RuleID : 1
+  Flags: unknown
+  ALG Application Type: NA
+  WLAN-Flags: unknown
+  Mac-Address: 0000.0000.0000    Input-IDB: GigabitEthernet1
+  entry-id: 0xe8c1c470, use_count:1
+  In_pkts: 3 In_bytes: 240, Out_pkts: 3 Out_bytes: 240 
+  Output-IDB: GigabitEthernet2 
+
+Total number of translations: 3
+
+CGN1#
+show ip nat statistics
+Total active translations: 1 (0 static, 1 dynamic; 1 extended)
+Outside interfaces:
+  GigabitEthernet2
+Inside interfaces: 
+  GigabitEthernet1
+Hits: 5  Misses: 1
+ Reserved port setting disabled provisioned no
+ Dynamic overload mapping configured: 1
+Expired translations: 0
+Dynamic mappings:
+-- Inside Source
+[Id: 1] access-list SUBSCRIBERS pool CGN-POOL refcount 1
+ pool CGN-POOL: id 1, netmask 255.255.255.240
+	start 198.51.100.1 end 198.51.100.14
+	type generic, total addresses 14, allocated 1 (7%), misses 0
+nat-limit statistics:
+ max entry: max allowed 0, used 0, missed 0
+In-to-out drops: 0  Out-to-in drops: 0
+Pool stats drop: 0  Mapping stats drop: 0
+Port block alloc fail: 0
+IP alias add fail: 0
+Limit entry add fail: 0
+CGN1#

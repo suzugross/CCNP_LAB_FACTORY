@@ -1,0 +1,133 @@
+
+######## 12:58:14 r4b: 正しい経路の AS パスが長い時(X1 が PE1 へ 3 回プリペンド)。既定・use validity・allow invalid で 203.0.113.0/24 の最良経路
+terminal length 0
+X1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+X1(config)#
+route-map PREPEND permit 10
+X1(config-route-map)#
+set as-path prepend 65010 65010 65010
+X1(config-route-map)#
+exit
+X1(config)#
+router bgp 65010
+X1(config-router)#
+address-family ipv4
+X1(config-router-af)#
+neighbor 10.0.101.1 route-map PREPEND out
+X1(config-router-af)#
+end
+X1#
+terminal length 0
+X1#
+clear ip bgp 10.0.101.1 soft out
+X1#
+==== use validity(r4 の後の状態)
+Paths: (2 available, best #1)
+  65010 65010 65010 65010
+      Origin IGP, metric 0, localpref 100, valid, external, best, group-best
+      Origin-AS validity: valid
+  65020
+      Origin-AS validity: invalid
+terminal length 0
+Mon Nov 30 12:58:44.346 UTC
+RP/0/RP0/CPU0:PE1#
+configure
+Mon Nov 30 12:58:44.751 UTC
+RP/0/RP0/CPU0:PE1(config)#
+router bgp 65000
+RP/0/RP0/CPU0:PE1(config-bgp)#
+address-family ipv4 unicast
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+bgp bestpath origin-as allow invalid
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+commit
+Mon Nov 30 12:58:46.483 UTC
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+show configuration failed
+Mon Nov 30 12:58:46.895 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+end
+RP/0/RP0/CPU0:PE1#
+==== use validity+allow invalid
+Paths: (2 available, best #1)
+  65010 65010 65010 65010
+      Origin IGP, metric 0, localpref 100, valid, external, best, group-best
+      Origin-AS validity: valid
+  65020
+      Origin IGP, metric 0, localpref 100, valid, external, group-best
+      Origin-AS validity: invalid
+terminal length 0
+Mon Nov 30 12:59:02.352 UTC
+RP/0/RP0/CPU0:PE1#
+configure
+Mon Nov 30 12:59:02.762 UTC
+RP/0/RP0/CPU0:PE1(config)#
+router bgp 65000
+RP/0/RP0/CPU0:PE1(config-bgp)#
+address-family ipv4 unicast
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+no bgp bestpath origin-as allow invalid
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+no bgp bestpath origin-as use validity
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+commit
+Mon Nov 30 12:59:04.899 UTC
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+show configuration failed
+Mon Nov 30 12:59:05.340 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+end
+RP/0/RP0/CPU0:PE1#
+==== 既定(validity を最良経路に使わない)
+Paths: (2 available, best #2)
+  65010 65010 65010 65010
+      Origin IGP, metric 0, localpref 100, valid, external, group-best
+      Origin-AS validity: valid
+  65020
+      Origin IGP, metric 0, localpref 100, valid, external, best, group-best
+      Origin-AS validity: invalid
+terminal length 0
+Mon Nov 30 12:59:20.727 UTC
+RP/0/RP0/CPU0:PE1#
+configure
+Mon Nov 30 12:59:21.125 UTC
+RP/0/RP0/CPU0:PE1(config)#
+router bgp 65000
+RP/0/RP0/CPU0:PE1(config-bgp)#
+address-family ipv4 unicast
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+bgp bestpath origin-as use validity
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+commit
+Mon Nov 30 12:59:23.349 UTC
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+show configuration failed
+Mon Nov 30 12:59:23.761 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+end
+RP/0/RP0/CPU0:PE1#
+terminal length 0
+X1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+X1(config)#
+router bgp 65010
+X1(config-router)#
+address-family ipv4
+X1(config-router-af)#
+no neighbor 10.0.101.1 route-map PREPEND out
+X1(config-router-af)#
+end
+X1#
+terminal length 0
+X1#
+clear ip bgp 10.0.101.1 soft out
+X1#

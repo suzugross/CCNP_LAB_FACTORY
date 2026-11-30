@@ -1,0 +1,66 @@
+
+######## 13:03:28 r8: キャッシュが落ちた時(stayrtr を止めて、XR と IOS XE の VRP と状態の変わり方を時間で追う)
+$ sudo pkill stayrtr; date +%T
+13:03:28
+[rc=0]
+==== 停止から 5 秒
+10.0.50.10		TCP:8282	NONE		00:00:00	N/A
+Paths: (1 available, no best path)
+      Origin-AS validity: invalid
+  Prefixes 3
+3 BGP sovc network entries using 480 bytes of memory
+3 BGP sovc record entries using 96 bytes of memory
+Paths: (1 available, no best path)
+      path 727F2ECA2A98 RPKI State invalid
+==== 停止から 40 秒
+10.0.50.10		TCP:8282	NONE		00:00:04	N/A
+Paths: (1 available, no best path)
+      Origin-AS validity: invalid
+  Prefixes 3
+3 BGP sovc network entries using 480 bytes of memory
+3 BGP sovc record entries using 96 bytes of memory
+Paths: (1 available, no best path)
+      path 727F2ECA2A98 RPKI State invalid
+==== 停止から 75 秒
+10.0.50.10		TCP:8282	NONE		00:00:20	N/A
+Paths: (1 available, best #1)
+      Origin-AS validity: not-found
+  Prefixes 3
+3 BGP sovc network entries using 480 bytes of memory
+3 BGP sovc record entries using 96 bytes of memory
+Paths: (2 available, no best path)
+      path 727F2ECA26A8 RPKI State invalid
+      path 727F2ECA2A98 RPKI State invalid
+==== 停止から 110 秒
+10.0.50.10		TCP:8282	NONE		00:00:00	N/A
+Paths: (1 available, best #1)
+      Origin-AS validity: not-found
+  Prefixes 3
+3 BGP sovc network entries using 480 bytes of memory
+3 BGP sovc record entries using 96 bytes of memory
+Paths: (2 available, no best path)
+      path 727F2ECA26A8 RPKI State invalid
+      path 727F2ECA2A98 RPKI State invalid
+==== 停止から 200 秒
+10.0.50.10		TCP:8282	NONE		00:00:15	N/A
+Paths: (2 available, best #2)
+      Origin-AS validity: not-found
+      Origin-AS validity: not-found
+  Prefixes 0
+Paths: (2 available, best #2, table default)
+      path 727F2ECA26A8 RPKI State not found
+      Origin IGP, metric 0, localpref 100, valid, external, best
+      path 727F2ECA2A98 RPKI State not found
+==== 停止から 320 秒
+10.0.50.10		TCP:8282	NONE		00:00:40	N/A
+Paths: (2 available, best #2)
+      Origin-AS validity: not-found
+      Origin-AS validity: not-found
+  Prefixes 0
+Paths: (2 available, best #2, table default)
+      path 727F2ECA26A8 RPKI State not found
+      Origin IGP, metric 0, localpref 100, valid, external, best
+      path 727F2ECA2A98 RPKI State not found
+$ sudo bash -c 'setsid nohup stayrtr -cache /etc/rpki-lab/vrps.json -bind :8282 -checktime=false -refresh 30 > /var/log/stayrtr.log 2>&1 < /dev/null &'; sleep 2; ss -ltn | grep 8282
+LISTEN 0      4096                                   *:8282            *:*          
+[rc=0]

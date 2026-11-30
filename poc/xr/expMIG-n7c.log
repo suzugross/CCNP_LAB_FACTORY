@@ -1,0 +1,63 @@
+######## n7c: Null0 を外して X1 → 198.51.100.33(ICMP・TCP 2000)
+terminal length 0
+CGN1#
+show ip route 198.51.100.33
+Routing entry for 198.51.100.32/28
+  Known via "static", distance 1, metric 0
+  Advertised by bgp 65000
+  Routing Descriptor Blocks:
+  * 128.0.1.0, via NVI0
+      Route metric is 0, traffic share count is 1
+CGN1#
+show ip bgp 198.51.100.32/28
+BGP routing table entry for 198.51.100.32/28, version 8
+Paths: (1 available, no best path)
+  Not advertised to any peer
+  Refresh Epoch 1
+  Local
+    128.0.1.0 (inaccessible) from 0.0.0.0 (10.255.0.2)
+      Origin IGP, metric 0, localpref 100, weight 32768, valid, sourced, local
+      rx pathid: 1, tx pathid: 0
+      Updated on Nov 30 2026 12:50:18 UTC
+CGN1#
+terminal length 0
+X1#
+show ip route 198.51.100.33
+Routing entry for 198.51.100.0/24
+  Known via "bgp 65010", distance 20, metric 0
+  Tag 65000, type external
+  Last update from 10.0.101.1 00:07:09 ago
+  Routing Descriptor Blocks:
+  * 10.0.101.1, from 10.0.101.1, 00:07:09 ago
+      opaque_ptr 0x727F2EC92830 
+      Route metric is 0, traffic share count is 1
+      AS Hops 1
+      Route tag 65000
+      MPLS label: none
+X1#
+ping 198.51.100.33 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 198.51.100.33, timeout is 2 seconds:
+...
+Success rate is 0 percent (0/3)
+X1#
+terminal length 0
+CGN1#
+show nat64 statistics | include MAP-T: [1-9]|dropped|translated
+   Packets translated (IPv4 -> IPv6)
+   Packets translated (IPv6 -> IPv4)
+      Packets translated (IPv4 -> IPv6)
+      Packets translated (IPv6 -> IPv4)
+      Packets dropped: 0
+      Packets translated (IPv4 -> IPv6)
+      Packets translated (IPv6 -> IPv4)
+      Packets dropped: 0
+CGN1#
+terminal length 0
+CE6#
+show nat64 statistics | include MAP-T: [1-9]|dropped|Ethernet|Loop
+   Ethernet0/0 (IPv4 not configured, IPv6 configured):
+      Packets dropped: 0
+   Loopback1 (IPv4 configured, IPv6 not configured):
+      Packets dropped: 0
+CE6#

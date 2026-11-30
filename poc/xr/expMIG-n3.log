@@ -1,0 +1,99 @@
+
+######## 12:46:05 n3: ステートフル NAT64(NAT44 と同じ IF に入れようとする → 拒否されるか)
+terminal length 0
+CGN1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CGN1(config)#
+ipv6 access-list NAT64-SRC
+CGN1(config-ipv6-acl)#
+permit ipv6 2001:db8:a::/64 any
+CGN1(config-ipv6-acl)#
+exit
+CGN1(config)#
+nat64 prefix stateful 2001:db8:64::/96
+CGN1(config)#
+nat64 v4 pool NAT64-POOL 198.51.100.17 198.51.100.30
+CGN1(config)#
+nat64 v6v4 list NAT64-SRC pool NAT64-POOL overload
+CGN1(config)#
+interface GigabitEthernet1
+CGN1(config-if)#
+nat64 enable
+CGN1(config-if)#
+interface GigabitEthernet2
+CGN1(config-if)#
+nat64 enable
+CGN1(config-if)#
+exit
+CGN1(config)#
+ip route 198.51.100.16 255.255.255.240 Null0
+CGN1(config)#
+router bgp 65000
+CGN1(config-router)#
+address-family ipv4
+CGN1(config-router-af)#
+network 198.51.100.16 mask 255.255.255.240
+CGN1(config-router-af)#
+end
+CGN1#
+terminal length 0
+CGN1#
+show running-config interface GigabitEthernet1
+Building configuration...
+
+Current configuration : 180 bytes
+!
+interface GigabitEthernet1
+ description SUBSCRIBERS (SW1)
+ ip address 100.64.0.1 255.255.255.0
+ ip nat inside
+ negotiation auto
+ nat64 enable
+ ipv6 address 2001:DB8:A::1/64
+end
+
+CGN1#
+show running-config interface GigabitEthernet2
+Building configuration...
+
+Current configuration : 249 bytes
+!
+interface GigabitEthernet2
+ description CORE to PE1
+ ip address 10.0.12.2 255.255.255.0
+ ip nat outside
+ ip router isis CORE
+ negotiation auto
+ nat64 enable
+ ipv6 address 2001:DB8:12::2/64
+ ipv6 router isis CORE
+ isis network point-to-point 
+end
+
+CGN1#
+show nat64 prefix stateful global
+
+Global Stateful Prefix: is valid, 2001:DB8:64::/96
+
+IFs Using Global Prefix
+
+   Gi1
+   Gi2
+
+
+CGN1#
+show nat64 prefix stateful interfaces
+Stateful Prefixes
+
+
+Interface
+   NAT64 Enabled Global Prefix
+
+GigabitEthernet1
+   TRUE          TRUE   2001:DB8:64::/96
+GigabitEthernet2
+   TRUE          TRUE   2001:DB8:64::/96
+
+
+CGN1#

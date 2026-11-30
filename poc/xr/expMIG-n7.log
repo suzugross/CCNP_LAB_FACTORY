@@ -1,0 +1,130 @@
+######## n7: MAP-T を流す(X1 → 198.51.100.33・CE6 の Loopback1 → 203.0.113.1)
+terminal length 0
+X1#
+ping 198.51.100.33 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 198.51.100.33, timeout is 2 seconds:
+...
+Success rate is 0 percent (0/3)
+X1#
+terminal length 0
+CE6#
+ping 203.0.113.1 source Loopback1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+Packet sent with a source address of 192.168.6.1 
+...
+Success rate is 0 percent (0/3)
+CE6#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CE6(config)#
+ip route 0.0.0.0 0.0.0.0 NVI0
+%Default route without gateway, if not a point-to-point interface, may impact performance
+CE6(config)#
+end
+CE6#
+ping 203.0.113.1 source Loopback1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+Packet sent with a source address of 192.168.6.1 
+...
+Success rate is 0 percent (0/3)
+CE6#
+show nat64 statistics
+NAT64 Statistics
+
+Total active translations: 0 (0 static, 0 dynamic; 0 extended)
+Sessions found: 0
+Sessions created: 0
+Expired translations: 0
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      Stateless: 0
+      Stateful: 0
+      nat46: 0
+      MAP-T: 0
+      MAP-E: 0
+   Packets translated (IPv6 -> IPv4)
+      Stateless: 0
+      Stateful: 0
+      nat46: 0
+      MAP-T: 0
+      MAP-E: 0
+
+Interface Statistics
+   Ethernet0/0 (IPv4 not configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 0
+   Loopback1 (IPv4 configured, IPv6 not configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 0
+Dynamic Mapping Statistics
+   v6v4
+Limit Statistics
+
+
+CE6#
+show nat64 translations
+CE6#
+show ip route 0.0.0.0
+Routing entry for 0.0.0.0/0, supernet
+  Known via "static", distance 1, metric 0 (connected), candidate default path
+  Routing Descriptor Blocks:
+  * directly connected, via NVI0
+      Route metric is 0, traffic share count is 1
+CE6#
+terminal length 0
+CGN1#
+show nat64 statistics | include MAP-T|Global|Interface|Gigabit|IPv4 ->|IPv6 ->
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      MAP-T: 0
+   Packets translated (IPv6 -> IPv4)
+      MAP-T: 0
+Interface Statistics
+   GigabitEthernet1 (IPv4 configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         MAP-T: 0
+      Packets translated (IPv6 -> IPv4)
+         MAP-T: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         MAP-T: 0
+      Packets translated (IPv6 -> IPv4)
+         MAP-T: 0
+CGN1#
+show nat64 translations
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+tcp    203.0.113.1:23        [2001:db8:64::cb00:7101]:23                     
+       198.51.100.17:55810   [2001:db8:a::20]:55810                          
+
+Total number of translations: 1
+
+CGN1#

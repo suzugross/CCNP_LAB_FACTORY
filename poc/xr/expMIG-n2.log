@@ -1,0 +1,157 @@
+
+######## 12:44:25 n2: CGN のモード・PAP・BPA(8000V で通るか・表の形)
+terminal length 0
+CGN1#
+clear ip nat translation *
+CGN1#
+terminal length 0
+CGN1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CGN1(config)#
+ip nat settings mode cgn
+CGN1(config)#
+no ip nat settings support mapping outside
+CGN1(config)#
+ip nat settings pap
+CGN1(config)#
+ip nat settings pap bpa set-size 512 step-size 8
+CGN1(config)#
+end
+CGN1#
+terminal length 0
+CGN1#
+show running-config | include ip nat
+ ip nat inside
+ ip nat outside
+ip nat settings mode cgn
+no ip nat settings support mapping outside
+ip nat settings pap bpa step-size 8 
+ip nat pool CGN-POOL 198.51.100.1 198.51.100.14 prefix-length 28
+ip nat inside source list SUBSCRIBERS pool CGN-POOL overload
+CGN1#
+terminal length 0
+H1#
+ping 203.0.113.1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 7/7/8 ms
+H1#
+terminal length 0
+CPE2#
+ping 203.0.113.1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 4/6/9 ms
+CPE2#
+terminal length 0
+CGN1#
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+icmp 198.51.100.1:1024     100.64.0.11:1025      ---                   ---
+tcp  198.51.100.1:1024     100.64.0.11:4096      ---                   ---
+icmp 198.51.100.1:1025     100.64.0.12:4         ---                   ---
+tcp  198.51.100.1:1025     100.64.0.12:38402     ---                   ---
+Total number of translations: 4
+
+CGN1#
+show ip nat translations verbose
+Pro  Inside global         Inside local          Outside local         Outside global
+icmp 198.51.100.1:1024     100.64.0.11:1025      ---                   ---
+  create: 11/30/26 12:44:33, use: 11/30/26 12:44:33, timeout: 00:00:58
+  RuleID : 1
+  Flags: unknown
+  ALG Application Type: NA
+  WLAN-Flags: unknown
+  Mac-Address: 0000.0000.0000    Input-IDB: GigabitEthernet1
+  entry-id: 0x0, use_count:1
+  In_pkts: 0 In_bytes: 0, Out_pkts: 0 Out_bytes: 0 
+  Output-IDB:  
+
+tcp  198.51.100.1:1024     100.64.0.11:4096      ---                   ---
+  create: 11/30/26 12:44:30, use: 11/30/26 12:44:30, timeout: 00:00:55
+  RuleID : 1
+  Flags: unknown
+  ALG Application Type: NA
+  WLAN-Flags: unknown
+  Mac-Address: 0000.0000.0000    Input-IDB: GigabitEthernet1
+  entry-id: 0x0, use_count:1
+  In_pkts: 0 In_bytes: 0, Out_pkts: 0 Out_bytes: 0 
+  Output-IDB:  
+
+icmp 198.51.100.1:1025     100.64.0.12:4         ---                   ---
+  create: 11/30/26 12:44:34, use: 11/30/26 12:44:34, timeout: 00:00:59
+  RuleID : 1
+  Flags: unknown
+  ALG Application Type: NA
+  WLAN-Flags: unknown
+  Mac-Address: 0000.0000.0000    Input-IDB: GigabitEthernet1
+  entry-id: 0x0, use_count:1
+  In_pkts: 0 In_bytes: 0, Out_pkts: 0 Out_bytes: 0 
+  Output-IDB:  
+
+tcp  198.51.100.1:1025     100.64.0.12:38402     ---                   ---
+  create: 11/30/26 12:44:30, use: 11/30/26 12:44:30, timeout: 00:00:55
+  RuleID : 1
+  Flags: unknown
+  ALG Application Type: NA
+  WLAN-Flags: unknown
+  Mac-Address: 0000.0000.0000    Input-IDB: GigabitEthernet1
+  entry-id: 0x0, use_count:1
+  In_pkts: 0 In_bytes: 0, Out_pkts: 0 Out_bytes: 0 
+  Output-IDB:  
+
+Total number of translations: 4
+
+CGN1#
+show ip nat bpa
+
+Paired Address Pooling (PAP)
+ Limit:            120 local addresses per global address
+Bulk Port Allocation (BPA)
+ Port set size:    512 ports in each port set allocation
+ Port step size:   8
+ Single set:       False
+
+CGN1#
+show ip nat pool name CGN-POOL
+
+NAT Pool Statistics
+
+Pool name CGN-POOL, id 1
+                              Assigned            Available
+  Addresses                          1                   13
+  UDP Low Ports                      0                    0
+  TCP Low Ports                      0                    0
+  UDP High Ports                     0                 1680
+  TCP High Ports                     2                 1678
+
+(Low ports are less than 1024. High ports are greater than or equal to 1024.)
+
+CGN1#
+show ip nat statistics
+Total active translations: 4 (0 static, 4 dynamic; 4 extended)
+Outside interfaces:
+  GigabitEthernet2
+Inside interfaces: 
+  GigabitEthernet1
+Hits: 83  Misses: 9
+ Reserved port setting disabled provisioned no
+ Dynamic overload mapping configured: 1
+Expired translations: 0
+Dynamic mappings:
+-- Inside Source
+[Id: 1] access-list SUBSCRIBERS pool CGN-POOL refcount 4
+ pool CGN-POOL: id 1, netmask 255.255.255.240
+	start 198.51.100.1 end 198.51.100.14
+	type generic, total addresses 14, allocated 1 (7%), misses 0
+nat-limit statistics:
+ max entry: max allowed 0, used 0, missed 0
+In-to-out drops: 0  Out-to-in drops: 0
+Pool stats drop: 0  Mapping stats drop: 0
+Port block alloc fail: 0
+IP alias add fail: 0
+Limit entry add fail: 0
+CGN1#

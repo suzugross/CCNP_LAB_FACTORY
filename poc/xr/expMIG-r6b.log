@@ -1,0 +1,129 @@
+######## r6b: signal ibgp を router bgp の下に(r6 は exit が 1 つ多く、全体の設定で打っていた)
+configure
+Mon Nov 30 13:01:19.385 UTC
+RP/0/RP0/CPU0:PE1(config)#
+router bgp 65000
+RP/0/RP0/CPU0:PE1(config-bgp)#
+bgp origin-as validation signal ibgp
+RP/0/RP0/CPU0:PE1(config-bgp)#
+commit
+Mon Nov 30 13:01:20.728 UTC
+RP/0/RP0/CPU0:PE1(config-bgp)#
+show configuration failed
+Mon Nov 30 13:01:21.107 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-bgp)#
+end
+RP/0/RP0/CPU0:PE1#
+######## r6c: signal ibgp の後の CGN1(announce rpki state あり)
+terminal length 0
+CGN1#
+show ip bgp
+BGP table version is 42, local router ID is 10.255.0.2
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal, 
+              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter, 
+              x best-external, a additional-path, c RIB-compressed, 
+              t secondary path, L long-lived-stale,
+Origin codes: i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+     Network          Next Hop            Metric LocPrf Weight Path
+N*>i  10.99.0.0/16     10.255.0.1               0    100      0 65020 i
+V*>i  192.0.2.0        10.255.0.1               0    100      0 65020 i
+V*>i  192.0.2.128/25   10.255.0.1               0    100      0 65020 i
+V*>   198.51.100.0/28  0.0.0.0                  0         32768 i
+N*>i  198.51.100.0     10.255.0.1                    100      0 i
+V*>   198.51.100.16/28 0.0.0.0                  0         32768 i
+V*>   198.51.100.32/27 0.0.0.0                  0         32768 i
+V*>i  203.0.113.0      10.255.0.1               0    100      0 65010 i
+CGN1#
+show ip bgp 192.0.2.0/24
+BGP routing table entry for 192.0.2.0/24, version 40
+Paths: (1 available, best #1, table default)
+  Not advertised to any peer
+  Refresh Epoch 1
+  65020
+    10.255.0.1 (metric 10) from 10.255.0.1 (10.255.0.1)
+      Origin IGP, metric 0, localpref 100, valid, internal, best
+      Extended Community: 0x4300:0:0
+      path 7FE115637A50 RPKI State valid
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 13:01:22 UTC
+CGN1#
+show ip bgp 10.99.0.0/16
+BGP routing table entry for 10.99.0.0/16, version 42
+Paths: (1 available, best #1, table default)
+  Not advertised to any peer
+  Refresh Epoch 1
+  65020
+    10.255.0.1 (metric 10) from 10.255.0.1 (10.255.0.1)
+      Origin IGP, metric 0, localpref 100, valid, internal, best
+      Extended Community: 0x4300:0:1
+      path 7FE1156375D0 RPKI State not found
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 13:01:22 UTC
+CGN1#
+clear ip bgp 10.255.0.1 soft in
+CGN1#
+terminal length 0
+CGN1#
+show ip bgp
+BGP table version is 42, local router ID is 10.255.0.2
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal, 
+              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter, 
+              x best-external, a additional-path, c RIB-compressed, 
+              t secondary path, L long-lived-stale,
+Origin codes: i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+     Network          Next Hop            Metric LocPrf Weight Path
+N*>i  10.99.0.0/16     10.255.0.1               0    100      0 65020 i
+V*>i  192.0.2.0        10.255.0.1               0    100      0 65020 i
+V*>i  192.0.2.128/25   10.255.0.1               0    100      0 65020 i
+V*>   198.51.100.0/28  0.0.0.0                  0         32768 i
+N*>i  198.51.100.0     10.255.0.1                    100      0 i
+V*>   198.51.100.16/28 0.0.0.0                  0         32768 i
+V*>   198.51.100.32/27 0.0.0.0                  0         32768 i
+V*>i  203.0.113.0      10.255.0.1               0    100      0 65010 i
+CGN1#
+show ip bgp 192.0.2.0/24
+BGP routing table entry for 192.0.2.0/24, version 40
+Paths: (1 available, best #1, table default)
+  Not advertised to any peer
+  Refresh Epoch 1
+  65020
+    10.255.0.1 (metric 10) from 10.255.0.1 (10.255.0.1)
+      Origin IGP, metric 0, localpref 100, valid, internal, best
+      Extended Community: 0x4300:0:0
+      path 7FE115637A50 RPKI State valid
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 13:01:54 UTC
+CGN1#
+show ip bgp 192.0.2.192/26
+% Network not in table
+CGN1#
+show ip bgp 10.99.0.0/16
+BGP routing table entry for 10.99.0.0/16, version 42
+Paths: (1 available, best #1, table default)
+  Not advertised to any peer
+  Refresh Epoch 1
+  65020
+    10.255.0.1 (metric 10) from 10.255.0.1 (10.255.0.1)
+      Origin IGP, metric 0, localpref 100, valid, internal, best
+      Extended Community: 0x4300:0:1
+      path 7FE1156375D0 RPKI State not found
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 13:01:54 UTC
+CGN1#
+show bgp ipv4 unicast neighbors 10.255.0.2 advertised-routes
+Mon Nov 30 13:02:11.721 UTC
+Network            Next Hop        From            AS Path
+10.99.0.0/16       10.255.0.1      10.0.102.2      65020i
+192.0.2.0/24       10.255.0.1      10.0.102.2      65020i
+192.0.2.128/25     10.255.0.1      10.0.102.2      65020i
+198.51.100.0/24    10.255.0.1      Local Aggregate i
+203.0.113.0/24     10.255.0.1      10.0.101.2      65010i
+
+Processed 5 prefixes, 5 paths
+RP/0/RP0/CPU0:PE1#

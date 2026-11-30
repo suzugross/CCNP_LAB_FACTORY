@@ -1,0 +1,80 @@
+######## before: ROV の前(XRT-19 の白紙)
+ping 203.0.113.129 count 5
+Mon Nov 30 14:38:41.262 UTC
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 203.0.113.129 timeout is 2 seconds:
+.....
+Success rate is 0 percent (0/5)
+RP/0/RP0/CPU0:PE1#
+show bgp ipv4 unicast 203.0.113.128/25
+Mon Nov 30 14:38:51.915 UTC
+BGP routing table entry for 203.0.113.128/25
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 11           11
+Last Modified: Nov 30 14:27:50.351 for 00:11:01
+Paths: (2 available, best #2)
+  Advertised IPv4 Unicast paths to update-groups (with more than one peer):
+    0.1 0.3 
+  Path #1: Received by speaker 0
+  Not advertised to any peer
+  65010 65020
+    10.0.101.2 from 10.0.101.2 (10.255.1.1)
+      Origin IGP, localpref 100, valid, external, group-best
+      Received Path ID 0, Local Path ID 0, version 0
+      Origin-AS validity: (disabled)
+  Path #2: Received by speaker 0
+  Advertised IPv4 Unicast paths to update-groups (with more than one peer):
+    0.1 0.3 
+  65020
+    10.0.102.2 from 10.0.102.2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 100, valid, external, best, group-best
+      Received Path ID 0, Local Path ID 1, version 11
+      Origin-AS validity: (disabled)
+RP/0/RP0/CPU0:PE1#
+show route ipv4 203.0.113.129
+Mon Nov 30 14:38:52.313 UTC
+
+Routing entry for 203.0.113.128/25
+  Known via "bgp 65000", distance 20, metric 0
+  Tag 65020, type external
+  Installed Nov 30 14:27:50.291 for 00:11:02
+  Routing Descriptor Blocks
+    10.0.102.2, from 10.0.102.2, BGP external
+      Route metric is 0, Wt is 1
+  No advertising protos. 
+RP/0/RP0/CPU0:PE1#
+ping 2001:db8:f00:8000::1 count 5
+Mon Nov 30 14:38:52.717 UTC
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:db8:f00:8000::1, timeout is 2 seconds:
+.UUUU
+Success rate is 0 percent (0/5)
+RP/0/RP0/CPU0:PE1#
+######## XE: announce rpki state を send-community extended なしで
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+XLAT1(config)#
+router bgp 65000
+XLAT1(config-router)#
+address-family ipv4
+XLAT1(config-router-af)#
+neighbor 10.255.0.1 announce rpki state
+% Configure send-community extended on the same neighbor or template first
+XLAT1(config-router-af)#
+end
+XLAT1#
+show running-config | section router bgp
+router bgp 65000
+ bgp router-id 10.255.0.3
+ bgp log-neighbor-changes
+ no bgp default ipv4-unicast
+ neighbor 10.255.0.1 remote-as 65000
+ neighbor 10.255.0.1 description PE1
+ neighbor 10.255.0.1 update-source Loopback0
+ !
+ address-family ipv4
+  network 198.51.100.32 mask 255.255.255.224
+  neighbor 10.255.0.1 activate
+ exit-address-family
+XLAT1#

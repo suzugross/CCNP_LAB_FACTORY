@@ -1,0 +1,39 @@
+# 確認は poc/xr/gen_grading_xrt19.py で組んだ(中身を直したら組み直す)。道具= topologies/mig_probe.py。
+problem: XRT-19
+total_points: 100
+checks:
+- name: M16-4 PE1 is connected to the RPKI cache with the required timers
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:PE1:show bgp rpki server summary' --step 'show:PE1:show bgp rpki server 10.0.50.10'
+  raw:
+  - regex: 10\.0\.50\.10\s+TCP:8282\s+ESTAB
+  - regex: 'Refresh\s+time: 60 seconds'
+  - regex: Purge time:\s+300 seconds
+  points: 27
+- name: M16-4 The states of the IPv4 routes are computed (valid, invalid and not-found)
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:PE1:show bgp origin-as validity'
+  raw:
+  - regex: (?m)^I\*[> ]?\s+203\.0\.113\.128/25\s
+  - regex: (?m)^I\*[> ]?\s+192\.0\.2\.192/26\s
+  - regex: (?m)^V\*[> ]?\s+192\.0\.2\.0/24\s
+  - regex: (?m)^N\*[> ]?\s+10\.99\.0\.0/16\s
+  points: 40
+- name: M16-4 The invalid routes stay in the table but are not selected
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:PE1:show bgp ipv4 unicast 203.0.113.128/25' --step 'show:PE1:show bgp ipv4 unicast 192.0.2.192/26'
+  raw:
+  - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ 203\.0\.113\.128/25\n(?:(?!== )[\s\S])*?no best path[\s\S]*?Origin-AS validity: invalid'
+  - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ 192\.0\.2\.192/26\n(?:(?!== )[\s\S])*?no best path[\s\S]*?Origin-AS validity: invalid'
+  points: 20
+- name: M16-4 Routes with no authorization are used, and PE1 reaches 203.0.113.129
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:PE1:show bgp ipv4 unicast 10.99.0.0/16' --step 'show:PE1:ping 203.0.113.129 count 5'
+  raw:
+  - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ 10\.99\.0\.0/16\n(?:(?!== )[\s\S])*?best #\d'
+  - regex: '== SHOW PE1: ping\ 203\.0\.113\.129\ count\ 5\n(?:(?!== )[\s\S])*?Success rate is 100 percent'
+  points: 13

@@ -1,0 +1,73 @@
+
+######## 12:44:02 n1t: TCP の流れ(H1 と CPE2 から X1 へ telnet・開いたまま表を見る)
+terminal length 0
+CPE1#
+show ip nat translations
+Pro Inside global         Inside local          Outside local         Outside global
+icmp 100.64.0.11:1024     192.168.1.10:0        203.0.113.1:0         203.0.113.1:1024
+tcp 100.64.0.11:4096      192.168.1.10:24578    203.0.113.1:23        203.0.113.1:23
+CPE1#
+terminal length 0
+CGN1#
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+tcp  198.51.100.1:4096     100.64.0.11:4096      203.0.113.1:23        203.0.113.1:23
+tcp  198.51.100.1:38402    100.64.0.12:38402     203.0.113.1:23        203.0.113.1:23
+icmp 198.51.100.1:1024     100.64.0.11:1024      203.0.113.1:1024      203.0.113.1:1024
+icmp 198.51.100.1:2        100.64.0.12:2         203.0.113.1:2         203.0.113.1:2
+icmp 198.51.100.1:3        100.64.0.12:3         203.0.113.1:3         203.0.113.1:3
+Total number of translations: 5
+
+CGN1#
+show ip nat statistics
+Total active translations: 5 (0 static, 5 dynamic; 5 extended)
+Outside interfaces:
+  GigabitEthernet2
+Inside interfaces: 
+  GigabitEthernet1
+Hits: 63  Misses: 5
+ Reserved port setting disabled provisioned no
+ Dynamic overload mapping configured: 1
+Expired translations: 0
+Dynamic mappings:
+-- Inside Source
+[Id: 1] access-list SUBSCRIBERS pool CGN-POOL refcount 5
+ pool CGN-POOL: id 1, netmask 255.255.255.240
+	start 198.51.100.1 end 198.51.100.14
+	type generic, total addresses 14, allocated 1 (7%), misses 0
+nat-limit statistics:
+ max entry: max allowed 0, used 0, missed 0
+In-to-out drops: 0  Out-to-in drops: 0
+Pool stats drop: 0  Mapping stats drop: 0
+Port block alloc fail: 0
+IP alias add fail: 0
+Limit entry add fail: 0
+CGN1#
+terminal length 0
+X1#
+show tcp brief all
+TCB       Local Address               Foreign Address             (state)
+727F2D757C00  10.0.101.2.179             10.0.101.1.43446            ESTAB
+727F2EBEAFC0  203.0.113.1.23             198.51.100.1.38402          ESTAB
+727F27B58E08  10.0.112.1.179             10.0.112.2.28045            ESTAB
+727F2D483450  203.0.113.1.23             198.51.100.1.4096           ESTAB
+727F2ECB7598  10.1.10.13.22              10.1.10.3.60832             ESTAB
+727F2E9E3B40  ::.80                      *.*                         LISTEN
+727F2E9E2860  0.0.0.0.80                 *.*                         LISTEN
+727F2E9CB1F8  0.0.0.0.179                10.0.112.2.*                LISTEN
+727F2E9BB458  0.0.0.0.179                10.0.101.1.*                LISTEN
+------------  0.0.0.0.23                 *.*                         LISTEN
+------------  ::.23                      *.*                         LISTEN
+------------  0.0.0.0.22                 *.*                         LISTEN
+------------  ::.22                      *.*                         LISTEN
+
+X1#
+show users
+    Line       User       Host(s)              Idle       Location
+   2 vty 0                idle                 00:00:16 198.51.100.1
+   3 vty 1                idle                 00:00:16 198.51.100.1
+*  4 vty 2     SUZUKI     idle                 00:00:00 10.1.10.3
+
+  Interface    User               Mode         Idle     Peer Address
+
+X1#

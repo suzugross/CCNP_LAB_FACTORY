@@ -28,6 +28,7 @@
   `bootflash:lab-baseline.cfg` に写す/戻す= `configure replace bootflash:lab-baseline.cfg force`(差分を当てる・数パス)。
   IOL(XRT-16 の PE4 とホスト役)は bootflash: が無いので `unix:lab-baseline.cfg`(2026-11-18)。
   IOS XE には XR のコミット履歴が無いので、構築直後の設定を丸ごとファイルで控える形にした。
+`xe_reset_pre: {<NODE>: [<実行モードの行>, …]}` に書いた行を、IOS XE の configure replace の前に流す(状態があると設定の削除を拒む機能用・XRT-19= `clear nat64 translations all`)。
 ★Linux のノード(problem.yml の `linux_reset_exec: {<NODE>: [<シェルのコマンド>, …]}`・2026-11-14)は、XR と IOS XE を
   戻した後に管理 IF の SSH(ラボのアカウント)で順に流す(bash -lc・終了コードが 0 以外なら失敗扱い)。中身は問題ごと
   (XRT-15= 構築の時に置いた `/usr/local/sbin/lab-reset` を sudo で呼ぶ= 配ったファイルを控えから戻し、受け手のログを空にし、
@@ -191,6 +192,11 @@ def main():
             continue
         try:
             if want in (XE_FILE, IOL_FILE):
+                # 設定の差し替えが、状態(変換の表など)があると通らない機能のために、先に実行モードの行を流す(XRT-19= NAT64 の変換)
+                for line in (pmeta.get("xe_reset_pre") or {}).get(node, []):
+                    if re.search(r"\[confirm\]\s*$", sh.send(line, timeout=60)):
+                        sh.send("", timeout=60)
+                    print(f"[{node}] before replace: {line}")
                 ok, out = xe_reset(sh, want)
                 print(f"[{node}] configure replace {want}: {'ok' if ok else 'FAILED'}")
                 if not ok:

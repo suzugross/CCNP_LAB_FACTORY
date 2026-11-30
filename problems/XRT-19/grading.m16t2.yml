@@ -1,0 +1,29 @@
+# 確認は poc/xr/gen_grading_xrt19.py で組んだ(中身を直したら組み直す)。道具= topologies/mig_probe.py。
+problem: XRT-19
+total_points: 100
+checks:
+- name: M16-2 V6H reaches www.lab.example by name
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:V6H:ping www.lab.example repeat 2' --step 'show:V6H:ping www.lab.example repeat 5'
+  raw:
+  - regex: '== SHOW V6H: ping\ www\.lab\.example\ repeat\ 5\n(?:(?!== )[\s\S])*?Success rate is 100 percent'
+  points: 53
+- name: M16-2 XLAT1 translates with the DNS64 prefix and the IPv4 pool
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:V6H:ping www.lab.example repeat 2' --step 'show:XLAT1:show nat64 translations' --step 'show:XLAT1:show nat64 prefix stateful global'
+  raw:
+  - regex: '== SHOW XLAT1: show\ nat64\ translations\n(?:(?!== )[\s\S])*?198\.51\.100\.(?:8[1-9]|9[0-4]):\d+\s+\[2001:db8:b::20\]'
+  - regex: 'Global Stateful Prefix: is valid, 2001:DB8:64::/96'
+  points: 27
+- name: M16-2 Only V6H is translated, and the pool is advertised
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-19 run --step 'show:V6H:ping www.lab.example repeat 2' --step 'show:V6H:ping www.lab.example repeat 5' --step 'show:CE6:ping 2001:db8:64::cb00:7101
+    repeat 5' --step 'show:PE1:show bgp ipv4 unicast 198.51.100.80/28'
+  raw:
+  - regex: '== SHOW V6H: ping\ www\.lab\.example\ repeat\ 5\n(?:(?!== )[\s\S])*?Success rate is 100 percent'
+  - regex: '== SHOW CE6: ping\ 2001:db8:64::cb00:7101\ repeat\ 5\n(?:(?!== )[\s\S])*?Success rate is 0 percent'
+  - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ 198\.51\.100\.80/28\n(?:(?!== )[\s\S])*?10\.255\.0\.3'
+  points: 20

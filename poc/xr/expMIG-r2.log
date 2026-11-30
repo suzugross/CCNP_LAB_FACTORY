@@ -1,0 +1,182 @@
+
+######## 12:54:33 r2: XR(PE1)にキャッシュを設定(検証はまだ有効にしない)
+terminal length 0
+Mon Nov 30 12:54:34.635 UTC
+RP/0/RP0/CPU0:PE1#
+configure
+Mon Nov 30 12:54:35.046 UTC
+RP/0/RP0/CPU0:PE1(config)#
+router bgp 65000
+RP/0/RP0/CPU0:PE1(config-bgp)#
+rpki server 10.0.50.10
+RP/0/RP0/CPU0:PE1(config-bgp-rpki-server)#
+transport tcp port 8282
+RP/0/RP0/CPU0:PE1(config-bgp-rpki-server)#
+refresh-time 30
+RP/0/RP0/CPU0:PE1(config-bgp-rpki-server)#
+commit
+Mon Nov 30 12:54:37.174 UTC
+RP/0/RP0/CPU0:PE1(config-bgp-rpki-server)#
+show configuration failed
+Mon Nov 30 12:54:37.578 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-bgp-rpki-server)#
+end
+RP/0/RP0/CPU0:PE1#
+terminal length 0
+Mon Nov 30 12:55:00.851 UTC
+RP/0/RP0/CPU0:PE1#
+show bgp rpki server summary
+Mon Nov 30 12:55:01.264 UTC
+
+Hostname/Address	Transport	State		Time		ROAs (IPv4/IPv6)
+10.0.50.10		TCP:8282	ESTAB		00:00:21	3/0
+
+RP/0/RP0/CPU0:PE1#
+show bgp rpki server 10.0.50.10
+Mon Nov 30 12:55:01.667 UTC
+
+RPKI Cache-Server 10.0.50.10
+  Identifier: 0
+  Transport: TCP port 8282
+  Bind source: (not configured)
+  Connect state: ESTAB
+  Conn attempts: 1
+  Total byte RX: 80
+  Total byte TX: 8
+RPKI-RTR protocol information
+  Serial number: 0
+  Cache nonce: 0x9A4C
+  Protocol state: DATA_END
+  Refresh  time: 30 seconds
+  Response time: 30 seconds
+  Purge time:     60 seconds
+  Protocol exchange
+    ROAs announced:      3 IPv4	      0 IPv6
+    ROAs withdrawn:      0 IPv4	      0 IPv6
+    Error Reports :      0 sent	      0 rcvd
+
+RP/0/RP0/CPU0:PE1#
+show bgp rpki table ipv4
+Mon Nov 30 12:55:02.091 UTC
+
+  Network                             Maxlen		Origin-AS	  Server
+  192.0.2.0/24                         25		65020		  10.0.50.10
+  198.51.100.0/24                      24		65000		  10.0.50.10
+  203.0.113.0/24                       24		65010		  10.0.50.10
+
+  Processed 3 RPKI entries
+
+RP/0/RP0/CPU0:PE1#
+show bgp ipv4 unicast
+Mon Nov 30 12:55:02.479 UTC
+BGP router identifier 10.255.0.1, local AS number 65000
+BGP generic scan interval 60 secs
+Non-stop routing is enabled
+BGP table state: Active
+Table ID: 0xe0000000   RD version: 22
+BGP main routing table version 22
+BGP NSR Initial initsync version 6 (Reached)
+BGP NSR/ISSU Sync-Group versions 0/0
+BGP scan interval 60 secs
+
+Status codes: s suppressed, d damped, h history, * valid, > best
+              i - internal, r RIB-failure, S stale, N Nexthop-discard
+Origin codes: i - IGP, e - EGP, ? - incomplete
+   Network            Next Hop            Metric LocPrf Weight Path
+*  10.99.0.0/16       10.0.101.2                             0 65010 65020 i
+*>                    10.0.102.2               0             0 65020 i
+*  192.0.2.0/24       10.0.101.2                             0 65010 65020 i
+*>                    10.0.102.2               0             0 65020 i
+*  192.0.2.128/25     10.0.101.2                             0 65010 65020 i
+*>                    10.0.102.2               0             0 65020 i
+*  192.0.2.192/26     10.0.101.2                             0 65010 65020 i
+*>                    10.0.102.2               0             0 65020 i
+*> 198.51.100.0/24    0.0.0.0                            32768 i
+s>i198.51.100.0/28    10.255.0.2               0    100      0 i
+s>i198.51.100.16/28   10.255.0.2               0    100      0 i
+s>i198.51.100.32/27   10.255.0.2               0    100      0 i
+*> 203.0.113.0/24     10.0.101.2               0             0 65010 i
+*                     10.0.102.2               0             0 65020 i
+*  203.0.113.128/25   10.0.101.2                             0 65010 65020 i
+*>                    10.0.102.2               0             0 65020 i
+
+Processed 10 prefixes, 16 paths
+RP/0/RP0/CPU0:PE1#
+show bgp ipv4 unicast 203.0.113.128/25
+Mon Nov 30 12:55:02.910 UTC
+BGP routing table entry for 203.0.113.128/25
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 21           21
+Last Modified: Nov 30 12:54:22.351 for 00:00:40
+Paths: (2 available, best #2)
+  Advertised IPv4 Unicast paths to update-groups (with more than one peer):
+    0.3 
+  Advertised IPv4 Unicast paths to peers (in unique update groups):
+    10.255.0.2      
+  Path #1: Received by speaker 0
+  Not advertised to any peer
+  65010 65020
+    10.0.101.2 from 10.0.101.2 (10.255.1.1)
+      Origin IGP, localpref 100, valid, external, group-best
+      Received Path ID 0, Local Path ID 0, version 0
+      Origin-AS validity: (disabled)
+  Path #2: Received by speaker 0
+  Advertised IPv4 Unicast paths to update-groups (with more than one peer):
+    0.3 
+  Advertised IPv4 Unicast paths to peers (in unique update groups):
+    10.255.0.2      
+  65020
+    10.0.102.2 from 10.0.102.2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 100, valid, external, best, group-best
+      Received Path ID 0, Local Path ID 1, version 21
+      Origin-AS validity: (disabled)
+RP/0/RP0/CPU0:PE1#
+show running-config router bgp
+Mon Nov 30 12:55:03.290 UTC
+router bgp 65000
+ bgp router-id 10.255.0.1
+ rpki server 10.0.50.10
+  transport tcp port 8282
+  refresh-time 30
+ !
+ address-family ipv4 unicast
+  aggregate-address 198.51.100.0/24 summary-only
+ !
+ address-family ipv6 unicast
+ !
+ neighbor 10.0.101.2
+  remote-as 65010
+  description X1
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 10.0.102.2
+  remote-as 65020
+  description X2
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 10.255.0.2
+  remote-as 65000
+  update-source Loopback0
+  address-family ipv4 unicast
+   next-hop-self
+  !
+ !
+ neighbor 2001:db8:ff::2
+  remote-as 65000
+  update-source Loopback0
+  address-family ipv6 unicast
+   next-hop-self
+  !
+ !
+!
+
+RP/0/RP0/CPU0:PE1#

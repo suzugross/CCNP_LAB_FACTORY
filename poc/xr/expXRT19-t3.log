@@ -1,0 +1,169 @@
+######## t3
+== SHOW XLAT1: show nat64 map-t domain 1
+show nat64 map-t domain 1
+MAP-T Domain 1
+   Mode MAP
+   Default-mapping-rule
+      Ip-v6-prefix 2001:DB8:46::/64
+   Basic-mapping-rule
+      Ip-v6-prefix 2001:DB8:100::/56
+      Ip-v4-prefix 198.51.100.32/28
+      Port-parameters
+         Share-ratio 16   Contiguous-ports 64   Start-port 1024
+         Share-ratio-bits 4   Contiguous-ports-bits 6   Port-offset-bits 6
+
+
+XLAT1#
+== SHOW XLAT1: show ip route 198.51.100.33
+show ip route 198.51.100.33
+Routing entry for 198.51.100.32/28
+  Known via "static", distance 1, metric 0
+  Routing Descriptor Blocks:
+  * 128.0.1.0, via NVI0
+      Route metric is 0, traffic share count is 1
+XLAT1#
+== SHOW XLAT1: show ipv6 route 2001:db8:100:1f::
+show ipv6 route 2001:db8:100:1f::
+Routing entry for 2001:DB8:100::/56
+  Known via "static", distance 1, metric 0
+  Route count is 1/1, share count 0
+  Routing paths:
+    2001:DB8:B::30
+      Route metric is 0, traffic share count is 1
+      Last updated 00:04:04 ago
+
+XLAT1#
+== SHOW XLAT1: show running-config | section nat64 map-t
+show running-config | section nat64 map-t
+nat64 map-t domain 1
+ default-mapping-rule 2001:DB8:46::/64
+ basic-mapping-rule
+  ipv6-prefix 2001:DB8:100::/56
+  ipv4-prefix 198.51.100.32/28
+  port-parameters share-ratio 16
+XLAT1#
+== SHOW CE6: clear ipv6 access-list MAP-COUNT
+clear ipv6 access-list MAP-COUNT
+CE6#
+== TCP X1: telnet 198.51.100.33 2000 (background, 15 s)
+== SHOW CE6: show ipv6 access-list MAP-COUNT
+show ipv6 access-list MAP-COUNT
+IPv6 access list MAP-COUNT
+    permit tcp any host 2001:DB8:100:1F:0:C633:6421:F (381 matches) sequence 10
+    permit udp any host 2001:DB8:100:1F:0:C633:6421:F sequence 20
+    permit ipv6 any 2001:DB8:100::/56 sequence 30
+    permit ipv6 any any (2 matches) sequence 40
+CE6#
+== SHOW XLAT1: show nat64 statistics
+show nat64 statistics
+NAT64 Statistics
+
+Total active translations: 2 (0 static, 2 dynamic; 2 extended)
+Sessions found: 39
+Sessions created: 2
+Expired translations: 0
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      Stateless: 0
+      Stateful: 21
+      nat46: 0
+      MAP-T: 1
+      MAP-E: 0
+   Packets translated (IPv6 -> IPv4)
+      Stateless: 0
+      Stateful: 20
+      nat46: 0
+      MAP-T: 0
+      MAP-E: 0
+
+Interface Statistics
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 20
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 1
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 21
+         nat46: 0
+         MAP-T: 1
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 0
+Dynamic Mapping Statistics
+   v6v4
+      access-list NAT64-SRC pool NAT64-POOL refcount 2
+         pool NAT64-POOL:
+            start 198.51.100.17 end 198.51.100.30
+            total addresses 14, allocated 1 (7%)
+            address exhaustion packet count 0
+Limit Statistics
+
+
+XLAT1#
+== SHOW CE6: clear ipv6 access-list MAP-COUNT
+clear ipv6 access-list MAP-COUNT
+CE6#
+== TCP X1: telnet 198.51.100.33 1088 (background, 15 s)
+== SHOW CE6: show ipv6 access-list MAP-COUNT
+show ipv6 access-list MAP-COUNT
+IPv6 access list MAP-COUNT
+    permit tcp any host 2001:DB8:100:1F:0:C633:6421:F (127 matches) sequence 10
+    permit udp any host 2001:DB8:100:1F:0:C633:6421:F sequence 20
+    permit ipv6 any 2001:DB8:100::/56 (381 matches) sequence 30
+    permit ipv6 any any (1 match) sequence 40
+CE6#
+== SHOW X1: show ip route 198.51.100.33
+show ip route 198.51.100.33
+Routing entry for 198.51.100.0/24
+  Known via "bgp 65010", distance 20, metric 0
+  Tag 65000, type external
+  Last update from 10.0.101.1 00:03:22 ago
+  Routing Descriptor Blocks:
+  * 10.0.101.1, from 10.0.101.1, 00:03:22 ago
+      opaque_ptr 0x790A12B06C50 
+      Route metric is 0, traffic share count is 1
+      AS Hops 1
+      Route tag 65000
+      MPLS label: none
+X1#
+######## t3b
+== SHOW CE6: clear ipv6 access-list MAP-COUNT
+clear ipv6 access-list MAP-COUNT
+CE6#
+== TCP X1: telnet 198.51.100.33 2000 (background, 12 s)
+== SHOW CE6: show ipv6 access-list MAP-COUNT
+show ipv6 access-list MAP-COUNT
+IPv6 access list MAP-COUNT
+    permit tcp any host 2001:DB8:100:1F:0:C633:6421:F (3 matches) sequence 10
+    permit udp any host 2001:DB8:100:1F:0:C633:6421:F sequence 20
+    permit ipv6 any 2001:DB8:100::/56 sequence 30
+    permit ipv6 any any (1 match) sequence 40
+CE6#
+== SHOW CE6: clear ipv6 access-list MAP-COUNT
+clear ipv6 access-list MAP-COUNT
+CE6#
+== TCP X1: telnet 198.51.100.33 1088 (background, 12 s)
+== SHOW CE6: show ipv6 access-list MAP-COUNT
+show ipv6 access-list MAP-COUNT
+IPv6 access list MAP-COUNT
+    permit tcp any host 2001:DB8:100:1F:0:C633:6421:F sequence 10
+    permit udp any host 2001:DB8:100:1F:0:C633:6421:F sequence 20
+    permit ipv6 any 2001:DB8:100::/56 (3 matches) sequence 30
+    permit ipv6 any any (3 matches) sequence 40
+CE6#

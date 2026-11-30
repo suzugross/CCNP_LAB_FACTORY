@@ -1,0 +1,143 @@
+######## 文法の試し(XRT-19 改訂・この後で作り直す)
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CGN1(config)#
+ip nat settings mode cgn
+CGN1(config)#
+ip nat settings pap limit 60
+CGN1(config)#
+end
+CGN1#
+show running-config | include ip nat settings
+ip nat settings mode cgn
+no ip nat settings support mapping outside
+ip nat settings pap limit 60 
+CGN1#
+configure
+Mon Nov 30 14:56:30.918 UTC
+RP/0/RP0/CPU0:PE1(config)#
+route-policy X2-IN
+RP/0/RP0/CPU0:PE1(config-rpl)#
+  if validation-state is invalid then
+RP/0/RP0/CPU0:PE1(config-rpl-if)#
+    drop
+RP/0/RP0/CPU0:PE1(config-rpl-if)#
+  elseif validation-state is not-found then
+RP/0/RP0/CPU0:PE1(config-rpl-elseif)#
+    set local-preference 80
+RP/0/RP0/CPU0:PE1(config-rpl-elseif)#
+  endif
+RP/0/RP0/CPU0:PE1(config-rpl)#
+  pass
+RP/0/RP0/CPU0:PE1(config-rpl)#
+end-policy
+RP/0/RP0/CPU0:PE1(config)#
+router bgp 65000
+RP/0/RP0/CPU0:PE1(config-bgp)#
+rpki server 10.0.50.10
+RP/0/RP0/CPU0:PE1(config-bgp-rpki-server)#
+transport tcp port 8282
+RP/0/RP0/CPU0:PE1(config-bgp-rpki-server)#
+refresh-time 60
+RP/0/RP0/CPU0:PE1(config-bgp-rpki-server)#
+purge-time 300
+RP/0/RP0/CPU0:PE1(config-bgp-rpki-server)#
+exit
+RP/0/RP0/CPU0:PE1(config-bgp)#
+address-family ipv4 unicast
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+bgp origin-as validation enable
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+bgp bestpath origin-as use validity
+RP/0/RP0/CPU0:PE1(config-bgp-af)#
+exit
+RP/0/RP0/CPU0:PE1(config-bgp)#
+neighbor 10.0.102.2
+RP/0/RP0/CPU0:PE1(config-bgp-nbr)#
+address-family ipv4 unicast
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+route-policy X2-IN in
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+commit
+Mon Nov 30 14:56:40.057 UTC
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+show configuration failed
+Mon Nov 30 14:56:40.580 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+end
+RP/0/RP0/CPU0:PE1#
+show bgp rpki server 10.0.50.10
+Mon Nov 30 14:57:18.590 UTC
+
+RPKI Cache-Server 10.0.50.10
+  Identifier: 0
+  Transport: TCP port 8282
+  Bind source: (not configured)
+  Connect state: ESTAB
+  Conn attempts: 1
+  Total byte RX: 112
+  Total byte TX: 8
+RPKI-RTR protocol information
+  Serial number: 0
+  Cache nonce: 0xFD03
+  Protocol state: DATA_END
+  Refresh  time: 60 seconds
+  Response time: 30 seconds
+  Purge time:    300 seconds
+  Protocol exchange
+    ROAs announced:      3 IPv4	      1 IPv6
+    ROAs withdrawn:      0 IPv4	      0 IPv6
+    Error Reports :      0 sent	      0 rcvd
+
+RP/0/RP0/CPU0:PE1#
+show bgp ipv4 unicast 10.99.0.0/16
+Mon Nov 30 14:57:18.977 UTC
+BGP routing table entry for 10.99.0.0/16
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 28           28
+Last Modified: Nov 30 14:56:42.351 for 00:00:36
+Paths: (2 available, best #1)
+  Advertised IPv4 Unicast paths to update-groups (with more than one peer):
+    0.1 0.3 
+  Path #1: Received by speaker 0
+  Advertised IPv4 Unicast paths to update-groups (with more than one peer):
+    0.1 0.3 
+  65010 65020
+    10.0.101.2 from 10.0.101.2 (10.255.1.1)
+      Origin IGP, localpref 100, valid, external, best, group-best
+      Received Path ID 0, Local Path ID 1, version 28
+      Origin-AS validity: not-found
+  Path #2: Received by speaker 0
+  Not advertised to any peer
+  65020
+    10.0.102.2 from 10.0.102.2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 80, valid, external, group-best
+      Received Path ID 0, Local Path ID 0, version 0
+      Origin-AS validity: not-found
+RP/0/RP0/CPU0:PE1#
+show bgp ipv4 unicast neighbors 10.0.102.2 routes
+Mon Nov 30 14:57:19.394 UTC
+BGP router identifier 10.255.0.1, local AS number 65000
+BGP generic scan interval 60 secs
+Non-stop routing is enabled
+BGP table state: Active
+Table ID: 0xe0000000   RD version: 39
+BGP main routing table version 39
+BGP NSR Initial initsync version 15 (Reached)
+BGP NSR/ISSU Sync-Group versions 0/0
+BGP scan interval 60 secs
+
+Status codes: s suppressed, d damped, h history, * valid, > best
+              i - internal, r RIB-failure, S stale, N Nexthop-discard
+Origin codes: i - IGP, e - EGP, ? - incomplete
+   Network            Next Hop            Metric LocPrf Weight Path
+*  10.99.0.0/16       10.0.102.2               0     80      0 65020 i
+*> 192.0.2.0/24       10.0.102.2               0             0 65020 i
+*> 192.0.2.128/25     10.0.102.2               0             0 65020 i
+*  203.0.113.0/24     10.0.102.2                             0 65020 65010 i
+
+Processed 4 prefixes, 4 paths
+RP/0/RP0/CPU0:PE1#

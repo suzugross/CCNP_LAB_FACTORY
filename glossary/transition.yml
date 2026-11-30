@@ -1,0 +1,477 @@
+# glossary/transition.yml — IPv6 への移行(NAT44・CGN・NAT64・DNS64・MAP・DS-Lite)と BGP のオリジン検証(RPKI・ROV・BGPsec)の語
+# 2026-11-30 作成(XR トラック M16・BL-257)。説明は本文(実機で確かめた内容・design §34)と RFC に食い違わないこと。
+# フロー ラベル(flow-label)は qos.yml、ACL・Null0・BGP・eBGP の基礎は basics.yml にある。ここには足さない。
+# 別の単元で別の意味になる表記(BR・CE・RTR など)は scope で M16 のページ(h*-m16-*)に絞る。
+
+# ---------------------------------------------------------------- IPv4 のアドレスを分け合う(NAT44・CGN)
+- id: nat44
+  term: NAT44
+  full: Network Address Translation from IPv4 to IPv4
+  aka: [NAT44s]
+  def:
+    en: >-
+      Translating IPv4 addresses (and usually ports) to other IPv4 addresses. The name distinguishes it from translation
+      between IPv4 and IPv6.
+    ja: >-
+      IPv4 のアドレス(ふつうはポートも)を、別の IPv4 のアドレスに書き換えること。IPv4 と IPv6 の間の変換と区別してこう呼ぶ。
+  see: [pat, cgn, nat444]
+
+- id: pat
+  term: PAT
+  full: Port Address Translation
+  aka: [NAT overload, NAPT44]
+  def:
+    en: >-
+      NAT in which many inside addresses share one outside address and are told apart by the port number.
+    ja: >-
+      内側の複数のアドレスが 1 つの外側アドレスを共有し、ポート番号で区別する NAT。オーバーロードとも言う。
+  see: [nat44, cgn]
+
+- id: cgn
+  term: CGN
+  full: Carrier Grade NAT
+  aka: [carrier-grade NAT, large-scale NAT]
+  def:
+    en: >-
+      NAT44 run by the provider for its subscribers. Its requirements are set by RFC 6888: the address pooling is paired by
+      default, a port limit per subscriber, and a long wait before a port is reused.
+    ja: >-
+      プロバイダーが加入者のために行う NAT44。要件は RFC 6888 が定める(アドレスのペアリングが既定、加入者ごとのポートの上限、
+      ポートの再利用までの待ち時間など)。
+  see: [nat44, nat444, paired-address-pooling]
+
+- id: nat444
+  term: NAT444
+  def:
+    en: >-
+      Two stages of NAT44: the home router translates to a carrier address, and the provider's CGN translates that to a public
+      address. Three IPv4 address spaces are involved.
+    ja: >-
+      NAT44 の 2 段。家庭のルータがキャリアのアドレスに変換し、プロバイダーの CGN がそれをパブリック アドレスに変換する。
+      3 つの IPv4 アドレス空間が関わる。
+  see: [cgn, shared-address-space]
+
+- id: shared-address-space
+  term: { en: shared address space, ja: 共有アドレス空間 }
+  full: Shared Address Space, 100.64.0.0/10
+  aka: ["100.64.0.0/10"]
+  def:
+    en: >-
+      100.64.0.0/10, reserved by RFC 6598 for the links between a CGN and the customer routers. It is not private space
+      (RFC 1918), and it must not be routed across provider boundaries.
+    ja: >-
+      RFC 6598 が CGN と加入者のルータの間に割り当てた 100.64.0.0/10。RFC 1918 のプライベート空間とは別で、プロバイダーの境界を
+      越えて経路を出してはならない。
+  see: [nat444, cgn]
+
+- id: paired-address-pooling
+  term: PAP
+  full: Paired Address Pooling
+  aka: [paired-address pooling, paired address pooling]
+  def:
+    en: >-
+      Keeping all the flows of one inside address on the same outside address. Applications that open several sessions and
+      compare them expect this.
+    ja: >-
+      1 つの内側アドレスのフローを、すべて同じ外側アドレスに保つこと。複数のセッションを開いて照合するアプリケーションは、これを前提に
+      している。
+  see: [cgn, endpoint-independent-mapping]
+
+- id: endpoint-independent-mapping
+  term: EIM
+  full: Endpoint-Independent Mapping
+  aka: [endpoint-independent mapping]
+  def:
+    en: >-
+      NAT behavior in which the mapping of an inside address and port does not depend on the destination. The table needs no
+      destination column, and one entry serves every destination.
+    ja: >-
+      内側のアドレスとポートの割り当てが宛先に左右されない NAT の動作。変換テーブルに宛先の欄が要らず、1 つのエントリがすべての宛先に使われる。
+  see: [cgn, paired-address-pooling]
+
+- id: bulk-port-allocation
+  term: BPA
+  full: Bulk Port Allocation
+  aka: [bulk port allocation]
+  def:
+    en: >-
+      Giving each subscriber a block of ports at once, instead of one port per flow. A provider has to log only the block, not
+      every flow.
+    ja: >-
+      加入者ごとに、ポートを 1 つずつではなく塊で割り当てること。プロバイダーが記録するのは塊だけで済み、フローごとの記録は要らない。
+  see: [cgn, nat-binding-log]
+
+- id: nat-binding-log
+  term: { en: NAT logging, ja: NAT のログ }
+  def:
+    en: >-
+      The record of which subscriber used which outside address and port at what time. Without it, an outside address cannot be
+      traced back to a subscriber.
+    ja: >-
+      どの加入者が、いつ、どの外側アドレスとポートを使ったかの記録。これが無いと、外側アドレスから加入者をたどれない。
+  see: [cgn, bulk-port-allocation]
+
+# ---------------------------------------------------------------- IPv6 だけの側から IPv4 へ
+- id: nat64
+  term: NAT64
+  full: Network Address Translation from IPv6 to IPv4
+  aka: [stateful NAT64, stateful NAT64s]
+  def:
+    en: >-
+      Translating packets between IPv6 and IPv4 so that an IPv6-only client can reach an IPv4 server. The stateful form
+      (RFC 6146) keeps an entry per flow; the stateless form (RFC 7915) does not.
+    ja: >-
+      IPv6 だけの端末が IPv4 のサーバに届くよう、IPv6 と IPv4 の間でパケットを変換すること。ステートフル(RFC 6146)はフローごとに
+      エントリを持ち、ステートレス(RFC 7915)は持たない。
+  see: [dns64, wkp, bib, siit]
+
+- id: dns64
+  term: DNS64
+  def:
+    en: >-
+      A DNS server that answers an AAAA query with an address synthesized from an A record, so that the client sends the packet
+      to the NAT64 device. It does not synthesize when a real AAAA exists (RFC 6147).
+    ja: >-
+      A レコードから合成した AAAA を返す DNS サーバ。端末はその宛先に送り、パケットは NAT64 の装置へ届く。本物の AAAA があるときは
+      合成しない(RFC 6147)。
+  see: [nat64, pref64]
+
+- id: pref64
+  term: Pref64
+  full: NAT64 prefix (Pref64::/n)
+  aka: [NAT64 prefix, "Pref64::/n"]
+  def:
+    en: >-
+      The IPv6 prefix that marks "an IPv4 address is embedded in the rest". DNS64 puts it in front of the address, and NAT64
+      recognizes it.
+    ja: >-
+      「この先に IPv4 アドレスが入っている」ことを示す IPv6 プレフィックス。DNS64 がアドレスの前に付け、NAT64 が見分ける。
+  see: [dns64, wkp, rfc6052]
+
+- id: wkp
+  term: { en: well-known prefix, ja: 既知のプレフィックス }
+  full: Well-Known Prefix 64:ff9b::/96
+  aka: ["64:ff9b::/96", WKP]
+  def:
+    en: >-
+      The prefix 64:ff9b::/96 of RFC 6052 for representing IPv4 addresses in IPv6. It must not represent non-global IPv4
+      addresses (private or documentation ranges).
+    ja: >-
+      IPv4 アドレスを IPv6 で表すための、RFC 6052 のプレフィックス 64:ff9b::/96。グローバルでない IPv4 アドレス(プライベート、文書用)は
+      表してはならない。
+  see: [pref64, rfc6052]
+
+- id: rfc6052
+  term: RFC 6052
+  full: IPv4-Embedded IPv6 Addresses
+  aka: ["IPv4-embedded IPv6 address", "IPv4 埋め込み IPv6 アドレス"]
+  def:
+    en: >-
+      The format for putting an IPv4 address inside an IPv6 address. The prefix length is 32, 40, 48, 56, 64 or 96, and bits
+      64 to 71 stay zero.
+    ja: >-
+      IPv4 アドレスを IPv6 アドレスの中に入れる形式。プレフィックス長は 32・40・48・56・64・96 のどれかで、64 から 71 ビット目は
+      0 のままにする。
+  see: [pref64, wkp, nat64]
+
+- id: bib
+  term: BIB
+  full: Binding Information Base
+  def:
+    en: >-
+      The table of a stateful NAT64 that pairs an IPv6 source (address and port) with an IPv4 address and port. Sessions are
+      kept separately for TCP, UDP and ICMP.
+    ja: >-
+      ステートフル NAT64 が持つ、IPv6 の送信元(アドレスとポート)と IPv4 のアドレスとポートの対応表。TCP・UDP・ICMP で別々に持つ。
+  see: [nat64, siit]
+
+- id: siit
+  term: SIIT
+  full: Stateless IP/ICMP Translation
+  aka: [stateless NAT64]
+  def:
+    en: >-
+      The stateless translation of RFC 7915. Each address of one side maps to exactly one address of the other, so no table is
+      needed.
+    ja: >-
+      RFC 7915 のステートレスな変換。片側のアドレス 1 つが、もう片側のアドレス 1 つにちょうど対応するので、テーブルを持たない。
+  see: [nat64, map-t]
+
+- id: 464xlat
+  term: 464XLAT
+  def:
+    en: >-
+      An IPv6-only access network with a stateless translator in the customer device (CLAT) and a stateful NAT64 in the
+      provider (PLAT). IPv4 applications keep working without DNS64 (RFC 6877).
+    ja: >-
+      IPv6 だけのアクセス網で、加入者の装置にステートレスな変換(CLAT)、プロバイダーにステートフル NAT64(PLAT)を置く構成。
+      IPv4 だけのアプリケーションが DNS64 なしで動く(RFC 6877)。
+  see: [nat64, siit]
+
+# ---------------------------------------------------------------- アドレスを分け合う(MAP・DS-Lite)
+- id: map-t
+  term: MAP-T
+  full: Mapping of Address and Port using Translation
+  def:
+    en: >-
+      A stateless way to share one IPv4 address among several customers over an IPv6 access network. The CE and the BR
+      translate (double stateless NAT64), and the port of a packet decides which customer it belongs to (RFC 7599).
+    ja: >-
+      1 つの IPv4 アドレスを複数の加入者で分け合う、テーブルを持たない仕組み(IPv6 アクセス網の上)。CE と BR が変換を行い(二重の
+      ステートレス NAT64)、パケットのポートが、どの加入者のものかを決める(RFC 7599)。
+  see: [map-e, bmr, dmr, psid, map-br]
+
+- id: map-e
+  term: MAP-E
+  full: Mapping of Address and Port with Encapsulation
+  def:
+    en: >-
+      The same addressing as MAP-T, but the IPv4 packet is carried inside IPv6 instead of being translated (RFC 7597).
+    ja: >-
+      アドレスの割り当ては MAP-T と同じだが、変換せずに IPv4 パケットを IPv6 の中に入れて運ぶ(RFC 7597)。
+  see: [map-t, ds-lite]
+
+- id: map-br
+  term: BR
+  full: Border Relay
+  aka: [border relay, border relays]
+  scope: ["h*-m16-*"]
+  def:
+    en: >-
+      The provider device at the edge of a MAP domain. From the IPv4 destination and port of a packet, it computes the IPv6
+      address of the customer edge.
+    ja: >-
+      MAP ドメインの端にあるプロバイダーの装置。パケットの IPv4 の宛先とポートから、カスタマー エッジの IPv6 アドレスを計算する。
+  see: [map-t, map-ce, bmr]
+
+- id: map-ce
+  term: MAP CE
+  full: MAP Customer Edge
+  aka: [MAP CEs, customer edge of a MAP domain]
+  def:
+    en: >-
+      The customer device of a MAP domain. It owns an IPv4 address, or a set of ports of one, derived from its IPv6 prefix.
+    ja: >-
+      MAP ドメインのカスタマー エッジ。自分の IPv6 プレフィックスから導かれる IPv4 アドレス(またはそのポートの範囲)を受け持つ。
+  see: [map-t, psid, ea-bits]
+
+- id: bmr
+  term: BMR
+  full: Basic Mapping Rule
+  def:
+    en: >-
+      The rule of a MAP domain that ties an IPv4 prefix to an IPv6 prefix and says how many customers share an address. The
+      border relay and every customer edge hold the same rule.
+    ja: >-
+      MAP ドメインのルール。IPv4 プレフィックスと IPv6 プレフィックスを結び付け、1 つのアドレスを何台で分けるかを決める。ボーダー リレーと
+      すべてのカスタマー エッジが同じルールを持つ。
+  see: [map-t, dmr, ea-bits]
+
+- id: dmr
+  term: DMR
+  full: Default Mapping Rule
+  scope: ["h*-m16-*"]
+  def:
+    en: >-
+      The IPv6 prefix that a MAP-T border relay uses to represent IPv4 destinations outside the domain. The IPv4 address is
+      embedded in it in the RFC 6052 format.
+    ja: >-
+      MAP-T のボーダー リレーが、ドメインの外の IPv4 宛先を表すのに使う IPv6 プレフィックス。IPv4 アドレスを RFC 6052 の形で埋め込む。
+  see: [map-t, bmr, rfc6052]
+
+- id: ea-bits
+  term: { en: EA bits, ja: EA ビット }
+  full: Embedded Address bits
+  def:
+    en: >-
+      The bits of a customer's IPv6 prefix that carry the rest of its IPv4 address and its PSID.
+    ja: >-
+      加入者の IPv6 プレフィックスのうち、IPv4 アドレスの残りと PSID を運ぶビット。
+  see: [psid, bmr]
+
+- id: psid
+  term: PSID
+  full: Port Set Identifier
+  def:
+    en: >-
+      The number that says which group of ports of a shared IPv4 address a customer may use. A port, a share ratio and an offset
+      decide it, so every packet's port identifies the customer.
+    ja: >-
+      共有 IPv4 アドレスのうち、どのポートの組を使うかを示す番号。ポート・共有比・オフセットから決まるので、パケットのポートから加入者が
+      分かる。
+  see: [share-ratio, map-t, ea-bits]
+
+- id: share-ratio
+  term: { en: share ratio, ja: 共有比 }
+  aka: [sharing ratio]
+  def:
+    en: >-
+      How many customers share one IPv4 address. Each customer gets an equal share of the ports.
+    ja: >-
+      1 つの IPv4 アドレスを何台の加入者で分けるか。ポートは全員で等しく分ける。
+  see: [psid, map-t]
+
+- id: ds-lite
+  term: DS-Lite
+  full: Dual-Stack Lite
+  def:
+    en: >-
+      Carrying IPv4 in an IPv6 tunnel from the customer (B4) to the provider's AFTR, which does the NAT44. The AFTR tells
+      customers apart by the IPv6 address of the tunnel, not by port alone (RFC 6333).
+    ja: >-
+      IPv4 を IPv6 のトンネルに入れ、加入者(B4)からプロバイダーの AFTR へ運ぶ方式。AFTR が NAT44 を行い、加入者は
+      ポートだけでなくトンネルの IPv6 アドレスで見分ける(RFC 6333)。
+  see: [aftr, b4, nat44]
+
+- id: b4
+  term: B4
+  full: Basic Bridging BroadBand element
+  def:
+    en: >-
+      The customer side of DS-Lite. It encapsulates IPv4 in IPv6 and sends it to the AFTR; the NAT is not done here.
+    ja: >-
+      DS-Lite の加入者側の装置。IPv4 を IPv6 に入れて AFTR へ送る。ここでは NAT を行わない。
+  see: [ds-lite, aftr]
+
+- id: aftr
+  term: AFTR
+  full: Address Family Transition Router
+  def:
+    en: >-
+      The provider side of DS-Lite: the end of the softwire tunnels and the NAT44 that lets many customers share public
+      addresses.
+    ja: >-
+      DS-Lite のプロバイダー側の装置。ソフトワイヤ(トンネル)の終端で、多数の加入者にパブリック アドレスを分け合わせる NAT44 を行う。
+  see: [ds-lite, b4, softwire]
+
+- id: softwire
+  term: { en: softwire, ja: ソフトワイヤ }
+  def:
+    en: >-
+      A tunnel that carries one IP version inside another, provisioned automatically between a customer and the provider.
+    ja: >-
+      一方の IP バージョンを他方の中に入れて運ぶトンネル。加入者とプロバイダーの間に自動で用意される。
+  see: [ds-lite, aftr]
+
+# ---------------------------------------------------------------- 経路の出どころを確かめる(RPKI・ROV・BGPsec)
+- id: rpki
+  term: RPKI
+  full: Resource Public Key Infrastructure
+  def:
+    en: >-
+      A system in which the holders of addresses and AS numbers publish signed statements about who may originate their prefixes
+      (RFC 6480). Routers do not use certificates directly; they receive the result from a cache.
+    ja: >-
+      アドレスと AS 番号の保有者が、誰がその経路を生成してよいかの署名付きの宣言を公開する仕組み(RFC 6480)。ルータは証明書を直接は使わず、
+      キャッシュから結果を受け取る。
+  see: [roa, vrp, rtr-protocol, rov]
+
+- id: roa
+  term: ROA
+  full: Route Origin Authorization
+  def:
+    en: >-
+      A signed statement that one AS may originate one prefix, up to a maximum length.
+    ja: >-
+      1 つの AS が、ある最大長までの 1 つのプレフィックスを生成してよいという、署名付きの宣言。
+  see: [rpki, vrp, max-length]
+
+- id: vrp
+  term: VRP
+  full: Validated ROA Payload
+  def:
+    en: >-
+      A prefix, a maximum length and an origin AS, taken from a verified ROA. A cache distributes VRPs to routers.
+    ja: >-
+      検証済みの ROA から取り出した、プレフィックス・maxLength・オリジン AS の組。キャッシュがルータに配る。
+  see: [roa, rov, rtr-protocol]
+
+- id: max-length
+  term: maxLength
+  aka: [maximum length, 最大長]
+  def:
+    en: >-
+      The longest prefix length that a ROA allows. A longer, more specific route than that is invalid, even from the right AS.
+    ja: >-
+      ROA が許す最長のプレフィックス長。それより長い(より具体的な)経路は、正しい AS からでも Invalid になる。
+  see: [roa, vrp]
+
+- id: rtr-protocol
+  term: { en: RPKI-to-Router protocol, ja: RPKI-to-Router プロトコル }
+  full: RPKI-to-Router protocol (RTR)
+  aka: [RTR]
+  scope: ["h*-m16-*"]
+  def:
+    en: >-
+      The protocol by which a router receives VRPs from a cache (RFC 8210). It runs over TCP, and the router keeps the data for a
+      while if the session is lost.
+    ja: >-
+      ルータがキャッシュから VRP を受け取るプロトコル(RFC 8210)。TCP の上で動き、セッションが切れても、しばらくデータを保持する。
+  see: [vrp, rpki]
+
+- id: rov
+  term: { en: origin validation, ja: オリジン検証 }
+  full: Route Origin Validation (ROV)
+  aka: [ROV, route origin validation]
+  def:
+    en: >-
+      Comparing the origin AS and the length of a received route with the VRPs. The result is valid, invalid or not-found
+      (RFC 6811). What to do with it is a local choice.
+    ja: >-
+      受信した経路のオリジン AS と長さを VRP と比べること。結果は Valid・Invalid・NotFound のどれか(RFC 6811)。どう扱うかは各自が決める。
+  see: [rpki, vrp, bgp-hijack]
+
+- id: origin-as
+  term: { en: origin AS, ja: オリジン AS }
+  def:
+    en: >-
+      The AS that put a prefix into BGP. It is the last AS number in the AS path.
+    ja: >-
+      その経路を BGP に入れた AS。AS パスの最後の番号。
+  see: [rov, as-path-prepend, bgp-hijack]
+
+- id: bgp-hijack
+  term: { en: BGP hijack, ja: 経路ハイジャック }
+  full: BGP prefix hijack
+  aka: [prefix hijack]
+  def:
+    en: >-
+      Advertising a prefix that belongs to someone else, or a more specific part of it, so that traffic is attracted.
+    ja: >-
+      他人のプレフィックス、またはその一部(より具体的なプレフィックス)をアドバタイズし、トラフィックを引き寄せること。
+  see: [rov, origin-as, max-length]
+
+- id: bgpsec
+  term: BGPsec
+  def:
+    en: >-
+      An extension of BGP that signs the whole AS path, so that a router can check that each AS in it really passed the route
+      on (RFC 8205). Origin validation checks only the first AS.
+    ja: >-
+      AS パス全体に署名を付け、経路が各 AS を実際に経由したことを確かめられるようにする BGP の拡張(RFC 8205)。オリジン検証が確かめるのは
+      最初の AS だけ。
+  see: [rov, bgpsec-path, rpki]
+
+- id: bgpsec-path
+  term: BGPsec_PATH
+  full: BGPsec_PATH attribute
+  def:
+    en: >-
+      The path attribute of BGPsec. It replaces AS_PATH on BGPsec sessions and carries one signature per AS, each covering the AS
+      to which the route is sent.
+    ja: >-
+      BGPsec のパス属性。BGPsec のセッションでは AS_PATH の代わりに使われ、AS ごとに 1 つの署名を運ぶ。各署名は、経路を送る先の AS まで
+      覆う。
+  see: [bgpsec]
+
+- id: aspa
+  term: ASPA
+  full: Autonomous System Provider Authorization
+  def:
+    en: >-
+      A signed statement of which ASes are the providers of an AS, used to detect impossible paths. It is being standardized
+      (IETF drafts) and is a different check from origin validation.
+    ja: >-
+      ある AS のプロバイダーがどれかを署名付きで宣言し、ありえないパスを見つけるための仕組み。IETF で標準化の途中(ドラフト)で、
+      オリジン検証とは別の検査。
+  see: [rov, bgpsec]

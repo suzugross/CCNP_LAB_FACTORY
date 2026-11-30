@@ -1,0 +1,20 @@
+! XRT-19 CPE1(IOL 17.15)= 家庭のルータ。内側 192.168.1.0/24 を自分の WAN のアドレス 100.64.0.11 へ NAT44(1 段目)。
+no ip domain lookup
+!
+interface {{ links[0] }}
+ description WAN (SW1)
+ ip address 100.64.0.11 255.255.255.0
+ ip nat outside
+ no shutdown
+!
+interface {{ links[1] }}
+ description LAN (H1)
+ ip address 192.168.1.1 255.255.255.0
+ ip nat inside
+ no shutdown
+!
+ip access-list standard HOME-LAN
+ permit 192.168.1.0 0.0.0.255
+ip nat inside source list HOME-LAN interface {{ links[0] }} overload
+ip route 0.0.0.0 0.0.0.0 100.64.0.1
+!

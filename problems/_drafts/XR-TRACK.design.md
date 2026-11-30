@@ -3090,3 +3090,160 @@ CUST1 ─┘ │              └─ CUST2       グローバル(インターネ
 | `g6-m15-frr` | FRR: 何が嬉しいか → PLR・MP・NHOP・NNHOP → ラベルの積み方 → 設定 → TI-LFA との対比 | `g7-m15-practice-4`(M15-5) |
 | `g7a-m15-summary` | まとめ= 流れの図と少数の問い | — |
 | `g8-m15-appendix` | 付録= one-to-one と facility・auto-tunnel・RSVP の更新・OSPF の TLV・DS-TE の入口・文書の食い違い | — |
+
+## 34. M16 IPv6 への移行と BGP のオリジン検証(SPCOR 2.7・1.5.e)(2026-11-30 着手・完了・BL-257)
+
+- きっかけ: ユーザが XRT-18(M15)を全課題通過(2026-11-30)→ 撤収(控え= `private/lab-saves/XRT-18-20261130-final/`)。「次の一手」の相談で、
+  SPCOR のうち教材に無い項目(★2026-11-30 訂正= 初めの相談で「どれも「説明」の項目」と書いたが、1.5.e は 1.5「設定と確認」の下。2.7 IPv6 への移行・1.5.e BGPsec・1.1.b〜d 伝送とモビリティ・1.3 仮想化・1.6.a/d トレースバックと DDoS・
+  4.1.b〜d は付録で触れるだけ)を埋める案のうち、手を動かせる 2.7 と 1.5.e を M16、読むだけのものを M17 に分ける形をユーザ了承「撤収して、M16 の PoC からお願いします」。
+- ねらい: 2.7 は「説明」だが、CGN(NAT444)・NAT64＋DNS64・MAP-T の BR を Catalyst 8000V で動かして、変換の表とパケットを見ながら読めるようにする。
+  1.5.e は BGPsec そのものは読み物(Cisco の実装の有無は文書で確かめる)、土台の RPKI の起点検証(ROV)を XRd と IOS XE で動かす。
+- 盤面= `problems/_POC-XRMIG`(CGN1 Cat8000V 17.15・PE1 XRd 26.1.1・X1/X2/CPE1/CPE2/H1/V6H/CE6 IOL 17.15・SRV Ubuntu 24.04= stayrtr と bind9 の DNS64・SW1)。
+  手順= `poc/xr/mig_poc.sh`。記録= `poc/xr/expMIG-*.log`。
+- 番号の割り当て: 加入者の区画 100.64.0.0/24(RFC 6598 の共有アドレス)・2001:db8:a::/64。CGN のプール・NAT64 のプール・MAP-T の規則の IPv4 は
+  198.51.100.0/24 の中(CGN1 が iBGP で出し、PE1 が /24 にまとめて上流へ)。NAT64 の接頭辞は 2001:db8:64::/96(ネットワーク固有。
+  203.0.113.0/24 などの文書用のアドレスは RFC 6052 §3.1 で既知の接頭辞 64:ff9b::/96 に埋め込めない)。
+
+### 34.1 文書での裏どり(2026-11-30・実機は §34.3)
+
+出典= IOS XE IP Addressing(NAT)Configuration Guide(現行版・2026-09-28 改訂・版の記載なし。章= CGN・PAP・BPA・Stateful NAT64・Stateless NAT64・MAP-T・MAP-E)・
+Catalyst 8000V/CSR1000v のデータシート・ASR 9000 CGv6 Configuration Guide 26.x(VSM あり/なし)・XRv 9000 と XRd のデータシート・
+XR の BGP: Cisco 8000 BGP CG「Prefix origin validation」・ASR 9000 Routing CG 7.10.x「Implementing BGP」・NCS 5500 BGP Command Reference・ホワイトペーパー「BGP RPKI with XR7 on Cisco 8000」(7.3.1)・
+IOS XE: BGP—Origin AS Validation(XE 16)・BGP Command Reference。RFC 6598・6888・6146・6147・6052・7915・7597・7599・6333・6877・6811・8097・8205・8208・8209・8210・8416・8893・6480。
+stayrtr v0.6.4 のソース(cmd/stayrtr・prefixfile)。調査はサブエージェント 2 人(xrdocs.io は使わない)。
+
+| 論点 | 文書の記述 | 出典 |
+|---|---|---|
+| CGN モード | 内→外は送信元だけ変換し宛先を持たない(規模のため)。外側の写しは自動で無効。EIM/EIF。match-in-vrf 等は不可。対応機種は「ISR 4000 は非対応」だけ(8000V の記載なし) | XE NAT CG(CGN) |
+| PAP・BPA | PAP= PAT だけ・既定 1 つの外のアドレスに内 120 まで・fill-it-up。BPA= CGN モード+PAP が前提・ログは塊ごと(NetFlow v9)・`set-size`・`step-size` | XE NAT CG(PAP・BPA) |
+| NAT64 | DNS64 は別に要る。v6 から始まる通信だけ(v4 からは静的の結び付けだけ)。**NAT44 と NAT64 を同じ IF に置けない**。既知の接頭辞 64:ff9b::/96 はステートフルで可。ステートレスは /32〜/96・既知の接頭辞は不可 | XE NAT CG(NAT64) |
+| MAP-T | BR が既定。CE は「非対応」と書きながら CE の設定例も載る(文書の中で矛盾)。FMR 非対応。DMR を BMR より先に | XE NAT CG(MAP-T) |
+| MAP-E | CE の役(border-relay-address)。17.2.1 から | XE NAT CG(MAP-E) |
+| DS-Lite | IOS XE の NAT の章に無い。ASR 9000 の VSM(32 ビット版だけ)で NAT44・NAT64・DS-Lite。インラインの MAP-T/MAP-E は ASR 9000 のラインカード | XE NAT CG・ASR 9000 CGv6 CG |
+| XR の仮想機 | XRv 9000・XRd のデータシートに NAT・CGN・NAT64・MAP・DS-Lite の記載なし | データシート |
+| アドレスの規定 | 100.64.0.0/10= CGN と CPE の間の共有アドレス(SP の境界を越えて出さない)。WKP 64:ff9b::/96 は非グローバルの IPv4 を表してはならない・接頭辞長は 32/40/48/56/64/96・ビット 64〜71 は 0 | RFC 6598・6052 |
+| MAP の計算 | EA ビット= IPv4 の後ろ p ビット+PSID q ビット。ポート= offset a(既定 6 = 0〜1023 を除く)・PSID k・連続 m。CE のアドレスの IID= 0 16 ビット+IPv4 32 ビット+PSID 16 ビット | RFC 7597 §5・§6 |
+| DS-Lite | B4 が IPv4 を IPv6 で包み AFTR へ。AFTR は B4 の IPv6 アドレスで加入者を分ける。192.0.0.0/29(AFTR .1・B4 .2) | RFC 6333 |
+| XR の ROV | `rpki server`(transport tcp/ssh・refresh/response/purge・preference)。**6.5.1 前後から検証は AF ごとに `bgp origin-as validation enable` が要る(既定 無効)**。`bgp bestpath origin-as use validity` で Invalid を最良経路から外す(既定は状態を見ない)・`allow invalid` は use validity と一緒に使う。RPL の `validation-state is`。`bgp origin-as validation signal ibgp` | NCS 5500 CR・ASR 9000 CG・ホワイトペーパー |
+| XE の ROV | `bgp rpki server tcp <addr> port <p> refresh <s>`。**CG= 既定で Invalid は最良経路にしない・広告しない(Valid→NotFound→Invalid の順が他の属性より先)/CR の Command Default= 「Invalid も最良経路にできる」**(文書の中で食い違い)。`bgp bestpath prefix-validate {allow-invalid|disable}`・`announce rpki state`・`match rpki` | XE CG・XE CR |
+| 3 状態 | 覆う VRP なし= NotFound。一致(長さ ≤ maxLength かつ起点 AS 一致)が 1 つでも= Valid。覆うが一致なし= Invalid。拡張コミュニティ 0x43/0x00・値 0/1/2・eBGP から受けたら捨てる | RFC 6811・8097 |
+| BGPsec | Cisco の XR・XE に BGPsec の記載は見つからない。RFC 8205= BGPsec_PATH(属性 33)・各 AS が「送り先の AS」まで含めて署名・1 UPDATE に 1 接頭辞・集約(AS_SET)不可・ルータ証明書(RFC 8209)・ルータの鍵は RTR v1 の Router Key PDU(RFC 8210) | cisco.com の検索・RFC |
+| ASPA | RFC ではない(2026-11-30 時点で draft-ietf-sidrops-aspa-* が Last Call) | datatracker |
+
+文書の食い違い(正誤に使わない): ① XE の ROV の既定= ★2026-11-30 訂正: 「CG と CR が逆」ではなく、**どちらの文書も自分の中で矛盾**(原文を直接確認)。CG(XE 16)は「By default, a prefix that is marked Invalid … will not be flagged as a bestpath」と、allow-invalid の説明の「This is the default behavior」。CR は使用上の注意の「invalid (which will never be installed in the routing table)」と、Command Default の「Invalid prefixes are allowed to be used as the best path」。実機(IOL 17.15)は前者(§34.3 #12)。ユーザの了承(§34.4 #3 ②)は「CG と CR が逆」の前提でもらったもの→ 前提の訂正を報告し、「そのままで」と確定(§34.9)。② XE の MAP-T の CE(非対応と書き、設定例も載る)。
+⑤ XE の NAT64 の変換の対象(制約は「TCP と UDP だけ」・同じ章の比較表は「ICMP, TCP, UDP」。8000V は ping を変換した)= 中立の注記のまま・正誤に使わない(§34.9)。③ XE の NAT64 の ALG(「FTP と ICMP は非対応」と「FTP64 は自動で有効」)。④ ASR 9000 の CG の ROV の既定(「既定で有効」と「6.5.1 から既定で無効」)→ 26.1.1 の実機は無効(#9)。
+
+### 34.2 PoC の項目
+
+| # | 論点 | 確かめ方 |
+|---|---|---|
+| 1 | CGN(NAT444): 家庭の NAT と CGN の 2 段の変換 | H1 → X1(203.0.113.1)へ ping/telnet。CPE1 と CGN1 の変換の表・X1 から見た送信元 |
+| 2 | CGN の作り(CGN モード・PAP・ポートの塊の割り当て)が 8000V で使えるか | コマンドが通るか・表の形(拡張エントリの有無)・同じ加入者の 2 つの流れが同じ外のアドレスに付くか |
+| 3 | ステートフル NAT64＋DNS64 | V6H が www.lab.example を引く → 2001:db8:64::cb00:7101 → NAT64 → X1。変換の表・X1 から見た送信元 |
+| 4 | ステートレス NAT64(SIIT)| 1 対 1 の写しの設定が通るか・表を持たないこと |
+| 5 | MAP-T の BR(と CE)| 8000V の BR の設定・CE の役を何で立てるか(IOS XE の CE・Linux)・アドレスとポートの範囲の計算と実際の変換 |
+| 6 | DS-Lite | IOS XE・IOS XR の仮想機に AFTR/B4 があるか(文書と CLI)。無ければ読み物だけ |
+| 7 | XR の仮想機の CGN | XRd に cgn・nat64 の設定があるか(CLI で確かめる) |
+| 8 | RPKI の RTR セッション | XRd と IOS XE が stayrtr と RTR を張る・VRP の数・更新 |
+| 9 | 起点検証の 3 状態と maxLength | Valid・Invalid(他の AS)・Invalid(長すぎる)・NotFound を表示で確かめる |
+| 10 | 既定の動き(最良経路に効くか)| XR と IOS XE それぞれの既定で、Invalid が最良経路になるか・設定で変わるか |
+| 11 | ポリシーで状態を使う | XR の RPL の validation-state・IOS XE の match rpki で Invalid を落とす |
+| 12 | iBGP への状態の伝達 | 拡張コミュニティ(RFC 8097)で CGN1 へ伝える・受け手の表示 |
+| 13 | キャッシュが落ちた時 | RTR が切れた後に VRP が残る時間・状態の変わり方 |
+| 14 | BGPsec | XR・IOS XE の CLI に bgpsec の語があるか(文書と CLI) |
+
+### 34.3 PoC の結果
+
+2026-11-30・Catalyst 8000V 17.15.1a(network-advantage+dna-advantage)・XRd 26.1.1・IOL 17.15・stayrtr 0.6.4・bind9 9.18。記録= `poc/xr/expMIG-<段>.log`・`.pcap`。
+
+| # | 論点 | 結果 | 記録 |
+|---|---|---|---|
+| 1 | NAT444 | H1 192.168.1.10 → CPE1 で 100.64.0.11 → CGN1 で 198.51.100.1。CPE2(自分では NAT しない)も同じ 198.51.100.1。X1 の telnet の 2 本はどちらも送信元 198.51.100.1(ポートだけが違う= 宛先側で加入者を区別できない) | n1・n1t |
+| 2 | CGN モード・PAP・BPA | 8000V 17.15 で 3 つとも通る。CGN モードでは表の宛先の欄が `---`(宛先を持たない= 文書どおり)。`show ip nat bpa` は PAP の上限 120・BPA の塊 512・刻み 8。TCP の 1 本目は加入者ごとに 1024・1025(刻みの位置が違う)。★その後の流れで 2 つの加入者に同じ外のポート(1032・1040)が表に並んだ= X1 の vty が 5 本で SYN が失敗した名残と混ざり、説明できない → **ポートの塊の割り当ての細部は教材の主張にしない** | n2・n2b・n2c |
+| 3 | XR の仮想機の CGN | XRd 26.1.1 に `service cgn`・`service cgv6` の語が無い(Invalid input) | n0 |
+| 4 | NAT44 と NAT64 を同じ IF | **CLI は拒否せず、両方とも同時に動いた**(V6H の NAT64 と CPE2 の NAT44 が 100%)。文書は非対応 → 正誤に使わない(読み物は文書どおり「同じ IF に置かない」と書き、注記に回すか書かない) | n3・n3a |
+| 5 | NAT64+DNS64 | bind9 の dns64(2001:db8:64::/96・権威のゾーンの A からも合成)。www → 2001:db8:64::cb00:7101 → NAT64 → X1 が見る送信元は 198.51.100.17(NAT64 のプール)。本物の AAAA がある名前は合成しない(dual)。`show nat64 translations` は 2 行で 1 組(元の IPv4/変換後の IPv4・変換後の IPv6/元の IPv6)。NAT64 の接頭辞の静的経路は自動で入る。分割されていない TCP でも、変換後の IPv6 に Fragment Header(offset 0)が付いていた(pcap)。★2026-11-30 訂正= 「RFC 7915 どおり」と書いたのは誤り。RFC 7915 §4 は、DF の無い IPv4 を分割せずに変換する時は Fragment Header を付けてはならない(MUST NOT)とし、「付けるべき(SHOULD)」は廃止された RFC 6145 の規定。その後の実測(`expXRT19-frag-*.pcap`)= X1 の IPv4 は DF なし(14/14)・既定では変換後の IPv6 の 17/17 に付き、`nat64 settings fragmentation header disable` で 0/16 = この機器の既定は RFC 6145 の側 | n3b・n7.pcap |
+| 6 | MAP-T の BR | 共有比 1: X1 → 198.51.100.33:2000 を BR が IPv6 へ変換。宛先 2001:db8:100:10:0:c633:6421:0・送信元 2001:db8:46:0:a:65:200:0(10.0.101.2 を RFC 6052 の /64 の形で)= **RFC 7597 の手計算と一致**。共有比 16: 同じ 198.51.100.33 でもポート 2000/5000/1088 で PSID 15/14/1 → CE のアドレス …:1f:…:f/…:1e:…:e/…:11:…:1(手計算と一致)。`show nat64 map-t domain` が共有比・連続ポート・開始ポート・各ビット数を出す。ICMP の echo は BR で 3 個落ちた(共有比 1 の時だけ試した。箱は理由を出さず、X1 の識別子も記録していない= 0〜1023 を除くためかは未確認) | n5・n7d・n7e(pcap) |
+| 7 | MAP-T の CE | IOL は `nat64 settings map-t ce` と domain を受け付けるが、両方向とも何も変換しない(カウンタ 0)→ **CE は読み物だけ**(8000V を CE にする案は 8000V がもう 1 台要る) | n6・n7 |
+| 8 | MAP-T の経路 | BR は IPv4 の規則の接頭辞へ NVI0 向きの経路を自分で入れる。同じ接頭辞の Null0 を足すと等コストになり流れが Null0 に落ちる。NVI0 の経路は BGP の network で最良にならない → 覆う短い接頭辞(/27 を Null0)で広告する | n7b〜n7d |
+| 9 | XR の ROV の既定 | `rpki server` だけで RTR は ESTAB・VRP 3 を受けるが、経路は `Origin-AS validity: (disabled)`。AF の `bgp origin-as validation enable` で V/I/N が付く。既定の時間= response 30・purge 60 | r2・r3 |
+| 10 | XR の最良経路 | 既定は状態を見ない(長い接頭辞の乗っ取り /25 と長すぎる /26 の Invalid がそのまま最良)。`use validity` で Invalid は最良経路から外れ、203.0.113.129 への道は正しい /24(X1)へ戻る。`allow invalid` を足すと他に道が無い Invalid は最良に戻る。正しい経路が AS パス 4 つ・Invalid が 1 つの時: 既定= Invalid が勝つ・use validity= 正しい経路・use validity+allow invalid も正しい経路(有効性が AS パス長より先) | r3・r4・r4b |
+| 11 | XR の RPL | 受信の `if validation-state is invalid then drop` で X2 の Invalid 3 つが落ちる(相手ごと) | r5 |
+| 12 | XE の ROV の既定 | IOL 17.15(eBGP で受ける X1)は**既定で Invalid を最良経路にしない**(no best path・RPKI State invalid)= どちらの文書も本文の記述どおり(両文書の別の箇所「許すのが既定」とは逆・§34.1)。`allow-invalid` で最良に戻る。`show ip bgp` に V/I/N の欄が常にある | r7 |
+| 13 | iBGP への伝達 | XR の `bgp origin-as validation signal ibgp`(router bgp の直下)で拡張コミュニティ 0x4300:0:0(Valid)・0x4300:0:1(NotFound)が付く。XE は `announce rpki state`(と send-community extended)で受けた状態を使う。`announce rpki state` が無い間は表に状態の印が出ない(iBGP の経路も自分の経路も空欄)。入れると印の無い iBGP の経路は N、自分で出した経路は V(XE に RPKI のサーバは設定していない) | r6・r6b |
+| 14 | キャッシュが落ちた時 | XR: RTR は即 NONE・VRP は purge 60 秒の間残り、75 秒で Invalid が NotFound に変わり最良に。XE: 110 秒では VRP 3 が残り、200 秒で 0 → NotFound(正確な秒は未測定) | r8 |
+| 15 | BGPsec | XR・XE とも `router bgp` の下に `bgpsec`・`bgp bgpsec` の語が無い(Invalid input)。文書にも無い → 読み物だけ | r9 |
+| 16 | DS-Lite | 文書に IOS XE の章が無く、XR の仮想機に CGN が無い(#3)→ 読み物だけ | 文書 |
+
+- ★IOL の罠= IPv4 のない IF(V6H・CE6 の Et0/0)は day0 の最後に shutdown される(既知)→ ラボにするなら構築後に no shutdown を流す手当てが要る。
+- 未実施= ステートレス NAT64(SIIT)・IPv6 の ROV・XRv 9000(XR の CGN は文書にも無いので省いた)。
+
+### 34.4 ユーザ判断待ち(単元の形)
+
+1. **読み物の割り振り**: 入口(図 1 枚＋困りごと)→ アドレスが足りない(NAT444・CGN・ポートの塊とログ)→ IPv6 だけの側から IPv4 へ(NAT64・DNS64・464XLAT)→
+   アドレスを分け合う(MAP-T・MAP-E・DS-Lite の比較と MAP の計算)→ 経路の出どころを確かめる(RPKI・ROV・BGPsec・ASPA の位置づけ)→ まとめ → 付録。
+2. **ラボ(XRT-19 の案)**: 盤面は PoC と同じ形(Cat8000V 1・XRd 1・IOL 6〜7・Ubuntu 1)。課題の案=
+   ① ROV を入れて長い接頭辞の乗っ取りを効かなくする(XR)② IOS XE の既定との違いを使う/iBGP へ状態を伝える ③ TS(検証は入れたが乗っ取りが効いたまま 等)
+   ④ NAT444 の CGN をつくる(CGN モード・PAP)⑤ IPv6 だけの区画に NAT64＋DNS64 ⑥ MAP-T の BR の規則を、指定の CE とポートの対応になるよう組む(採点は BR の表示と変換の数)。
+3. **食い違いの扱い**: ① NAT44 と NAT64 を同じ IF(文書= 非対応・実機= 動く)② XE の ROV の既定(CG と CR が逆・実機は CG)③ IOL の MAP-T の CE(設定は通るが動かない)
+   ④ BPA の割り当ての細部 → ①③④ は正誤・採点に使わない。② は CG と実機が一致するので「既定で Invalid を最良にしない」と書き、CR の記述は注記する案。
+4. **紙面**: MAP の計算(EA ビット・PSID・CE のアドレス・ポートの範囲)・RFC 6811 の 3 状態の判定・XR と XE の既定の違い・WKP の制約は機械的に作れる。
+
+### 34.5 単元とラボの形(2026-11-30・ユーザ了承「その形で M16 を作ってください」)
+
+**ラボ XRT-19**(`problems/XRT-19/`・学習モード・課題 6 本・配点 15/15/20/15/15/20)。盤面= PoC と同じ役割分担だが、NAT44 と NAT64 を別の機器・別の IF に置くため
+Catalyst 8000V を 2 台にした(CGN1= 加入者の区画 A の NAT44・XLAT1= 区画 B の NAT64 と MAP-T)。`xe_license_boot` は 2 台。XR の境界 PE1(XRd)に X1・X2(eBGP・IPv4 と IPv6)・
+SRV(stayrtr と bind9)。課題と採点は learn.yml・grading.*.yml(生成器 `poc/xr/gen_grading_xrt19.py`・道具 `topologies/mig_probe.py`)。
+
+| 課題 | 内容 | 仕込み・確かめの要点 |
+|---|---|---|
+| M16-1 | CGN1 で NAT444 の 2 段目(CGN モード・PAP)・プールの広告 | 変換の表に宛先が無い・加入者ごとに外のアドレスが 1 つ・H1 と CPE2 が X1 へ ping・100.64/10 が外へ漏れない |
+| M16-2 | XLAT1 で NAT64(DNS64 は SRV が据付) | V6H が名前で X1 に届く・接頭辞は DNS64 と同じ・送信元は 2001:db8:b::/64 だけ |
+| M16-3 | XLAT1 の MAP-T の BR(共有比 16・ルールの長さを計算) | CE6 の ACL で数える: 198.51.100.33 のポート 2000 は CE6 の MAP アドレス(PSID 15)へ・1088(PSID 1)は別の接頭辞へ |
+| M16-4 | PE1 の ROV(IPv4) | RTR が ESTAB・状態 V/I/N・無効が最良にならない・表に残る・203.0.113.129 に届く・NotFound は使う |
+| M16-5 | X2 からの無効は受信時に廃棄・状態を iBGP で CGN1/XLAT1 へ | X2 の経路一覧に無効が無い・X1 経由の無効は残る・CGN1/XLAT1 に V・0x4300 |
+| M16-6(TS) | IPv6: 前任者の仕込み 2 つ(IPv6 AF に `use validity` が無い・静的 ROA `rpki route 2001:db8:f00:8000::/49 … origin 65020`) | PE1 から 2001:db8:f00:8000::1 へ届く・/49 は表に残り最良でない・IPv4 は変わらない |
+
+**読み物 章 H0**(`h00`〜`h8`・日英・文体= 淡々として少し滑稽・用語は訳しすぎない・設定例 `:::config`・複数の塊は `:::walk`・盤面は `:::topo`):
+h00-m16-map(入口= 図 1 枚・困りごと 2〜4・リンクだけ)→ h0-m16-cgn(NAT444 と CGN。1 共有アドレスと NAT444 2 CGN モードと PAP 3 設定と出力 4 記録と追跡)→
+h1-m16-practice(M16-1)→ h2-m16-nat64(NAT64・DNS64。1 名前から届くまで 2 BIB と表 3 設定 4 プレフィックスの制約・フラグメント・464XLAT の位置づけ)→
+h3-m16-practice-2(M16-2)→ h4-m16-map(MAP-T/MAP-E/DS-Lite。1 なぜテーブルを持たない 2 ルールと計算(EA ビット・PSID・ポート・IID)3 BR の設定と出力 4 DS-Lite・MAP-E との比較)→
+h5-m16-practice-3(M16-3)→ h6-m16-rpki(RPKI・ROV・BGPsec。1 乗っ取りの例 2 RPKI の鎖(ROA・VRP・RTR)3 ROV の 3 状態と XR/XE の設定 4 iBGP での伝達・廃棄のポリシー・キャッシュが落ちた時 5 BGPsec と ASPA)→
+h7-m16-practice-4(M16-4〜6)→ h7a-m16-summary → h8-m16-appendix(食い違い・DS-Lite AFTR/B4 の細部・BPA・キャッシュの時間)。
+**公式と実機の食い違いの扱い**は §34.4 #3 のとおり(NAT44 と NAT64 を同じ IF は書かない・正誤に使わない / IOS XE の ROV の既定は、両文書の本文と実機が一致するので「既定で無効を最良経路にしない」と書き、両文書の矛盾を付録に注記 / IOL の MAP-T CE・BPA の細部は主張しない)。
+
+用語集= `glossary/transition.yml`。紙面(MAP の計算・3 状態・XR と XE の既定・WKP)と素振り台の練習は、この単元の後の作業(BACKLOG に起票)。
+
+### 34.6 ラボ XRT-19 の E2E(2026-11-30)
+
+盤面= XRd 26.1.1・Catalyst 8000V 17.15.1a 2 台・IOL 17.15 7 台・Ubuntu 24.04(StayRTR 0.6.4・bind9 9.18)。記録= `poc/xr/expXRT19-*.log`。手順= `poc/xr/verbatim.py`(模範解を逐語で流す)＋ `scripts/lab.sh checkpoint`。
+**白紙 0 点 → 模範解だけ(M16-1〜M16-6)で課題ごと 100・最終 100**。reset で白紙に戻り 0 点(XLAT1 は NAT64 の変換を先に消す= `xe_reset_pre`)。
+
+- 誤答の確認(各 1 件・いずれも該当の課題が満点にならない): M16-1 既定のモード・PAP なし → 46/M16-3 共有比 8 → 40/M16-4 `use validity` なし → 80/M16-5 X1 からも捨てる → 73/M16-6 静的 ROA を残す → 25/M16-2 プールを広告しない → 27。
+  (★M16-5 の誤答の 1 回目は 100 点になった。設定の投入の出力を捨てていたので理由は分からない。出力を残して 3 回取り直し= 方針は 0〜2 秒で効き、3 回とも 73 点で検出(`expXRT19-t5w.log`)。当初「反映に約 25 秒かかる」と書いたのは測っていない推測で、誤り。)
+- 盤面の作り込みで直したこと= ① CE6 が MAP の区画宛てを XLAT1 へ送り返すループ(ping-pong で ACL の数が 3 発→381 発)→ CE6 に `ipv6 route 2001:db8:100::/56 Null0`。
+  ② `neighbor … announce rpki state` は `send-community extended` が先に無いと「% Configure send-community extended on the same neighbor or template first」で通らない(設定の順番の落とし穴= 模範解に入れ、ヒントに書いた)。
+  ③ CGN1 で CPE2 の最初の ping が 0/3 だった(原因は未確認。ICMP の識別子が 0 だった)→ 確認は 2 発の暖機の後に 5 発で見る。★ほかに、`checkpoint m16t1` の最初の実行が 3 回とも 60 点(「H1 と CPE2 が 203.0.113.1 に届く」が不合格)で終わった。作り直した盤面で取り直し= 設定直後から 6 巡の ping が全部 100%・checkpoint 3 回とも 100 点(`expXRT19-flake-*.log`)で再現せず、原因は不明のまま(最初の実行の詳しい出力を残していない)。④ 採点の正規表現は、`(?m)` を先頭以外に置くと Python 3.11 以降で無効になる。
+- E2E の後に XRT-19 を作り直した(XR のコミット履歴に模範解が残るため)。白紙で稼働中・ユーザ未着手。
+- 採点の道具= `topologies/mig_probe.py`(`tcp:`= IOS から telnet を背景で開く・`lx:`= Linux。te_probe の手も使える)。生成器= `poc/xr/gen_grading_xrt19.py`。
+
+### 34.7 査読と作り直し(2026-11-30)
+
+- 書き手と別の 2 人が本文 4 ページを査読(計 79 件の指摘。記録の写し・MAP の計算・RFC 6811 の状態の誤りは 0 件。文の誤り・裏づけの無い断定・条件の抜けを直した)。
+- ★設計の違反が見つかった= 課題の答えが読み物の設定例と同じ値だった(CLAUDE.md §6「課題は設定例の写しで終わらないよう、値・条件・故障を変えて作る」。折りたたみで済ませてよいのは既存の単元だけ)。M16-6 の仕込みは読み物 3.4 節の例そのものだった。→ ラボを v2 に作り直し: プール .64/28・.80/28、PAP の上限 60、
+  変換は V6H だけ(CE6 は変換しない= 負の確認)、MAP は /28 .96・共有比 8・ルール /57・PSID 3・ポート 5510、キャッシュの refresh 60・purge 300、X2 の NotFound は local-preference 80、TS は `allow invalid` の消し忘れと静的な認可 `rpki route 2001:db8:f00::/48 max 64 origin 65020`。
+  §34.5 の表と §34.6 の結果・記録(`expXRT19-t1〜t6・solved`)は v1 の値。読み物の設定例と出力は v1 のまま(課題と違う値になる)。v2 の E2E は §34.8。
+- 日本語の用語= JPNIC の資料を数えて決め直した(ROV 132・オリジン検証 2・Invalid 16・「起点検証」「無効」0): オリジン検証(ROV)・オリジン AS・Valid/Invalid/NotFound・経路ハイジャック・既知のプレフィックス。PAP・BPA・EIM は日本語の定着が確かめられず英語のまま。
+
+### 34.8 ラボ XRT-19 v2 の E2E(2026-11-30・出力はすべて保存)
+
+記録= `poc/xr/expXRT19v2-*.log`。白紙 0 → 模範解を逐語で流して課題ごと 100・最終 100(`-blank`・`-verbatim-m16t*`・`-cp-*`)。確かめ方の例の行は `-solved.log` と逐語で一致(スクリプトで確認・不一致 0)。
+誤答 9 種(`-wrong.log`)= M16-1 上限なし 73・既定のモード 46/M16-2 セグメント全体を変換 80(正しい状態では CE6 の ping が 0%・この誤答では届くので落ちる)/M16-3 読み物の例と同じ共有比 16 で 40/M16-4 `use validity` なし 80・`purge-time` なし 73/M16-5 X1 にも付ける 60/M16-6 静的な認可だけ残す 25・`allow invalid` だけ残す 25。どれも満点にならない。元に戻した後の最終は 100。
+- v1 で一度だけ起きた「M16-1 の確認が 3 回の試行とも 60 点」は、v2 と作り直した v1 で再現しない(原因は不明のまま)。
+- 調査の担当のうち 3 人が cisco.com を取る時に 1 度ずつ(うち 1 人は 2〜4 ページ)ブラウザの User-Agent を使い、拒否された(読めた内容はない・本人の申告)。以後の依頼には「User-Agent を変えない」を書く。
+
+### 34.9 食い違いの扱いの確定(ユーザ「どちらもそのままで」)
+
+- ① IOS XE の ROV の既定= 本文は「既定で Invalid を最良経路にしない」(両文書の本文の記述と実機が一致)、付録に両文書の自己矛盾を注記。
+- ② NAT64 の変換の対象= h2 の注と付録の中立の注記のまま。正誤・採点・紙面に使わない。
+- 続く作業= 素振り台(BL-295)・紙面(BL-296)。

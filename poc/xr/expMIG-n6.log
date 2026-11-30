@@ -1,0 +1,114 @@
+
+######## 12:48:22 n6: MAP-T の CE(CE6= IOL)。LAN の代わりに Loopback1 192.168.6.1/24
+terminal length 0
+CE6#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CE6(config)#
+interface Loopback1
+CE6(config-if)#
+ip address 192.168.6.1 255.255.255.0
+CE6(config-if)#
+exit
+CE6(config)#
+nat64 settings map-t ce
+NAT64 settings MAP-T cannot be changed if domains are configured
+CE6(config)#
+nat64 map-t domain 1
+CE6(config-nat64-mapt)#
+default-mapping-rule 2001:db8:46::/64
+CE6(config-nat64-mapt)#
+basic-mapping-rule
+CE6(config-nat64-mapt-bmr)#
+ipv6-prefix 2001:db8:100::/56
+CE6(config-nat64-mapt-bmr)#
+ipv4-prefix 198.51.100.32/28
+CE6(config-nat64-mapt-bmr)#
+port-parameters share-ratio 1
+CE6(config-nat64-mapt-bmr)#
+port-set-id 0
+CE6(config-nat64-mapt-bmr)#
+local-ipv4-prefix 192.168.6.0/24
+CE6(config-nat64-mapt-bmr)#
+exit
+CE6(config-nat64-mapt)#
+exit
+CE6(config)#
+interface Ethernet0/0
+CE6(config-if)#
+nat64 enable
+CE6(config-if)#
+interface Loopback1
+CE6(config-if)#
+nat64 enable
+CE6(config-if)#
+end
+CE6#
+terminal length 0
+CE6#
+show running-config | section map-t|nat64|Loopback1
+interface Loopback1
+ ip address 192.168.6.1 255.255.255.0
+ nat64 enable
+ nat64 enable
+nat64 settings map-t ce
+nat64 map-t domain 1
+ default-mapping-rule 2001:DB8:46::/64
+ basic-mapping-rule
+  ipv6-prefix 2001:DB8:100::/56
+  ipv4-prefix 198.51.100.32/28
+  port-parameters share-ratio 1
+  port-set-id 0
+  local-ipv4-prefix 192.168.6.0/24
+CE6#
+show nat64 map-t domain 1
+MAP-T Domain 1
+   Mode MAP
+   Default-mapping-rule
+      Ip-v6-prefix 2001:DB8:46::/64
+   Basic-mapping-rule
+      Ip-v6-prefix 2001:DB8:100::/56
+      Ip-v4-prefix 198.51.100.32/28
+      Local-Ip-v4-prefix 192.168.6.0/24
+      Port-parameters
+         Share-ratio 1   Contiguous-ports 1024   Start-port 1024
+         Share-ratio-bits 0   Contiguous-ports-bits 10   Port-offset-bits 6
+      Port-set-id 0
+
+
+CE6#
+show ipv6 interface brief
+Ethernet0/0            [up/up]
+    FE80::A8BB:CCFF:FE00:3D00
+    2001:DB8:A::30
+Ethernet0/1            [administratively down/down]
+    unassigned
+Ethernet0/2            [administratively down/down]
+    unassigned
+Ethernet0/3            [up/up]
+    unassigned
+Loopback1              [up/up]
+    unassigned
+NVI0                   [up/up]
+    FE80::A8BB:CCFF:FE00:3D00
+CE6#
+show ip route
+Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
+       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area 
+       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
+       E1 - OSPF external type 1, E2 - OSPF external type 2, m - OMP
+       n - NAT, Ni - NAT inside, No - NAT outside, Nd - NAT DIA
+       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2
+       ia - IS-IS inter area, * - candidate default, U - per-user static route
+       H - NHRP, G - NHRP registered, g - NHRP registration summary
+       o - ODR, P - periodic downloaded static route, l - LISP
+       a - application route
+       + - replicated route, % - next hop override, p - overrides from PfR
+       & - replicated local route overrides by connected
+
+Gateway of last resort is not set
+
+      192.168.6.0/24 is variably subnetted, 2 subnets, 2 masks
+C        192.168.6.0/24 is directly connected, Loopback1
+L        192.168.6.1/32 is directly connected, Loopback1
+CE6#

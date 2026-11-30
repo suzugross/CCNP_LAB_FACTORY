@@ -1,0 +1,138 @@
+
+######## 13:00:14 r6: iBGP への状態の伝達(XR の signal ibgp → CGN1 の announce rpki state)
+terminal length 0
+Mon Nov 30 13:00:15.294 UTC
+RP/0/RP0/CPU0:PE1#
+configure
+Mon Nov 30 13:00:15.717 UTC
+RP/0/RP0/CPU0:PE1(config)#
+router bgp 65000
+RP/0/RP0/CPU0:PE1(config-bgp)#
+neighbor 10.0.102.2
+RP/0/RP0/CPU0:PE1(config-bgp-nbr)#
+address-family ipv4 unicast
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+route-policy PASS in
+RP/0/RP0/CPU0:PE1(config-bgp-nbr-af)#
+exit
+RP/0/RP0/CPU0:PE1(config-bgp-nbr)#
+exit
+RP/0/RP0/CPU0:PE1(config-bgp)#
+exit
+RP/0/RP0/CPU0:PE1(config)#
+bgp origin-as validation signal ibgp
+                           ^
+% Invalid input detected at '^' marker.
+RP/0/RP0/CPU0:PE1(config)#
+commit
+Mon Nov 30 13:00:19.571 UTC
+RP/0/RP0/CPU0:PE1(config)#
+show configuration failed
+Mon Nov 30 13:00:20.071 UTC
+% No such configuration item(s)
+
+RP/0/RP0/CPU0:PE1(config)#
+end
+RP/0/RP0/CPU0:PE1#
+terminal length 0
+CGN1#
+show ip bgp
+BGP table version is 38, local router ID is 10.255.0.2
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal, 
+              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter, 
+              x best-external, a additional-path, c RIB-compressed, 
+              t secondary path, L long-lived-stale,
+Origin codes: i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+     Network          Next Hop            Metric LocPrf Weight Path
+ *>i  10.99.0.0/16     10.255.0.1               0    100      0 65020 i
+ *>i  192.0.2.0        10.255.0.1               0    100      0 65020 i
+ *>i  192.0.2.128/25   10.255.0.1               0    100      0 65020 i
+ *>   198.51.100.0/28  0.0.0.0                  0         32768 i
+ *>i  198.51.100.0     10.255.0.1                    100      0 i
+ *>   198.51.100.16/28 0.0.0.0                  0         32768 i
+ *>   198.51.100.32/27 0.0.0.0                  0         32768 i
+ *>i  203.0.113.0      10.255.0.1               0    100      0 65010 i
+CGN1#
+show ip bgp 203.0.113.128/25
+% Network not in table
+CGN1#
+show ip bgp 192.0.2.0/24
+BGP routing table entry for 192.0.2.0/24, version 2
+Paths: (1 available, best #1, table default)
+  Not advertised to any peer
+  Refresh Epoch 1
+  65020
+    10.255.0.1 (metric 10) from 10.255.0.1 (10.255.0.1)
+      Origin IGP, metric 0, localpref 100, valid, internal, best
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 12:55:15 UTC
+CGN1#
+terminal length 0
+CGN1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CGN1(config)#
+router bgp 65000
+CGN1(config-router)#
+address-family ipv4
+CGN1(config-router-af)#
+neighbor 10.255.0.1 send-community extended
+CGN1(config-router-af)#
+neighbor 10.255.0.1 announce rpki state
+CGN1(config-router-af)#
+end
+CGN1#
+terminal length 0
+CGN1#
+clear ip bgp 10.255.0.1 soft in
+CGN1#
+terminal length 0
+CGN1#
+show ip bgp
+BGP table version is 38, local router ID is 10.255.0.2
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal, 
+              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter, 
+              x best-external, a additional-path, c RIB-compressed, 
+              t secondary path, L long-lived-stale,
+Origin codes: i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+     Network          Next Hop            Metric LocPrf Weight Path
+N*>i  10.99.0.0/16     10.255.0.1               0    100      0 65020 i
+N*>i  192.0.2.0        10.255.0.1               0    100      0 65020 i
+N*>i  192.0.2.128/25   10.255.0.1               0    100      0 65020 i
+V*>   198.51.100.0/28  0.0.0.0                  0         32768 i
+N*>i  198.51.100.0     10.255.0.1                    100      0 i
+V*>   198.51.100.16/28 0.0.0.0                  0         32768 i
+V*>   198.51.100.32/27 0.0.0.0                  0         32768 i
+N*>i  203.0.113.0      10.255.0.1               0    100      0 65010 i
+CGN1#
+show ip bgp 203.0.113.128/25
+% Network not in table
+CGN1#
+show ip bgp 192.0.2.0/24
+BGP routing table entry for 192.0.2.0/24, version 2
+Paths: (1 available, best #1, table default)
+  Not advertised to any peer
+  Refresh Epoch 1
+  65020
+    10.255.0.1 (metric 10) from 10.255.0.1 (10.255.0.1)
+      Origin IGP, metric 0, localpref 100, valid, internal, best
+      path 7FE115637A50 RPKI State not found
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 13:00:46 UTC
+CGN1#
+show ip bgp 10.99.0.0/16
+BGP routing table entry for 10.99.0.0/16, version 14
+Paths: (1 available, best #1, table default)
+  Not advertised to any peer
+  Refresh Epoch 1
+  65020
+    10.255.0.1 (metric 10) from 10.255.0.1 (10.255.0.1)
+      Origin IGP, metric 0, localpref 100, valid, internal, best
+      path 7FE1156375D0 RPKI State not found
+      rx pathid: 0, tx pathid: 0x0
+      Updated on Nov 30 2026 13:00:46 UTC
+CGN1#

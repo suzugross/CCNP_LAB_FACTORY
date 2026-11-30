@@ -1,0 +1,172 @@
+######## t2
+== SHOW V6H: ping www.lab.example repeat 5
+ping www.lab.example repeat 5
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:64::CB00:7101, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/2/6 ms
+V6H#
+== SHOW V6H: show hosts
+show hosts
+Default domain is lab.example
+Name servers are 2001:DB8:50::10
+NAME  TTL  CLASS   TYPE      DATA/ADDRESS
+-----------------------------------------
+ www.lab.example	59	IN	AAAA	2001:DB8:64::CB00:7101
+
+V6H#
+== SHOW XLAT1: show nat64 translations
+show nat64 translations
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+icmp   203.0.113.1:7303      [2001:db8:64::cb00:7101]:7303                   
+       198.51.100.17:7303    [2001:db8:b::20]:7303                           
+
+Total number of translations: 1
+
+XLAT1#
+== SHOW XLAT1: show nat64 statistics
+show nat64 statistics
+NAT64 Statistics
+
+Total active translations: 0 (0 static, 0 dynamic; 0 extended)
+Sessions found: 0
+Sessions created: 0
+Expired translations: 0
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      Stateless: 0
+      Stateful: 0
+      nat46: 0
+      MAP-T: 0
+      MAP-E: 0
+   Packets translated (IPv6 -> IPv4)
+      Stateless: 0
+      Stateful: 0
+      nat46: 0
+      MAP-T: 0
+      MAP-E: 0
+
+Interface Statistics
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 0
+Dynamic Mapping Statistics
+   v6v4
+      access-list NAT64-SRC pool NAT64-POOL refcount 0
+         pool NAT64-POOL:
+            start 198.51.100.17 end 198.51.100.30
+            total addresses 14, allocated 0 (0%)
+            address exhaustion packet count 0
+Limit Statistics
+
+
+XLAT1#
+== SHOW XLAT1: show nat64 prefix stateful global
+show nat64 prefix stateful global
+
+Global Stateful Prefix: is valid, 2001:DB8:64::/96
+
+IFs Using Global Prefix
+
+   Gi1
+   Gi2
+
+
+XLAT1#
+== SHOW XLAT1: show ipv6 route 2001:db8:64::/96
+show ipv6 route 2001:db8:64::/96
+Routing entry for 2001:DB8:64::/96
+  Known via "static", distance 1, metric 0
+  Route count is 1/1, share count 0
+  Routing paths:
+    ::100.0.0.1, NVI0
+      Route metric is 0, traffic share count is 1
+      Last updated 00:00:22 ago
+
+XLAT1#
+== TCP V6H: telnet www.lab.example 23 (background, 15 s)
+== SHOW XLAT1: show nat64 translations
+show nat64 translations
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+icmp   203.0.113.1:7303      [2001:db8:64::cb00:7101]:7303                   
+       198.51.100.17:7303    [2001:db8:b::20]:7303                           
+tcp    203.0.113.1:23        [2001:db8:64::cb00:7101]:23                     
+       198.51.100.17:26626   [2001:db8:b::20]:26626                          
+
+Total number of translations: 2
+
+XLAT1#
+== SHOW X1: show users
+show users
+    Line       User       Host(s)              Idle       Location
+   2 vty 0                idle                 00:00:05 198.51.100.17
+*  3 vty 1     SUZUKI     idle                 00:00:00 10.1.10.3
+
+  Interface    User               Mode         Idle     Peer Address
+
+X1#
+== SHOW PE1: show bgp ipv4 unicast 198.51.100.16/28
+show bgp ipv4 unicast 198.51.100.16/28
+Mon Nov 30 13:37:05.577 UTC
+BGP routing table entry for 198.51.100.16/28
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 25           25
+Last Modified: Nov 30 13:36:37.351 for 00:00:28
+Paths: (1 available, best #1)
+Advertisements of this net are suppressed by an aggregate.
+  Not advertised to any peer
+  Path #1: Received by speaker 0
+  Not advertised to any peer
+  Local
+    10.255.0.3 (metric 10) from 10.255.0.3 (10.255.0.3)
+      Origin IGP, metric 0, localpref 100, valid, internal, best, group-best
+      Received Path ID 0, Local Path ID 1, version 25
+RP/0/RP0/CPU0:PE1#
+== SHOW XLAT1: show running-config | include nat64|198.51
+show running-config | include nat64|198.51
+ nat64 enable
+ nat64 enable
+  network 198.51.100.16 mask 255.255.255.240
+  network 198.51.100.32 mask 255.255.255.224
+ip route 198.51.100.16 255.255.255.240 Null0
+ip route 198.51.100.32 255.255.255.224 Null0
+nat64 prefix stateful 2001:DB8:64::/96
+nat64 v4 pool NAT64-POOL 198.51.100.17 198.51.100.30
+nat64 v6v4 list NAT64-SRC pool NAT64-POOL overload
+XLAT1#
+== LX SRV rc=0: dig +short AAAA www.lab.example @127.0.0.1
+2001:db8:64::cb00:7101

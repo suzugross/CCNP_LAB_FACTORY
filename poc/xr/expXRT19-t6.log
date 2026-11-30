@@ -1,0 +1,228 @@
+######## t6-before
+== SHOW PE1: ping 2001:db8:f00:8000::1 count 3
+ping 2001:db8:f00:8000::1 count 3
+Mon Nov 30 13:41:49.738 UTC
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 2001:db8:f00:8000::1, timeout is 2 seconds:
+.UU
+Success rate is 0 percent (0/3)
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp ipv6 unicast 2001:db8:f00:8000::/49
+show bgp ipv6 unicast 2001:db8:f00:8000::/49
+Mon Nov 30 13:41:53.745 UTC
+BGP routing table entry for 2001:db8:f00:8000::/49
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                  9            9
+Last Modified: Nov 30 13:39:52.351 for 00:02:01
+Paths: (1 available, best #1)
+  Advertised IPv6 Unicast paths to update-groups (with more than one peer):
+    0.2 
+  Path #1: Received by speaker 0
+  Advertised IPv6 Unicast paths to update-groups (with more than one peer):
+    0.2 
+  65020
+    2001:db8:102::2 from 2001:db8:102::2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 100, valid, external, best, group-best
+      Received Path ID 0, Local Path ID 1, version 9
+      Origin-AS validity: valid
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp rpki table ipv6
+show bgp rpki table ipv6
+Mon Nov 30 13:41:55.330 UTC
+
+  Network                             Maxlen		Origin-AS	  Server
+  2001:db8:f00::/48                    48		65010		  10.0.50.10
+  2001:db8:f00:8000::/49               49		65020		  0.0.0.0
+
+  Processed 2 RPKI entries
+
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp origin-as validity ipv6 unicast
+show bgp origin-as validity ipv6 unicast
+                                               ^
+% Invalid input detected at '^' marker.
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show running-config router bgp
+show running-config router bgp
+Mon Nov 30 13:41:58.630 UTC
+router bgp 65000
+ bgp router-id 10.255.0.1
+ rpki server 10.0.50.10
+  transport tcp port 8282
+  refresh-time 30
+ !
+ rpki route 2001:db8:f00:8000::/49 max 49 origin 65020
+ bgp origin-as validation signal ibgp
+ address-family ipv4 unicast
+  bgp origin-as validation enable
+  bgp bestpath origin-as use validity
+  aggregate-address 198.51.100.0/24 summary-only
+ !
+ address-family ipv6 unicast
+  bgp origin-as validation enable
+ !
+ neighbor 10.0.101.2
+  remote-as 65010
+  description X1
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 10.0.102.2
+  remote-as 65020
+  description X2
+  address-family ipv4 unicast
+   route-policy X2-IN in
+   route-policy PASS out
+  !
+ !
+ neighbor 10.255.0.2
+  remote-as 65000
+  description CGN1
+  update-source Loopback0
+  address-family ipv4 unicast
+   next-hop-self
+  !
+ !
+ neighbor 10.255.0.3
+  remote-as 65000
+  description XLAT1
+  update-source Loopback0
+  address-family ipv4 unicast
+   next-hop-self
+  !
+ !
+ neighbor 2001:db8:101::2
+  remote-as 65010
+  description X1 (IPv6)
+  address-family ipv6 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 2001:db8:102::2
+  remote-as 65020
+  description X2 (IPv6)
+  address-family ipv6 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+!
+
+RP/0/RP0/CPU0:PE1#
+######## t6-after
+== SHOW PE1: ping 2001:db8:f00:8000::1 count 3
+ping 2001:db8:f00:8000::1 count 3
+Mon Nov 30 13:42:30.520 UTC
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 2001:db8:f00:8000::1, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/1/2 ms
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp ipv6 unicast 2001:db8:f00:8000::/49
+show bgp ipv6 unicast 2001:db8:f00:8000::/49
+Mon Nov 30 13:42:32.546 UTC
+BGP routing table entry for 2001:db8:f00:8000::/49
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 11           11
+Last Modified: Nov 30 13:42:10.351 for 00:00:22
+Paths: (1 available, no best path)
+  Not advertised to any peer
+  Path #1: Received by speaker 0
+  Not advertised to any peer
+  65020
+    2001:db8:102::2 from 2001:db8:102::2 (10.255.2.2)
+      Origin IGP, metric 0, localpref 100, valid, external
+      Received Path ID 0, Local Path ID 0, version 0
+      Origin-AS validity: invalid
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp ipv6 unicast 2001:db8:f00::/48
+show bgp ipv6 unicast 2001:db8:f00::/48
+Mon Nov 30 13:42:34.138 UTC
+BGP routing table entry for 2001:db8:f00::/48
+Versions:
+  Process           bRIB/RIB   SendTblVer
+  Speaker                 10           10
+Last Modified: Nov 30 13:39:52.351 for 00:02:41
+Paths: (1 available, best #1)
+  Advertised IPv6 Unicast paths to update-groups (with more than one peer):
+    0.2 
+  Path #1: Received by speaker 0
+  Advertised IPv6 Unicast paths to update-groups (with more than one peer):
+    0.2 
+  65010
+    2001:db8:101::2 from 2001:db8:101::2 (10.255.1.1)
+      Origin IGP, metric 0, localpref 100, valid, external, best, group-best
+      Received Path ID 0, Local Path ID 1, version 10
+      Origin-AS validity: valid
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp rpki table ipv6
+show bgp rpki table ipv6
+Mon Nov 30 13:42:35.770 UTC
+
+  Network                             Maxlen		Origin-AS	  Server
+  2001:db8:f00::/48                    48		65010		  10.0.50.10
+
+  Processed 1 RPKI entries
+
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: ping 203.0.113.129 count 3
+ping 203.0.113.129 count 3
+Mon Nov 30 13:42:37.362 UTC
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.129 timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/1/1 ms
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show bgp origin-as validity
+show bgp origin-as validity
+Mon Nov 30 13:42:39.075 UTC
+BGP router identifier 10.255.0.1, local AS number 65000
+BGP generic scan interval 60 secs
+Non-stop routing is enabled
+BGP table state: Active
+Table ID: 0xe0000000   RD version: 43
+BGP main routing table version 43
+BGP NSR Initial initsync version 12 (Reached)
+BGP NSR/ISSU Sync-Group versions 0/0
+BGP scan interval 60 secs
+
+Status codes: s suppressed, d damped, h history, * valid, > best
+              i - internal, r RIB-failure, S stale, N Nexthop-discard
+Origin codes: i - IGP, e - EGP, ? - incomplete
+Origin-AS validation codes: V valid, I invalid, N not-found, D disabled
+    Network            Next Hop            Metric LocPrf Weight Path
+N*  10.99.0.0/16       10.0.101.2                             0 65010 65020 i
+N*>                    10.0.102.2               0             0 65020 i
+V*  192.0.2.0/24       10.0.101.2                             0 65010 65020 i
+V*>                    10.0.102.2               0             0 65020 i
+V*  192.0.2.128/25     10.0.101.2                             0 65010 65020 i
+V*>                    10.0.102.2               0             0 65020 i
+I*  192.0.2.192/26     10.0.101.2                             0 65010 65020 i
+ *> 198.51.100.0/24    0.0.0.0                            32768 i
+Vs>i198.51.100.0/28    10.255.0.2               0    100      0 i
+Vs>i198.51.100.16/28   10.255.0.3               0    100      0 i
+Vs>i198.51.100.32/27   10.255.0.3               0    100      0 i
+V*> 203.0.113.0/24     10.0.101.2               0             0 65010 i
+V*                     10.0.102.2                             0 65020 65010 i
+I*  203.0.113.128/25   10.0.101.2                             0 65010 65020 i
+
+Processed 10 prefixes, 14 paths
+RP/0/RP0/CPU0:PE1#
+== SHOW PE1: show route ipv6 2001:db8:f00:8000::1
+show route ipv6 2001:db8:f00:8000::1
+Mon Nov 30 13:42:40.783 UTC
+
+Routing entry for 2001:db8:f00::/48
+  Known via "bgp 65000", distance 20, metric 0
+  Tag 65010, type external
+  Installed Nov 30 13:39:52.585 for 00:02:48
+  Routing Descriptor Blocks
+    fe80::a8bb:ccff:fe00:4500, from 2001:db8:101::2, via GigabitEthernet0/0/0/2, BGP external
+      Route metric is 0, Wt is 1
+  No advertising protos. 
+RP/0/RP0/CPU0:PE1#

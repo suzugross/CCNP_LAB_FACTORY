@@ -1,0 +1,104 @@
+!! _POC-XRMIG PE1(XRd 26.1.1)= SP の境界。eBGP で X1(65010)・X2(65020)、iBGP で CGN1。RPKI は PoC の段で足す。
+interface Loopback0
+ ipv4 address 10.255.0.1 255.255.255.255
+ ipv6 address 2001:db8:ff::1/128
+!
+interface {{ links[3] }}
+ description CORE to CGN1
+ ipv4 address 10.0.12.1 255.255.255.0
+ ipv6 address 2001:db8:12::1/64
+ no shutdown
+!
+interface {{ links[4] }}
+ description eBGP to X1 (AS 65010)
+ ipv4 address 10.0.101.1 255.255.255.0
+ ipv6 address 2001:db8:101::1/64
+ no shutdown
+!
+interface {{ links[5] }}
+ description eBGP to X2 (AS 65020)
+ ipv4 address 10.0.102.1 255.255.255.0
+ ipv6 address 2001:db8:102::1/64
+ no shutdown
+!
+interface {{ links[6] }}
+ description to SRV (RPKI cache, DNS64)
+ ipv4 address 10.0.50.1 255.255.255.0
+ ipv6 address 2001:db8:50::1/64
+ no shutdown
+!
+route-policy PASS
+  pass
+end-policy
+!
+router isis CORE
+ is-type level-2-only
+ net 49.0001.0100.0000.0001.00
+ log adjacency changes
+ address-family ipv4 unicast
+  metric-style wide
+ !
+ address-family ipv6 unicast
+  metric-style wide
+  single-topology
+ !
+ interface Loopback0
+  passive
+  address-family ipv4 unicast
+  !
+  address-family ipv6 unicast
+  !
+ !
+ interface {{ links[3] }}
+  point-to-point
+  address-family ipv4 unicast
+  !
+  address-family ipv6 unicast
+  !
+ !
+ interface {{ links[6] }}
+  passive
+  address-family ipv4 unicast
+  !
+  address-family ipv6 unicast
+  !
+ !
+!
+router bgp 65000
+ bgp router-id 10.255.0.1
+ address-family ipv4 unicast
+  aggregate-address 198.51.100.0/24 summary-only
+ !
+ address-family ipv6 unicast
+ !
+ neighbor 10.255.0.2
+  remote-as 65000
+  update-source Loopback0
+  address-family ipv4 unicast
+   next-hop-self
+  !
+ !
+ neighbor 2001:db8:ff::2
+  remote-as 65000
+  update-source Loopback0
+  address-family ipv6 unicast
+   next-hop-self
+  !
+ !
+ neighbor 10.0.101.2
+  remote-as 65010
+  description X1
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 10.0.102.2
+  remote-as 65020
+  description X2
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+!

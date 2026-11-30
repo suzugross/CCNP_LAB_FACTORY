@@ -1,0 +1,154 @@
+######## n3a: NAT44 と NAT64 が同じ IF にある状態で両方流す
+terminal length 0
+V6H#
+ping 2001:db8:64::203.0.113.1
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:64::CB00:7101, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/2/5 ms
+V6H#
+ping www.lab.example
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:64::CB00:7101, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/3/11 ms
+V6H#
+terminal length 0
+CPE2#
+ping 203.0.113.1
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/7/29 ms
+CPE2#
+terminal length 0
+H1#
+ping 203.0.113.1
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/2/3 ms
+H1#
+terminal length 0
+CGN1#
+show nat64 translations
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+icmp   203.0.113.1:9925      [2001:db8:64::cb00:7101]:9925                   
+       198.51.100.17:9925    [2001:db8:a::20]:9925                           
+icmp   203.0.113.1:523       [2001:db8:64::cb00:7101]:523                    
+       198.51.100.17:523     [2001:db8:a::20]:523                            
+
+Total number of translations: 2
+
+CGN1#
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+tcp  198.51.100.1:1056     100.64.0.12:19461     ---                   ---
+tcp  198.51.100.1:1040     100.64.0.11:4098      ---                   ---
+icmp 198.51.100.1:1032     100.64.0.12:9         ---                   ---
+tcp  198.51.100.1:1032     100.64.0.11:4097      ---                   ---
+tcp  198.51.100.1:1032     100.64.0.12:55300     ---                   ---
+icmp 198.51.100.1:1024     100.64.0.11:1024      ---                   ---
+tcp  198.51.100.1:1024     100.64.0.11:4096      ---                   ---
+tcp  198.51.100.1:1025     100.64.0.12:38402     ---                   ---
+Total number of translations: 8
+
+CGN1#
+show nat64 statistics
+NAT64 Statistics
+
+Total active translations: 2 (0 static, 2 dynamic; 2 extended)
+Sessions found: 18
+Sessions created: 2
+Expired translations: 0
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      Stateless: 0
+      Stateful: 10
+      nat46: 0
+      MAP-T: 0
+      MAP-E: 0
+   Packets translated (IPv6 -> IPv4)
+      Stateless: 0
+      Stateful: 10
+      nat46: 0
+      MAP-T: 0
+      MAP-E: 0
+
+Interface Statistics
+   GigabitEthernet1 (IPv4 configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 10
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 10
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 0
+Dynamic Mapping Statistics
+   v6v4
+      access-list NAT64-SRC pool NAT64-POOL refcount 2
+         pool NAT64-POOL:
+            start 198.51.100.17 end 198.51.100.30
+            total addresses 14, allocated 1 (7%)
+            address exhaustion packet count 0
+Limit Statistics
+
+
+CGN1#
+show ipv6 route 2001:db8:64::/96
+Routing entry for 2001:DB8:64::/96
+  Known via "static", distance 1, metric 0
+  Route count is 1/1, share count 0
+  Routing paths:
+    ::100.0.0.1, NVI0
+      Route metric is 0, traffic share count is 1
+      Last updated 00:00:32 ago
+
+CGN1#
+show ip route 198.51.100.16
+Routing entry for 198.51.100.16/28
+  Known via "static", distance 1, metric 0 (connected)
+  Advertised by bgp 65000
+  Routing Descriptor Blocks:
+  * directly connected, via Null0
+      Route metric is 0, traffic share count is 1
+CGN1#
+terminal length 0
+X1#
+show ip route 198.51.100.16
+Routing entry for 198.51.100.0/24
+  Known via "bgp 65010", distance 20, metric 0
+  Tag 65000, type external
+  Last update from 10.0.101.1 00:03:23 ago
+  Routing Descriptor Blocks:
+  * 10.0.101.1, from 10.0.101.1, 00:03:23 ago
+      opaque_ptr 0x727F2EC92830 
+      Route metric is 0, traffic share count is 1
+      AS Hops 1
+      Route tag 65000
+      MPLS label: none
+X1#

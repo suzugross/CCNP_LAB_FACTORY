@@ -1,0 +1,26 @@
+! XRT-19 CE6(IOL 17.15)= MAP-T の CE の役の線。BR(XLAT1)から届いたパケットを、届き先ごとに ACL で数えるだけ(自分では変換しない)。
+! 課題の CE= 2001:db8:200:2b::/64(IPv4 198.51.100.101・PSID 3)→ アドレス 2001:db8:200:2b:0:c633:6465:3。読み物の例の CE= 2001:db8:100:1f::/64(198.51.100.33・PSID 15)
+! ★IPv4 の無い IF は day0 の最後に shutdown される → 構築後に no shutdown(bringup_ifs)。
+no ip domain lookup
+ipv6 unicast-routing
+!
+ipv6 access-list MAP-COUNT
+ sequence 1 permit tcp any host 2001:db8:200:2b:0:c633:6465:3
+ sequence 2 permit udp any host 2001:db8:200:2b:0:c633:6465:3
+ sequence 3 permit ipv6 any 2001:db8:200::/57
+ permit tcp any host 2001:db8:100:1f:0:c633:6421:f
+ permit udp any host 2001:db8:100:1f:0:c633:6421:f
+ permit ipv6 any 2001:db8:100::/56
+ permit ipv6 any any
+!
+interface {{ links[0] }}
+ description SUBSCRIBERS B (SW2, IPv6 only)
+ ipv6 address 2001:db8:b::30/64
+ ipv6 traffic-filter MAP-COUNT in
+ no shutdown
+!
+ipv6 route ::/0 2001:db8:b::1
+! 届いたパケットを数えた後に送り返さない(XLAT1 との間で hop limit まで往復する)ように、MAP の接頭辞は捨てる
+ipv6 route 2001:db8:100::/56 Null0
+ipv6 route 2001:db8:200::/57 Null0
+!

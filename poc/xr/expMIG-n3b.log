@@ -1,0 +1,226 @@
+
+######## 12:47:00 n3b: V6H → DNS64 → NAT64 → X1(NAT44 も同じ IF に残したまま= n3a で両方動いた)
+terminal length 0
+X1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+X1(config)#
+ipv6 route 2001:db8::/32 2001:db8:101::1
+X1(config)#
+end
+X1#
+terminal length 0
+V6H#
+ping www.lab.example
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:64::CB00:7101, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/1/2 ms
+V6H#
+ping v4only.lab.example
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:64::C000:201, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/2/8 ms
+V6H#
+ping dual.lab.example
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:101::2, timeout is 2 seconds:
+UUUUU
+Success rate is 0 percent (0/5)
+V6H#
+show hosts
+Default domain is lab.example
+Name servers are 2001:DB8:50::10
+NAME  TTL  CLASS   TYPE      DATA/ADDRESS
+-----------------------------------------
+ dual.lab.example	59	IN	AAAA	2001:DB8:101::2
+ v4only.lab.example	59	IN	AAAA	2001:DB8:64::C000:201
+ www.lab.example	30	IN	AAAA	2001:DB8:64::CB00:7101
+
+V6H#
+terminal length 0
+CGN1#
+show nat64 translations
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+icmp   192.0.2.1:7498        [2001:db8:64::c000:201]:7498                    
+       198.51.100.17:7498    [2001:db8:a::20]:7498                           
+icmp   203.0.113.1:4147      [2001:db8:64::cb00:7101]:4147                   
+       198.51.100.17:4147    [2001:db8:a::20]:4147                           
+icmp   203.0.113.1:9925      [2001:db8:64::cb00:7101]:9925                   
+       198.51.100.17:9925    [2001:db8:a::20]:9925                           
+tcp    203.0.113.1:23        [2001:db8:64::cb00:7101]:23                     
+       198.51.100.17:55810   [2001:db8:a::20]:55810                          
+icmp   203.0.113.1:523       [2001:db8:64::cb00:7101]:523                    
+       198.51.100.17:523     [2001:db8:a::20]:523                            
+
+Total number of translations: 5
+
+CGN1#
+show nat64 translations verbose
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+icmp   192.0.2.1:7498        [2001:db8:64::c000:201]:7498                    
+       198.51.100.17:7498    [2001:db8:a::20]:7498                           
+         created: 30 Nov 2026 12:47:05, last-used:   30 Nov 2026 12:47:05,
+           inactivity-time:     00:00:46
+         flags: none
+         entry-id: 0xe8c1b000, use-count: 1
+icmp   203.0.113.1:4147      [2001:db8:64::cb00:7101]:4147                   
+       198.51.100.17:4147    [2001:db8:a::20]:4147                           
+         created: 30 Nov 2026 12:47:04, last-used:   30 Nov 2026 12:47:04,
+           inactivity-time:     00:00:45
+         flags: none
+         entry-id: 0xe8c1af40, use-count: 1
+icmp   203.0.113.1:9925      [2001:db8:64::cb00:7101]:9925                   
+       198.51.100.17:9925    [2001:db8:a::20]:9925                           
+         created: 30 Nov 2026 12:46:37, last-used:   30 Nov 2026 12:46:37,
+           inactivity-time:     00:00:18
+         flags: none
+         entry-id: 0xe8c1ae80, use-count: 1
+tcp    203.0.113.1:23        [2001:db8:64::cb00:7101]:23                     
+       198.51.100.17:55810   [2001:db8:a::20]:55810                          
+         created: 30 Nov 2026 12:47:07, last-used:   30 Nov 2026 12:47:16,
+           inactivity-time:     01:59:57
+         flags: syn-in
+         entry-id: 0xe8c1b0c0, use-count: 1
+icmp   203.0.113.1:523       [2001:db8:64::cb00:7101]:523                    
+       198.51.100.17:523     [2001:db8:a::20]:523                            
+         created: 30 Nov 2026 12:46:37, last-used:   30 Nov 2026 12:46:37,
+           inactivity-time:     00:00:18
+         flags: none
+         entry-id: 0xe8c1adc0, use-count: 1
+
+Total number of translations: 5
+
+CGN1#
+show nat64 statistics
+NAT64 Statistics
+
+Total active translations: 5 (0 static, 5 dynamic; 5 extended)
+Sessions found: 62
+Sessions created: 5
+Expired translations: 0
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      Stateless: 0
+      Stateful: 34
+      nat46: 0
+      MAP-T: 0
+      MAP-E: 0
+   Packets translated (IPv6 -> IPv4)
+      Stateless: 0
+      Stateful: 33
+      nat46: 0
+      MAP-T: 0
+      MAP-E: 0
+
+Interface Statistics
+   GigabitEthernet1 (IPv4 configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 33
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         Stateless: 0
+         Stateful: 34
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets translated (IPv6 -> IPv4)
+         Stateless: 0
+         Stateful: 0
+         nat46: 0
+         MAP-T: 0
+         MAP-E: 0
+      Packets dropped: 0
+Dynamic Mapping Statistics
+   v6v4
+      access-list NAT64-SRC pool NAT64-POOL refcount 5
+         pool NAT64-POOL:
+            start 198.51.100.17 end 198.51.100.30
+            total addresses 14, allocated 1 (7%)
+            address exhaustion packet count 0
+Limit Statistics
+
+
+CGN1#
+show nat64 timeouts
+
+NAT64 Timeout
+   Seconds     CLI Cfg Uses 'All'
+
+all flows
+   86400       FALSE   FALSE     
+udp
+   300         FALSE   TRUE      
+tcp
+   7200        FALSE   TRUE      
+tcp-transient
+   240         FALSE   FALSE     
+icmp
+   60          FALSE   TRUE      
+bind
+   3600        FALSE   TRUE      
+
+
+CGN1#
+show nat64 prefix stateful static-routes
+Stateful Prefixes
+
+
+NAT64 Prefix
+   Static Route Ref-Count
+
+2001:DB8:64::/96
+   1
+
+
+CGN1#
+terminal length 0
+X1#
+show tcp brief
+TCB       Local Address               Foreign Address             (state)
+727F2D757C00  10.0.101.2.179             10.0.101.1.43446            ESTAB
+727F2EBEAFC0  203.0.113.1.23             198.51.100.1.38402          FINWAIT1
+727F2EEE0C30  203.0.113.1.23             198.51.100.1.1056           CLOSING
+727F2EFFCCD8  203.0.113.1.23             198.51.100.17.55810         ESTAB
+727F2EEDFB98  10.1.10.13.22              10.1.10.3.60888             ESTAB
+727F27B58E08  10.0.112.1.179             10.0.112.2.28045            ESTAB
+727F2EEE9638  203.0.113.1.23             198.51.100.1.1032           CLOSING
+727F2EEE8598  203.0.113.1.23             198.51.100.1.1040           CLOSING
+------------  0.0.0.0.23                 *.*                         LISTEN
+------------  ::.23                      *.*                         LISTEN
+------------  0.0.0.0.22                 *.*                         LISTEN
+------------  ::.22                      *.*                         LISTEN
+X1#
+show users
+    Line       User       Host(s)              Idle       Location
+   2 vty 0                idle                 00:00:15 198.51.100.17
+*  3 vty 1     SUZUKI     idle                 00:00:00 10.1.10.3
+
+  Interface    User               Mode         Idle     Peer Address
+
+X1#
+$ dig AAAA www.lab.example @127.0.0.1 +noall +answer; dig AAAA dual.lab.example @127.0.0.1 +noall +answer; dig AAAA v4only.lab.example @127.0.0.1 +noall +answer
+www.lab.example.	60	IN	AAAA	2001:db8:64::cb00:7101
+dual.lab.example.	60	IN	AAAA	2001:db8:101::2
+v4only.lab.example.	60	IN	AAAA	2001:db8:64::c000:201
+[rc=0]

@@ -1,0 +1,29 @@
+! _POC-XRMIG X2(IOL 17.15)= 上流 AS 65020。乗っ取り役の経路(他人の接頭辞・長い接頭辞)は PoC の段で足す。
+no ip domain lookup
+ipv6 unicast-routing
+!
+interface Loopback1
+ ip address 192.0.2.1 255.255.255.0
+!
+interface {{ links[0] }}
+ description eBGP to PE1 (AS 65000)
+ ip address 10.0.102.2 255.255.255.0
+ ipv6 address 2001:db8:102::2/64
+ no shutdown
+!
+interface {{ links[1] }}
+ description eBGP to X1 (AS 65010)
+ ip address 10.0.112.2 255.255.255.0
+ no shutdown
+!
+router bgp 65020
+ bgp router-id 10.255.2.2
+ bgp log-neighbor-changes
+ neighbor 10.0.102.1 remote-as 65000
+ neighbor 10.0.112.1 remote-as 65010
+ address-family ipv4
+  network 192.0.2.0
+  neighbor 10.0.102.1 activate
+  neighbor 10.0.112.1 activate
+ exit-address-family
+!
