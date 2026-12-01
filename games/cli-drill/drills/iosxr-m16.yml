@@ -1,0 +1,411 @@
+# IOS XR の素振り台の練習: XR トラック M16(BGP のオリジン検証・BL-295)。★実機(素振り用ラボの XRd)で打つお題(BL-289)。
+# 盤面= problems/DRILL-XR-ROV(素振りの盤面だけの定義)の PE1 と X2。PE1 を素振り用ラボの 1 台目、X2 を 2 台目に置き、
+# Gi0/0/0/0 同士の線だけを通す。RPKI のキャッシュは無い。PE1 の静的な認可(rpki route)と、X2 から eBGP で届く経路で、状態が実機で付く。
+# M16 の CGN・NAT64・MAP-T(h0・h2・h4)は IOS XE の設定で、XRd に機能が無いのでお題にしない。
+# 値は学習ラボの課題(M16-4〜M16-6)と読み物 h6 の設定例からずらしてある。確かめ方は iosxr-m0m1.yml・iosxr-m15.yml と同じ。
+# ★状態の確かめ: XRd の VRP の表は、rpki route を commit してから経路の状態に届くまで時間がかかる(スキャナ)ので wait を長くしてある。
+
+unit: { ja: M16, en: M16 }
+title: { ja: BGP のオリジン検証, en: BGP origin validation }
+os: iosxr
+course: xr
+devices:
+  PE1: { problem: DRILL-XR-ROV, node: PE1 }
+  X2: { problem: DRILL-XR-ROV, node: X2 }
+topology: { problem: DRILL-XR-ROV }
+
+# 前置きの塊(YAML のアンカー)
+x-vrp: &vrp
+  label: VRP-STATIC
+  lines: |-
+    router bgp 65000
+     rpki route 203.0.113.0/24 max 24 origin 65010
+     rpki route 198.18.0.0/16 max 16 origin 65020
+x-enable: &enable
+  label: ROV-V4
+  lines: |-
+    router bgp 65000
+     address-family ipv4 unicast
+      bgp origin-as validation enable
+x-ready: &routes-up      # X2 の経路が届き、最良経路が選ばれてから渡す(BGP が起きた直後は最良経路を選ばない)
+  - cmd: show bgp ipv4 unicast 203.0.113.0/24
+    match: 'best #1'
+    wait: 90
+x-ready2: &states-up     # 前置きで検証を有効にしたお題は、状態が付いてから渡す(付く前に打つと、後の確かめが遅れる)
+  - cmd: show bgp ipv4 unicast 203.0.113.0/24
+    match: 'best #1[\s\S]*Origin-AS validity: valid'
+    wait: 90
+
+sections:
+  - id: h6a
+    title: { ja: キャッシュ・状態・最良経路, en: "The cache, the states, the best path" }
+    page: h6-m16-rpki
+    drills:
+      - id: xr-m16-1
+        title: { ja: RPKI のキャッシュを登録する, en: Register an RPKI cache }
+        device: PE1
+        task:
+          ja: |-
+            PE1 に、RPKI のキャッシュ 10.0.50.77 を登録します。TCP のポート 323 で接続し、120 秒ごとに変化を尋ね、応答を 40 秒待ちます。
+            キャッシュを失ったら、受け取った VRP を 900 秒後に捨てるようにして commit してください。
+            その後、このキャッシュのタイマーを表示して確かめてください(この盤面にキャッシュは無いので、セッションは張れません)。
+          en: |-
+            Register the RPKI cache 10.0.50.77 on PE1. Connect to it on TCP port 323, ask it for changes every 120 seconds, and wait 40
+            seconds for a response. When the cache is lost, have PE1 discard the VRPs it received after 900 seconds, and commit.
+            Then display the timers of this cache and check them (this board has no cache, so the session does not come up).
+        want:
+          - router bgp 65000 rpki server 10.0.50.77 transport tcp port 323
+          - router bgp 65000 rpki server 10.0.50.77 refresh-time 120
+          - router bgp 65000 rpki server 10.0.50.77 response-time 40
+          - router bgp 65000 rpki server 10.0.50.77 purge-time 900
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+rpki\s+server\s+10\.0\.50\.77\b'
+            say: { ja: キャッシュのタイマーを表示した, en: You displayed the timers of the cache }
+            sayNg: { ja: キャッシュのタイマー(show bgp rpki server 10.0.50.77)を表示していない, en: You did not display the timers of the cache (show bgp rpki server 10.0.50.77) }
+        show:
+          - cmd: show bgp rpki server 10.0.50.77
+            match: 'Transport: TCP port 323[\s\S]*Refresh\s+time:\s+120 seconds[\s\S]*Response time:\s+40 seconds[\s\S]*Purge time:\s+900 seconds'
+            wait: 10
+            say: { ja: 実機に 323・120・40・900 が入った, en: "The router has 323, 120, 40, and 900" }
+            sayNg: { ja: 実機のポートかタイマーが求める値でない, en: The port or a timer on the router is not the required value }
+        answer: |-
+          configure
+          router bgp 65000
+           rpki server 10.0.50.77
+            transport tcp port 323
+            refresh-time 120
+            response-time 40
+            purge-time 900
+            commit
+            end
+          show bgp rpki server 10.0.50.77
+
+      - id: xr-m16-2
+        title: { ja: 経路に状態を付ける, en: Give the routes a state }
+        device: PE1
+        setupCommits: [*vrp]
+        with: [X2]
+        ready: *routes-up
+        task:
+          ja: |-
+            PE1 には、静的な認可が 2 つ入っています(203.0.113.0/24 は AS 65010、198.18.0.0/16 は AS 65020。どちらも、それより長い経路は
+            認めません)。IPv4 ユニキャストの経路にオリジン検証の状態を付けるようにして commit してください。
+            その後、すべての IPv4 の経路の状態を 1 つの一覧で表示し、V・I・N がどの経路に付いたかを読んでください。
+          en: |-
+            PE1 has two static authorizations (203.0.113.0/24 for AS 65010 and 198.18.0.0/16 for AS 65020; neither allows a longer
+            prefix). Have PE1 give the IPv4 unicast routes an origin-validation state, and commit.
+            Then display the states of all IPv4 routes in one list, and read which routes got V, I, and N.
+        want:
+          - router bgp 65000 address-family ipv4 unicast bgp origin-as validation enable
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?origin-as\s+validity\s*$'
+            say: { ja: 経路の状態の一覧を表示した, en: You displayed the list of states }
+            sayNg: { ja: 経路の状態の一覧(show bgp origin-as validity)を表示していない, en: You did not display the list of states (show bgp origin-as validity) }
+        show:
+          - cmd: show bgp origin-as validity
+            match: 'I\*[ >]\s*198\.18\.64\.0/18'
+            wait: 60
+            say: { ja: 198.18.64.0/18 は Invalid(最大長を超える), en: 198.18.64.0/18 is Invalid (longer than the maximum length) }
+            sayNg: { ja: 198.18.64.0/18 に Invalid が付いていない, en: 198.18.64.0/18 is not Invalid }
+          - cmd: show bgp origin-as validity
+            match: 'N\*[ >]\s*192\.0\.2\.0/24[\s\S]*V\*[ >]\s*203\.0\.113\.0/24'
+            wait: 30
+            say: { ja: 192.0.2.0/24 は NotFound・203.0.113.0/24 は Valid, en: 192.0.2.0/24 is NotFound and 203.0.113.0/24 is Valid }
+            sayNg: { ja: 192.0.2.0/24 の NotFound か 203.0.113.0/24 の Valid が付いていない, en: 192.0.2.0/24 is not NotFound or 203.0.113.0/24 is not Valid }
+        answer: |-
+          configure
+          router bgp 65000
+           address-family ipv4 unicast
+            bgp origin-as validation enable
+            commit
+            end
+          show bgp origin-as validity
+        altAnswers:
+          - |-
+            configure
+            router bgp 65000 address-family ipv4 unicast bgp origin-as validation enable
+            commit
+            do sh bgp ipv4 uni origin-as val
+
+      - id: xr-m16-3
+        title: { ja: Invalid の経路を最良経路から外す, en: Keep Invalid routes out of the best path }
+        device: PE1
+        setupCommits: [*vrp, *enable]
+        with: [X2]
+        ready: *states-up
+        task:
+          ja: |-
+            IPv4 の経路には状態が付いていますが、203.0.113.64/26(Invalid)が最良経路のままです。状態を最良経路の選択に使い、Invalid の
+            経路が選ばれないようにして commit してください。経路は受信時に捨てません。
+            その後、203.0.113.64/26 に最良経路が無いことを表示して確かめてください。
+          en: |-
+            The IPv4 routes have states, but 203.0.113.64/26 (Invalid) is still a best path. Have PE1 use the state in the best-path
+            selection so that Invalid routes are not selected, and commit. Do not discard the routes when they are received.
+            Then display that 203.0.113.64/26 has no best path.
+        want:
+          - router bgp 65000 address-family ipv4 unicast bgp bestpath origin-as use validity
+          - router bgp 65000 neighbor 10.0.102.2 address-family ipv4 unicast route-policy PASS in
+        forbid:
+          - router bgp 65000 ** bgp bestpath origin-as allow invalid
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?203\.0\.113\.64/26'
+            say: { ja: 203.0.113.64/26 の経路の詳細を表示した, en: You displayed the details of 203.0.113.64/26 }
+            sayNg: { ja: 203.0.113.64/26 の経路の詳細(show bgp ipv4 unicast 203.0.113.64/26)を表示していない, en: You did not display the details of 203.0.113.64/26 (show bgp ipv4 unicast 203.0.113.64/26) }
+        show:
+          - cmd: show bgp ipv4 unicast 203.0.113.64/26
+            match: 'no best path'
+            wait: 30
+            say: { ja: 203.0.113.64/26 に最良経路が無い, en: 203.0.113.64/26 has no best path }
+            sayNg: { ja: 203.0.113.64/26 にまだ最良経路がある, en: 203.0.113.64/26 still has a best path }
+          - cmd: show route ipv4 203.0.113.65
+            match: 'Routing entry for 203\.0\.113\.0/24'
+            wait: 30
+            say: { ja: 203.0.113.65 への転送は 203.0.113.0/24 の経路に移った, en: Forwarding to 203.0.113.65 moved to the route 203.0.113.0/24 }
+            sayNg: { ja: 203.0.113.65 への転送が 203.0.113.0/24 の経路に移っていない, en: Forwarding to 203.0.113.65 has not moved to the route 203.0.113.0/24 }
+        answer: |-
+          configure
+          router bgp 65000
+           address-family ipv4 unicast
+            bgp bestpath origin-as use validity
+            commit
+            end
+          show bgp ipv4 unicast 203.0.113.64/26
+
+      - id: xr-m16-4
+        title: { ja: Invalid の経路と VRP だけを見る, en: "See only the Invalid routes, and the VRPs" }
+        device: PE1
+        setupCommits: [*vrp, *enable]
+        with: [X2]
+        ready: *states-up
+        task:
+          ja: |-
+            設定は変えません。まず、状態が Invalid の IPv4 の経路だけを一覧で表示してください。
+            次に、PE1 が持つ IPv4 の VRP の一覧を表示し、それぞれの最大長とオリジン AS を、Invalid の経路と見比べてください。
+          en: |-
+            Do not change the configuration. First, list only the IPv4 routes whose state is Invalid.
+            Then list the IPv4 VRPs of PE1, and compare their maximum lengths and origin ASes with the Invalid routes.
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?origin-as\s+validity\s+invalid'
+            say: { ja: Invalid の経路だけを表示した, en: You displayed only the Invalid routes }
+            sayNg: { ja: Invalid の経路だけの一覧(show bgp origin-as validity invalid)を表示していない, en: You did not display only the Invalid routes (show bgp origin-as validity invalid) }
+          - line: '^\s*(do\s+)?show\s+bgp\s+rpki\s+table(\s+ipv4)?\s*$'
+            say: { ja: VRP の一覧を表示した, en: You displayed the VRPs }
+            sayNg: { ja: VRP の一覧(show bgp rpki table ipv4)を表示していない, en: You did not display the VRPs (show bgp rpki table ipv4) }
+        answer: |-
+          show bgp origin-as validity invalid
+          show bgp rpki table ipv4
+
+  - id: h6b
+    title: { ja: 受信時に捨てる, en: Dropping on receipt }
+    page: h6-m16-rpki
+    drills:
+      - id: xr-m16-5
+        title: { ja: 状態ごとに扱いを変える, en: Treat each state differently }
+        device: PE1
+        setupCommits: [*vrp, *enable]
+        with: [X2]
+        ready: *states-up
+        task:
+          ja: |-
+            X2(10.0.102.2)から届く IPv4 の経路を、状態で分けます。Valid は local-preference を 150 にして受け入れ、Invalid は受信時に捨て、
+            NotFound はそのまま受け入れます。ポリシー X2-STATE を作って X2 からの受信に付け、commit してください。
+            その後、203.0.113.0/24 の local-preference と、203.0.113.64/26 が表に無いことを表示して確かめてください
+            (Invalid の経路が消えるまで 1 分ほどかかることがあります)。
+          en: |-
+            Split the IPv4 routes from X2 (10.0.102.2) by state. Accept Valid routes with local-preference 150, drop Invalid routes when
+            they are received, and accept NotFound routes as they are. Create the policy X2-STATE, apply it to what PE1 receives from
+            X2, and commit. Then display the local-preference of 203.0.113.0/24, and that 203.0.113.64/26 is not in the table
+            (it may take about a minute until the Invalid route disappears).
+        want:
+          - router bgp 65000 neighbor 10.0.102.2 address-family ipv4 unicast route-policy X2-STATE in
+        forbid:
+          - router bgp 65000 ** bgp bestpath origin-as use validity
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+(ipv4\s+unicast\s+)?(203\.0\.113\.|origin-as|nei\w*|$)'
+            say: { ja: 経路を表示して確かめた, en: You displayed the routes }
+            sayNg: { ja: 経路(show bgp ipv4 unicast 203.0.113.0/24 など)を表示していない, en: You did not display the routes (for example show bgp ipv4 unicast 203.0.113.0/24) }
+        show:
+          - cmd: show bgp ipv4 unicast 203.0.113.0/24
+            match: 'localpref 150[\s\S]*Origin-AS validity: valid'
+            wait: 30
+            say: { ja: Valid の 203.0.113.0/24 は local-preference 150, en: The Valid route 203.0.113.0/24 has local-preference 150 }
+            sayNg: { ja: Valid の 203.0.113.0/24 の local-preference が 150 でない, en: The Valid route 203.0.113.0/24 does not have local-preference 150 }
+          - cmd: show bgp ipv4 unicast 203.0.113.64/26
+            match: 'Network not in table'      # ★実測(XRd 26.1.1・3 回)= local-preference は 5 秒・Invalid が表から消えるのは 35〜44 秒
+            wait: 60
+            say: { ja: Invalid の 203.0.113.64/26 は表に無い, en: The Invalid route 203.0.113.64/26 is not in the table }
+            sayNg: { ja: Invalid の 203.0.113.64/26 が表に残っている, en: The Invalid route 203.0.113.64/26 is still in the table }
+          - cmd: show bgp ipv4 unicast 192.0.2.0/24
+            match: 'localpref 100[\s\S]*Origin-AS validity: not-found'
+            wait: 30
+            say: { ja: NotFound の 192.0.2.0/24 は local-preference 100 のまま, en: The NotFound route 192.0.2.0/24 keeps local-preference 100 }
+            sayNg: { ja: NotFound の 192.0.2.0/24 が無いか local-preference が変わった, en: The NotFound route 192.0.2.0/24 is missing or its local-preference changed }
+        answer: |-
+          configure
+          route-policy X2-STATE
+            if validation-state is valid then
+              set local-preference 150
+              done
+            elseif validation-state is invalid then
+              drop
+            endif
+            pass
+          end-policy
+          router bgp 65000
+           neighbor 10.0.102.2
+            address-family ipv4 unicast
+             route-policy X2-STATE in
+             commit
+             end
+          show bgp ipv4 unicast 203.0.113.0/24
+        altAnswers:
+          - |-
+            configure
+            route-policy X2-STATE
+              if validation-state is invalid then
+                drop
+              elseif validation-state is valid then
+                set local-preference 150
+              else
+                pass
+              endif
+            end-policy
+            router bgp 65000 neighbor 10.0.102.2 address-family ipv4 unicast route-policy X2-STATE in
+            commit
+            do show bgp ipv4 uni 203.0.113.0/24
+
+  - id: h6c
+    title: { ja: 結果を iBGP で運ぶ, en: Carrying the result over iBGP }
+    page: h6-m16-rpki
+    drills:
+      - id: xr-m16-6
+        title: { ja: 状態を iBGP の相手へ伝える, en: Tell the state to the iBGP peers }
+        device: PE1
+        setupCommits: [*vrp, *enable]
+        with: [X2]
+        task:
+          ja: |-
+            PE1 が、IPv4 の経路に付けた状態を、iBGP の相手(CGN1)へ送る経路にも付けて伝えるようにします。
+            あわせて、IPv6 ユニキャストの経路にも状態を付けるようにして commit してください。
+          en: |-
+            Have PE1 also attach the states it gave to the IPv4 routes to the routes it sends to its iBGP peer (CGN1).
+            Have it give states to the IPv6 unicast routes as well, and commit.
+        want:
+          - [router bgp 65000 bgp origin-as validation signal ibgp, router bgp 65000 address-family ipv4 unicast bgp origin-as validation signal ibgp]
+          - router bgp 65000 address-family ipv4 unicast bgp origin-as validation enable
+          - router bgp 65000 address-family ipv6 unicast bgp origin-as validation enable
+        answer: |-
+          configure
+          router bgp 65000
+           bgp origin-as validation signal ibgp
+           address-family ipv6 unicast
+            bgp origin-as validation enable
+            commit
+            end
+
+  - id: h6d
+    title: { ja: IPv6 と、ルータ自身の認可, en: "IPv6, and the router's own authorizations" }
+    page: h6-m16-rpki
+    drills:
+      - id: xr-m16-7
+        title: { ja: ルータ自身の認可を足す, en: Add the router's own authorization }
+        device: PE1
+        with: [X2]
+        ready:
+          - cmd: show bgp ipv6 unicast 2001:db8:e00::/48
+            match: 'best #1'
+            wait: 90
+        setupCommits:
+          - label: ROV-V6
+            lines: |-
+              router bgp 65000
+               address-family ipv6 unicast
+                bgp origin-as validation enable
+        task:
+          ja: |-
+            X2(AS 65020)から 2001:db8:e00::/48 と 2001:db8:e00:4000::/50 が届いています。PE1 に、2001:db8:e00::/48 は AS 65020 がオリジンに
+            なってよく、それより長い経路は認めない、という認可を設定して commit してください。
+            その後、2001:db8:e00:4000::/50 の状態を表示して確かめてください(状態が変わるまで 1 分ほどかかることがあります)。
+          en: |-
+            PE1 receives 2001:db8:e00::/48 and 2001:db8:e00:4000::/50 from X2 (AS 65020). Configure an authorization on PE1 that allows
+            AS 65020 to originate 2001:db8:e00::/48 and allows no longer prefix, and commit.
+            Then display the state of 2001:db8:e00:4000::/50 and check it (it may take about a minute until the state changes).
+        want:
+          - router bgp 65000 rpki route 2001:db8:e00::/48 max 48 origin 65020
+        forbid:
+          - router bgp 65000 ** bgp origin-as validation disable
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+ipv6\s+unicast\s+(2001:db8:e00:4000::/50|origin-as\s+validity.*)'
+            say: { ja: 2001:db8:e00:4000::/50 の状態を表示した, en: You displayed the state of 2001:db8:e00:4000::/50 }
+            sayNg: { ja: 2001:db8:e00:4000::/50 の状態(show bgp ipv6 unicast …)を表示していない, en: You did not display the state of 2001:db8:e00:4000::/50 (show bgp ipv6 unicast …) }
+        show:
+          - cmd: show bgp ipv6 unicast 2001:db8:e00:4000::/50
+            match: 'Origin-AS validity: invalid'
+            wait: 60
+            say: { ja: 2001:db8:e00:4000::/50 は Invalid, en: 2001:db8:e00:4000::/50 is Invalid }
+            sayNg: { ja: 2001:db8:e00:4000::/50 が Invalid でない, en: 2001:db8:e00:4000::/50 is not Invalid }
+          - cmd: show bgp ipv6 unicast 2001:db8:e00::/48
+            match: 'Origin-AS validity: valid'
+            wait: 30
+            say: { ja: 2001:db8:e00::/48 は Valid, en: 2001:db8:e00::/48 is Valid }
+            sayNg: { ja: 2001:db8:e00::/48 が Valid でない, en: 2001:db8:e00::/48 is not Valid }
+        answer: |-
+          configure
+          router bgp 65000
+           rpki route 2001:db8:e00::/48 max 48 origin 65020
+           commit
+           end
+          show bgp ipv6 unicast 2001:db8:e00:4000::/50
+
+      - id: xr-m16-8
+        title: { ja: 緩い認可を直す, en: Tighten a loose authorization }
+        device: PE1
+        with: [X2]
+        ready: *states-up
+        setupCommits:
+          - label: LOOSE-VRP
+            lines: |-
+              router bgp 65000
+               rpki route 203.0.113.0/24 max 24 origin 65010
+               rpki route 198.18.0.0/16 max 24 origin 65020
+               address-family ipv4 unicast
+                bgp origin-as validation enable
+                bgp bestpath origin-as use validity
+        task:
+          ja: |-
+            AS 65020 が広告してよいのは 198.18.0.0/16 だけですが、198.18.64.0/18 も Valid になり、使われています。
+            198.18.0.0/16 の静的な認可を、それより長い経路を認めない形に直して commit してください。
+            その後、198.18.64.0/18 が使われなくなったことを表示して確かめてください(状態が変わるまで 1 分ほどかかることがあります)。
+          en: |-
+            AS 65020 may advertise only 198.18.0.0/16, but 198.18.64.0/18 is also Valid and in use.
+            Correct the static authorization of 198.18.0.0/16 so that it allows no longer prefix, and commit.
+            Then display that 198.18.64.0/18 is no longer used (it may take about a minute until the state changes).
+        want:
+          - router bgp 65000 rpki route 198.18.0.0/16 max 16 origin 65020
+          - router bgp 65000 rpki route 203.0.113.0/24 max 24 origin 65010
+          - router bgp 65000 address-family ipv4 unicast bgp bestpath origin-as use validity
+        forbid:
+          - router bgp 65000 rpki route 198.18.0.0/16 max 24 origin 65020
+        cmd:
+          - line: '^\s*(do\s+)?show\s+bgp\s+((ipv4\s+unicast\s+)?198\.18\.64\.0/18|(ipv4\s+unicast\s+)?origin-as\s+validity.*)'
+            say: { ja: 198.18.64.0/18 の状態を表示した, en: You displayed the state of 198.18.64.0/18 }
+            sayNg: { ja: 198.18.64.0/18 の状態(show bgp ipv4 unicast 198.18.64.0/18 など)を表示していない, en: You did not display the state of 198.18.64.0/18 (for example show bgp ipv4 unicast 198.18.64.0/18) }
+        show:
+          - cmd: show bgp ipv4 unicast 198.18.64.0/18
+            match: 'no best path[\s\S]*Origin-AS validity: invalid'
+            wait: 60
+            say: { ja: 198.18.64.0/18 は Invalid で最良経路が無い, en: 198.18.64.0/18 is Invalid and has no best path }
+            sayNg: { ja: 198.18.64.0/18 がまだ使われている, en: 198.18.64.0/18 is still in use }
+          - cmd: show bgp ipv4 unicast 198.18.0.0/16
+            match: 'best #1[\s\S]*Origin-AS validity: valid'
+            wait: 30
+            say: { ja: 198.18.0.0/16 は Valid で使われている, en: 198.18.0.0/16 is Valid and in use }
+            sayNg: { ja: 198.18.0.0/16 が Valid でないか使われていない, en: 198.18.0.0/16 is not Valid or not in use }
+        answer: |-
+          configure
+          router bgp 65000
+           no rpki route 198.18.0.0/16 max 24 origin 65020
+           rpki route 198.18.0.0/16 max 16 origin 65020
+           commit
+           end
+          show bgp ipv4 unicast 198.18.64.0/18

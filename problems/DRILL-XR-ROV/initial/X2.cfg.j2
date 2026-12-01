@@ -1,0 +1,66 @@
+!! 素振りの盤面(M16)の X2= AS 65020。自分がオリジンの経路と、AS 65010 がオリジンの経路を中継した形の経路を PE1 へ広告する。
+interface Loopback0
+ ipv4 address 10.255.2.2 255.255.255.255
+!
+interface {{ links[3] }}
+ description eBGP to PE1 (AS 65000)
+ ipv4 address 10.0.102.2 255.255.255.0
+ ipv6 address 2001:db8:102::2/64
+ no shutdown
+!
+route-policy PASS
+  pass
+end-policy
+!
+route-policy TO-PE1
+  if destination in (203.0.113.0/24, 2001:db8:d00::/48) then
+    prepend as-path 65010 1
+  endif
+  pass
+end-policy
+!
+router static
+ address-family ipv4 unicast
+  192.0.2.0/24 Null0
+  198.18.0.0/16 Null0
+  198.18.64.0/18 Null0
+  203.0.113.0/24 Null0
+  203.0.113.64/26 Null0
+ !
+ address-family ipv6 unicast
+  2001:db8:d00::/48 Null0
+  2001:db8:e00::/48 Null0
+  2001:db8:e00:4000::/50 Null0
+ !
+!
+router bgp 65020
+ bgp router-id 10.255.2.2
+ address-family ipv4 unicast
+  network 192.0.2.0/24
+  network 198.18.0.0/16
+  network 198.18.64.0/18
+  network 203.0.113.0/24
+  network 203.0.113.64/26
+ !
+ address-family ipv6 unicast
+  network 2001:db8:d00::/48
+  network 2001:db8:e00::/48
+  network 2001:db8:e00:4000::/50
+ !
+ neighbor 10.0.102.1
+  remote-as 65000
+  description PE1
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy TO-PE1 out
+  !
+ !
+ neighbor 2001:db8:102::1
+  remote-as 65000
+  description PE1 (IPv6)
+  address-family ipv6 unicast
+   route-policy PASS in
+   route-policy TO-PE1 out
+  !
+ !
+!

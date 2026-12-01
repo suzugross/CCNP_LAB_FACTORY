@@ -385,6 +385,26 @@ M15 の 9 本は設定の形が中心で、show で動きまで見るのは 4 �
 - 試験= `e2e` 5 本 NG 0・`e2e --blank` 5 本とも落ちる・`embedtest` NG 0・本番のワークスペース(8897)で `uitest xr-m15-14 xr-m15-11`
   NG 0(書き換えた `start_drill` を再起動なしで読み込み直した)。M15 は 14 本・XR の実機のお題は 132 本。
 
+### 5.15 M16(オリジン検証)のお題 8 本・盤面だけの定義(2026-11-30・BL-295)
+
+- 学習ラボ XRT-19 の初めの設定は使えない= XR の機器が PE1 だけで、状態を付ける eBGP の経路が無い(X1・X2 は IOL)。
+  → **盤面だけの定義** `problems/DRILL-XR-ROV`(`exam: TOOL`・起こさない)を足した。`problem_board`・図・線の照合は学習ラボと同じ道具がそのまま使える。
+  PE1(AS 65000)と X2(AS 65020)を Gi0/0/0/0 同士でつなぎ、X2 は AS 65010 がオリジンの経路を `prepend as-path 65010 1` で中継した形にする
+  (AS パス 65020 65010)= 2 台で Valid・Invalid(オリジン違い・長すぎる)・NotFound がそろう。
+- ★**キャッシュは要らない**: `rpki server` が 1 つも無くても、静的な認可 `rpki route` だけで VRP の表に入り(Server は 0.0.0.0)、経路に状態が付く(実測)。
+- 実機(XRd 26.1.1)で測ったこと:
+  - 同じプレフィックスの `rpki route … max 24` と `… max 26` は**上書きでなく並ぶ**(running-config に 2 行)。緩い認可は `no` で消す必要がある(xr-m16-8)。
+  - 受信のポリシーを替えた後、Valid の local-preference は 5 秒で変わったが、Invalid の経路が表から消えるまで 35〜44 秒かかった(3 回)。確かめの wait は 60 秒。
+    (M16-5 の学習ラボでは方針が 0〜2 秒で効いた= 盤面が違う。理由は調べていない。)
+  - 「始める」の全体(最良経路・状態が出るまでの待ちを含む)は、単元を替えた最初が 23 秒、以後 7〜11 秒だった(IS-IS の盤面で見る 300 秒の待ちは無い)。
+  - `show bgp origin-as validity {invalid|valid|not-found}` で絞れる。IPv6 は `show bgp ipv6 unicast origin-as validity`(`show bgp origin-as validity ipv6 unicast` は拒否)。
+  - 届かないキャッシュの `show bgp rpki server summary` は State `NONE`。`preference` は 7.4.1 から非推奨。
+- 開始の待ち `ready`= 203.0.113.0/24 の最良経路(検証を前置きで有効にしたお題は `Origin-AS validity: valid`)が出てから渡す。
+- 値は学習ラボの課題(10.0.50.10・refresh 60・purge 300・NotFound の LP 80・`2001:db8:f00::/48 max 64`)と読み物の設定例からずらした。
+- 試験= `e2e` 8 本 NG 0・`--blank` 何も打たずに通るお題なし・`--alt` 2 本 NG 0・シミュレータの自己試験 NG 0・embedtest(34 ページ×日英)NG 0・
+  本番(8897)の uitest(xr-m16-5・m16-8)と readtest(h6・xr-m16-3)NG 0。XR の実機のお題は 140 本。
+- 見送り= M16 の CGN・NAT64・MAP-T(IOS XE の設定。XRd に機能が無い)・IOS XE の `announce rpki state`。
+
 ## 6. 実装の段(PoC の後・当初の見立て)
 
 1. 素振り用ラボ(常時起動)の問題定義と、お題ごとの盤面の設定(いまの盤面 JSON・ラボの初めの設定から機械的に作る)。

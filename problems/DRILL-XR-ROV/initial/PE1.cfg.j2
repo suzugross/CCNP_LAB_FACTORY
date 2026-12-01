@@ -1,0 +1,46 @@
+!! 素振りの盤面(M16)の PE1= AS 65000。X2 と eBGP(IPv4・IPv6)。オリジン検証の設定は何も無い(お題の前置きで足す)。
+!! iBGP の相手 CGN1(10.255.0.2)はこの盤面に無い。
+interface Loopback0
+ ipv4 address 10.255.0.1 255.255.255.255
+!
+interface {{ links[3] }}
+ description eBGP to X2 (AS 65020)
+ ipv4 address 10.0.102.1 255.255.255.0
+ ipv6 address 2001:db8:102::1/64
+ no shutdown
+!
+route-policy PASS
+  pass
+end-policy
+!
+router bgp 65000
+ bgp router-id 10.255.0.1
+ address-family ipv4 unicast
+ !
+ address-family ipv6 unicast
+ !
+ neighbor 10.255.0.2
+  remote-as 65000
+  description CGN1
+  update-source Loopback0
+  address-family ipv4 unicast
+   next-hop-self
+  !
+ !
+ neighbor 10.0.102.2
+  remote-as 65020
+  description X2
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 2001:db8:102::2
+  remote-as 65020
+  description X2 (IPv6)
+  address-family ipv6 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+!

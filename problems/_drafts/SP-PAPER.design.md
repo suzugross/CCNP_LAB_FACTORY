@@ -304,3 +304,34 @@ A. additive　B. allow-imported-vpn　C. advertise-as-vpn　D. stop　E. change 
   - **確認済み**: selftest 640 件 NG 0(図の照合 60/60・根拠の照合 75・CSPF の照合 8)。既存 8 kind は変更前の生成器と 2,000 件の出力を比べて差分なし。作業用ディレクトリで 6 kind を `gen_paper_mcq` から生成し、`spcore`・`speed`・`mixed` の経路と生成情報の除去を確認。33 場面の設問・肢・理由を通読。
   - **通読と生成で直した欠陥**: ①問題側の「故障」が `leak_lint` に当たり生成が止まった → 「障害」へ替え、selftest で検査。②OSPF の FA の場面は文書の記述が揺れる論点なので外した。③TE metric の 2 場面を「新しく張るとき」に限定(既存のトンネルが動く時機= §33.3 #8 に触れない)。④押しのけの問に「帯域が足りない場面」と明記。⑤宛先の書かれていない設問を、トンネルに載ったパケットの問いに直した。⑥正解の肢だけが長い 5 場面をそろえた。
   - **未確認**: パックでの図の描画と英訳の機械照合(パックを作っていない)。setup/hold の境界は `3 5`・`5 3`・`3 3`・`7 7` だけを実測し、ほかの組み合わせと LABEL_REQUEST・ResvErr の向きは文書(RFC 3209・2205)が根拠。
+
+## 5. IPv6 への移行と BGP のオリジン検証の紙面 `spmig`(2026-11-30・BL-296・単元 U-M16・SPCOR 2.7・1.5.e)
+
+器= `topologies/gen_paper_spmig.py`(`gen_paper_mcq` の KB ファミリ・shape `spmig`)。`spcore` と違い、**計算の kind は値を seed で組む**(毎回違う問題になる)。
+CML には触れない。計算の図は表で書き、show 出力の形にしない。show 出力は PoC の記録の行の写しだけ。
+
+| kind | 枠 | 形 | 問うこと | 根拠 |
+|---|---|---|---|---|
+| `map_dest` | 思考 | 計算 | MAP-T の BR が IPv4 の宛先とポートから作る IPv6 の宛先(EA ビット・PSID・インターフェイス ID) | RFC 7597 §5・§6、`expMIG-n7e.log`・`expXRT19v2-solved.log` と一致 |
+| `map_ports` | 瞬発 | 計算 | PSID から使えるポート・ポートの数・一番小さいブロック(`show nat64 map-t domain` から読む変種あり) | RFC 7597 付録 A・`expMIG-n7e.log` |
+| `map_len` | 瞬発 | 計算 | ルールの長さ・EA ビット・共有比・エンド ユーザ プレフィックス・収容できる CE の数 | RFC 7597 §5.2 |
+| `nat64_embed` | 瞬発 | 計算 | RFC 6052 の埋め込み(/32〜/96・ビット 64〜71 を飛ばす・逆向き) | RFC 6052 §2.4 の例・`expMIG-n3b.log`・n7e(DMR の /64) |
+| `nat64_pref` | 瞬発 | 計算 | 変換用プレフィックスの制約(既知のプレフィックスとプライベート アドレス・長さ・ビット 64〜71) | RFC 6052 §2.2・§3.1 |
+| `rov_state` | 思考 | 計算(select・allthat) | RFC 6811 の 3 状態(長すぎる・AS_PATH の中ほど・AS_SET・AS 0・複数の VRP・短い経路・IPv6) | RFC 6811・6483 §4、`expMIG-r3.log` の表と一致 |
+| `xlat_pick` | 瞬発 | 計算 | 要件から方式を選ぶ(NAT444・NAT64+DNS64・464XLAT・DS-Lite・MAP-T・MAP-E)。どの要件も外すと決まらない組だけを使う | RFC 6888・6146・6147・6877・6333・7599・7597 |
+| `rov_best` | 思考 | 場面 5 | XR の既定・use validity・allow invalid・no best path・受信のポリシー | `expMIG-r3/r4/r4b/r5.log` |
+| `rov_ops` | 瞬発 | 場面 5 | iBGP への伝達・拡張コミュニティの値・eBGP から来た時・キャッシュを失った後 | `expMIG-r6/r6b/r8.log`・RFC 8097 |
+| `rpki_chain` | 瞬発 | 場面 7 | ROA の署名者・ルータの役・オリジンの偽装・最大長・AS 0・BGPsec | RFC 6480・8210・9319・6483・8205 |
+| `nat444` | 瞬発 | 場面 5 | 2 段の変換の読み・CGN モードの `---`・100.64.0.0/10・記録 | `expMIG-n1t.log`・`expXRT19-solved.log`・RFC 6598・6302・6888 |
+| `nat64_flow` | 思考 | 場面 4 | DNS64 と NAT64 の流れ・本物の AAAA・IPv4 の直接指定(464XLAT)・IPv4 の側から始める通信 | `expXRT19-solved.log`・`expMIG-n3b.log`・RFC 6147・6146・6877 |
+
+- **正誤に使わない論点**(XR-TRACK §34.1・§34.4・§34.9): IOS XE の ROV の既定(BACKLOG の題にあった「XR と IOS XE の既定」は、文書の自己矛盾が分かったので外した)・
+  XR で検証が既定で有効か・NAT44 と NAT64 を同じ IF に置くこと・NAT64 の変換の対象(ICMP)・Fragment Header・IOL の MAP-T CE・BPA の細部・キャッシュを失ってからの秒数。
+- **selftest**(1,920 件 NG 0): 図の照合 18・根拠の照合 24・計算の照合 31(実機のパケットの宛先 3 件、v2 のラボの ACL の一致、DNS64 の応答、ROV の表の 14 行、
+  RFC 6052 §2.4 の 6 例、RFC 7597 付録 A の例)。`rov_state` は肢ごとに状態を計算し直す。問題側の `leak_lint` の語・肢の長さ・因果も検査。
+- **査読**(書き手と別・鍵を見ずに 75 問を解く): 鍵との食い違い 0。直したこと= ①`xlat_pick` で「変換して運ぶ」が NAT64 の戻りの向きにも当てはまり正解が 2 つになる・
+  NAT444 の名が CPE の NAT を含むか曖昧 → 要件の文を「加入者側の装置が…送り出す」に、名を「NAT444(CPE と CGN の 2 段)」に、1 つの要件だけで決まる要件を外した
+  ②`best_rpl` の前提の不足(10.99.0.0/16 を覆う VRP は無い)③`ops_cache` の見出しの無い図を外した ④互いに否定の肢・捨てやすい肢を替えた
+  ⑤用語(フローごと・ポート ブロック・バインディング・AS パス・カプセル化)を読み物にそろえた ⑥言い切りすぎの解説(バインディング・weight と local preference・AS_SET と RFC 9774)。
+- **確認済み**: 作業用の複製で `--shape spmig` 12 kind、`speed`・`mixed` の `--only-kinds 'spmig/*'` を生成。稼働中の XRT-19 には触れていない。
+- **未確認・未作問**: パックでの図の描画と英訳の機械照合(パックを作っていない)・P1(穴埋め)。

@@ -395,6 +395,8 @@ ROA.
 | `show bgp origin-as validity` | the letter V, I or N in front of each IPv4 path, and `>` for the selected one |
 | `show bgp ipv4 unicast <prefix>` | the `Origin-AS validity:` line of each path, and `no best path` |
 
+:::drill xr-m16-1 xr-m16-2 xr-m16-3 xr-m16-4
+
 ### 3.2 Dropping on receipt
 
 `use validity` leaves invalid routes in the table and out of the selection. A route policy can go further and throw them
@@ -458,6 +460,8 @@ Why drop on one session and only prefer on the others?
 Dropping discards the evidence together with the route. `use validity` keeps the paths where you can look at them, and it is enough to
 keep traffic off them. Neither one touches not-found: 10.99.0.0/16 is still accepted and selected, as it should be. The
 absence of a statement is not a statement.
+
+:::drill xr-m16-5
 
 ### 3.3 Carrying the result over iBGP
 
@@ -596,6 +600,8 @@ Paths: (1 available, no best path)
 
 With `allow-invalid`, the same route shows `I*>` in `show ip bgp`: it is invalid and selected.
 
+:::drill xr-m16-6
+
 ### 3.4 IPv6 and the router's own authorizations
 
 The check of section 3.1 is per address family. The cache is shared: one RTR session carries the IPv4 and IPv6 VRPs. The two
@@ -647,6 +653,8 @@ Paths: (1 available, best #1)
 
 The `Server` column tells the sources apart: an entry of the router itself has the server `0.0.0.0`. No entry of the cache can
 overrule it. The table of PE1 is the sum of its sources, and one of them was a keyboard.
+
+:::drill xr-m16-7 xr-m16-8
 
 ## 4. The rest of the path: BGPsec and ASPA
 

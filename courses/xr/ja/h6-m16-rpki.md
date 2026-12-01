@@ -384,6 +384,8 @@ Success rate is 100 percent (3/3), round-trip min/avg/max = 1/2/3 ms
 | `show bgp origin-as validity` | 各 IPv4 のパスの先頭の文字 V・I・N と、選択された経路の `>` |
 | `show bgp ipv4 unicast <プレフィックス>` | 各パスの `Origin-AS validity:` の行と、`no best path` |
 
+:::drill xr-m16-1 xr-m16-2 xr-m16-3 xr-m16-4
+
 ### 3.2 受信時に捨てる
 
 `use validity` は、Invalid の経路をテーブルに残したまま、選択から外します。ルート ポリシーは、もう一歩進んで、届いた時点で捨てられます。状態は
@@ -445,6 +447,8 @@ Paths: (1 available, no best path)
 
 捨てると、経路と一緒に証拠も捨てることになります。`use validity` はパスを見える所に残し、トラフィックを遠ざけるにはそれで足ります。
 どちらも NotFound には触れません。10.99.0.0/16 は今も受け入れられて選ばれ、それで合っています。宣言がないことは、宣言ではありません。
+
+:::drill xr-m16-5
 
 ### 3.3 結果を iBGP で運ぶ
 
@@ -579,6 +583,8 @@ Paths: (1 available, no best path)
 
 `allow-invalid` を入れると、同じ経路が `show ip bgp` で `I*>` になります。Invalid で、選ばれています。
 
+:::drill xr-m16-6
+
 ### 3.4 IPv6 と、ルータ自身の認可
 
 3.1 節の確認は、アドレス ファミリごとです。キャッシュは共有で、1 本の RTR セッションが IPv4 と IPv6 の VRP を運びます。それで動かす 2 行は
@@ -628,6 +634,8 @@ Paths: (1 available, best #1)
 
 出どころは `Server` の列で分かります。ルータ自身のエントリは、サーバが `0.0.0.0` です。キャッシュのどのエントリも、それを取り消せません。
 PE1 の表は出どころの合計で、そのうち 1 つはキーボードでした。
+
+:::drill xr-m16-7 xr-m16-8
 
 ## 4. パスの残り: BGPsec と ASPA
 
