@@ -108,7 +108,7 @@ rows:
   - panel: XLAT1
     sub: border relay
     items:
-      - say: ["**Check the source**  port 2000 is in the port set of the source address", "~The last 4 bits of 1f are PSID 15. A port outside the set is dropped, counted, and answered with an ICMPv6 error"]
+      - say: ["**Check the source**  port 2000 is in the port set of the source address", "~The second digit of 1f, f, is PSID 15. A port outside the set is dropped, counted, and answered with an ICMPv6 error"]
       - say: ["**Translate to IPv4**  198.51.100.33 comes out of the source, 10.0.101.2 out of the destination"]
   - {wire: "[[!IPv4 198.51.100.33 → 10.0.101.2]] [[TCP 2000 → 22]] _via PE1"}
   - {node: X1, kind: host, say: ["~Sees 198.51.100.33, port 2000"]}
@@ -125,7 +125,7 @@ rows:
     sub: border relay
     items:
       - say: ["**Which rule?**  198.51.100.33 is inside the rule's IPv4 prefix", "[[=198.51.100.32/28]]"]
-      - say: ["**Compute the destination**  from the address and the port (section 2.2)", "[[=2001:db8:100::/56]] ~the rule's IPv6 prefix", "[[!1f]] ~EA bits: 0001, the suffix of .33, and 1111, the PSID of port 2000", "[[!0:c633:6421:f]] ~interface ID: 0, then 198.51.100.33, then the PSID"]
+      - say: ["**Compute the destination**  from the address and the port (section 2.2)", "[[=2001:db8:100::/56]] ~the rule's IPv6 prefix", "[[!1f]] ~EA bits: .33 is address number 1, and port 2000 is PSID 15 (f)", "[[!0:c633:6421:f]] ~interface ID: 0, then 198.51.100.33, then the PSID"]
       - say: ["**Compute the source**  10.0.101.2 written behind the DMR prefix", "[[=2001:db8:46::/64]]"]
   - wire:
       - "[[!IPv6 2001:db8:46:0:a:65:200:0]] _source"
@@ -162,55 +162,108 @@ one. There is no table to fall out of step with, since there is no table.
 
 ### 2.2 The arithmetic
 
-**The address and the port share a field.** The rule leaves some bits of the IPv6 prefix open, called the **EA bits** (embedded
-address). They hold the rest of the IPv4 address and then the **PSID** (port set identifier), the number of the customer's port set.
+This section works through, by hand, the calculation the border relay made in the return figure of section 2.1. It needs only division,
+multiplication, and reading numbers in hexadecimal. Binary stays out of it until the end, where the numbers are tied to the bit counts in
+the configuration and the display.
 
-- IPv4 suffix: 32 − 28 = **4 bits** (which of the 16 addresses).
-- PSID: 16 = 2⁴ customers per address, so **4 bits** (which of the 16 customers).
-- EA bits: 4 + 4 = **8**. The rule's IPv6 prefix is /56, so a customer's **end-user prefix** is 56 + 8 = **/64**.
+The border relay has two things in hand: the destination of the returning packet, 198.51.100.33, and the destination port, 2000. From them
+it finds two things.
 
-The domain therefore holds 16 × 16 = 256 customer edges.
+1. **Which home.** 198.51.100.33 is shared by 16 homes, so the address alone does not decide it. The border relay looks for the home that may use port 2000 (step 1).
+2. **That home's IPv6 address.** The number of the home and the address are written into an IPv6 address (steps 2 and 3).
 
-**The PSID is cut out of the port number.** The 16 bits of a port are split into an offset A, the PSID, and the rest j. The default
-offset is 6 bits, and A must be greater than 0. That excludes exactly the ports 0–1023, whatever the PSID is. With 4 bits for
-the PSID, 16 − 6 − 4 = 6 bits remain for j.
+Writing X1, the source, in IPv6 is a separate calculation, covered in step 4.
 
-```
-           A (6)    PSID (4)   j (6)
-port 2000  000001   1111       010000     A = 1   PSID = 15   j = 16
-port 5000  000100   1110       001000     A = 4   PSID = 14   j = 8
-port 1088  000001   0001       000000     A = 1   PSID = 1    j = 0
-```
+#### Step 1: Divide the ports among 16 homes
 
-**As a formula**, with the share ratio R = 16 and M = 2⁶ = 64 contiguous ports: P = R × M × A + M × PSID + j. R × M is 1024, so
-each step of A moves 1024 ports.
+Port numbers run from 0 to 65,535, which makes 65,536 ports. The rule lays them out as in the table below and divides them.
 
-- 2000 = 1024 × 1 + 64 × 15 + 16
-- 5000 = 1024 × 4 + 64 × 14 + 8
-- 1088 = 1024 × 1 + 64 × 1 + 0
+- Cut them into runs of 1,024 and stack them in **64 rows**. The number of a row is called **A**. The 64 rows are the rule's default.
+- Divide each row among the 16 homes that share the address. One **block** is 1,024 ÷ 16 = **64 ports**.
+- The blocks of each row are numbered 0–15, and that number is the **PSID** (port set identifier). Each home gets one PSID and uses the block with that number in every row.
 
-**The port set of PSID 15** is every port for which the middle bits are 1111. With A = 1 the range starts at 1024 + 960 = **1984** and
-has 64 ports, so 2000 is the 17th port of the first range.
+| Row A | Block 0 | Block 1 | … | Block 14 | Block 15 |
+|---|---|---|---|---|---|
+| 0 | 0–63 | 64–127 | … | 896–959 | 960–1023 |
+| 1 | 1024–1087 | 1088–1151 | … | 1920–1983 | **1984–2047** |
+| 2 | 2048–2111 | 2112–2175 | … | 2944–3007 | **3008–3071** |
+| 3 | 3072–3135 | 3136–3199 | … | 3968–4031 | **4032–4095** |
+| … | … | … | … | … | … |
+| 63 | 64512–64575 | 64576–64639 | … | 65408–65471 | **65472–65535** |
 
-| A | Ports of PSID 15 |
-|---|---|
-| 1 | 1984–2047 |
-| 2 | 3008–3071 |
-| 3 | 4032–4095 |
-| … | one range every 1024 ports |
-| 63 | 65472–65535 |
+**Row 0 goes to nobody.** Ports 0–1023 are the well-known ports, and the RFC excludes them by requiring A to be greater than 0.
 
-A runs from 1 to 63, so the customer gets 63 × 64 = **4,032 ports**. All 16 customers get the same number: 16 × 4,032 = 64,512 =
-65,536 − 1,024. There is no way to lend one or to borrow one.
+**The port set of the home with PSID 15 is the column in bold.** It has 64 ports in each of the 63 rows from 1 to 63: 63 × 64 =
+**4,032 ports**. All 16 homes get the same number: 16 × 4,032 = 64,512 = 65,536 − 1,024 (row 0). There is no way to lend one or to borrow one.
 
-**From port to prefix.** For 198.51.100.33 the suffix is 33 − 32 = 1, or `0001`. Put the PSID after it, and put the 8 bits into the
-last 8 bits of the /64.
+**To find the PSID from a port, divide twice.**
 
-| Destination | Suffix and PSID | Hexadecimal | End-user prefix | Computed destination |
+1. Divide the port by 1,024. **The quotient is the row A.**
+2. Divide the remainder by 64. **The quotient is the block number, that is, the PSID.** The remainder is the position in the block, called **j** (counted from 0).
+
+| Port | ÷ 1,024 | Remainder ÷ 64 | A | PSID | j |
+|---|---|---|---|---|---|
+| 2000 | 1 remainder 976 | 15 remainder 16 | 1 | **15** | 16 |
+| 5000 | 4 remainder 904 | 14 remainder 8 | 4 | **14** | 8 |
+| 1088 | 1 remainder 64 | 1 remainder 0 | 1 | **1** | 0 |
+
+Port 2000 is the 17th port of block 15 in row 1 (1984–2047). To go the other way, from row and block to a port, multiply and add:
+port = 1,024 × A + 64 × PSID + j, so 2000 = 1,024 × 1 + 64 × 15 + 16. The RFC writes this as P = R × M × A + M × PSID + j.
+R is the number of blocks in a row, 16, and M is the number of ports in a block, 64.
+
+The border relay does this for every packet and writes the answer down nowhere. For the next packet it simply divides again.
+
+#### Step 2: Write the home's number into the IPv6 prefix
+
+**One hexadecimal digit is one number from 0 to 15.** After 9 comes a, and 15 is f.
+
+| Decimal | 0–9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|
+| Hexadecimal | 0–9 | a | b | c | d | e | f |
+
+Pinning down one home takes two numbers: which of the 16 shared addresses (0–15), and the PSID within that address (0–15). Both run
+from 0 to 15, so each fits in exactly one hexadecimal digit, two digits in all. These two digits are the **EA bits** (embedded address).
+
+- **The first digit is the number of the address.** 198.51.100.33 is number 33 − 32 = **1** in the rule's 198.51.100.32/28 (.32 is number 0).
+- **The second digit is the PSID.** For port 2000 it is 15, hexadecimal **f**.
+
+Side by side they make **1f**. They go right after the rule's IPv6 prefix, 2001:db8:100::/56. An IPv6 address has 32 hexadecimal digits
+of 4 bits each, so a /56 covers the first 14 digits and a /64 the first 16. The two digits between them are where the EA bits go.
+
+| Group | 1st | 2nd | 3rd | 4th |
 |---|---|---|---|---|
-| 198.51.100.33, port 2000 | `0001` `1111` | 1f | 2001:db8:100:1f::/64 | 2001:db8:100:1f:0:c633:6421:f |
-| 198.51.100.33, port 5000 | `0001` `1110` | 1e | 2001:db8:100:1e::/64 | 2001:db8:100:1e:0:c633:6421:e |
-| 198.51.100.33, port 1088 | `0001` `0001` | 11 | 2001:db8:100:11::/64 | 2001:db8:100:11:0:c633:6421:1 |
+| 4 hex digits | 2001 | 0db8 | 0100 | 00**1f** |
+| Contents | the rule's /56 | the rule's /56 | the rule's /56 | the last 2 digits of the /56, then the 2 digits of EA bits |
+
+Leading zeros are not written, so it reads 2001:db8:100:1f::/64. This is the home's **end-user prefix**. Two digits can name
+16 × 16 = 256 homes, the number of customer edges in this domain.
+
+#### Step 3: Assemble the home's IPv6 address
+
+The prefix fixes the first four groups. The last four groups are the **interface identifier**: 0, the IPv4 address (two groups), and the PSID, in that order.
+
+| Group | 5th | 6th | 7th | 8th |
+|---|---|---|---|---|
+| Contents | 0 | 198.51 | 100.33 | PSID 15 |
+| Hexadecimal | 0 | c633 | 6421 | f |
+
+Each of the four numbers of the IPv4 address becomes two hexadecimal digits. Divide it by 16: the quotient is the first digit and the remainder the second.
+
+| Decimal | 198 | 51 | 100 | 33 |
+|---|---|---|---|---|
+| ÷ 16 | 12 remainder 6 | 3 remainder 3 | 6 remainder 4 | 2 remainder 1 |
+| Hexadecimal | c6 | 33 | 64 | 21 |
+
+51 becomes 33, and 33 becomes 21. Same characters, different numbers, so this is the place to mix them up.
+
+Put together, the address is 2001:db8:100:1f:0:c633:6421:f, the home's **MAP address**. The customer edge can build the same address
+from its own prefix and the rule. The three ports side by side:
+
+| Destination | Number of the address | PSID | EA bits | End-user prefix | Computed destination |
+|---|---|---|---|---|---|
+| 198.51.100.33, port 2000 | 1 | 15 = f | 1f | 2001:db8:100:1f::/64 | 2001:db8:100:1f:0:c633:6421:f |
+| 198.51.100.33, port 5000 | 1 | 14 = e | 1e | 2001:db8:100:1e::/64 | 2001:db8:100:1e:0:c633:6421:e |
+| 198.51.100.33, port 1088 | 1 | 1 | 11 | 2001:db8:100:11::/64 | 2001:db8:100:11:0:c633:6421:1 |
 
 The three packets on the link carried exactly these destinations.
 
@@ -220,26 +273,55 @@ The three packets on the link carried exactly these destinations.
 12:52:38.862471 IP6 2001:db8:46:0:a:65:200:0 > 2001:db8:100:11:0:c633:6421:1: frag (0|32) 39940 > 1088: Flags [S], seq 2498696112, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
 ```
 
-**The interface identifier** fills the lower 64 bits: 16 zero bits, the 32 bits of the IPv4 address, and the PSID padded to 16 bits.
-198.51.100.33 is `c633:6421` in hexadecimal, so the lower half is `0:c633:6421:f`. The customer edge can rebuild it from its own
-prefix and the rule.
+#### Step 4: Write X1, the source, in IPv6
 
-**The source follows the default mapping rule (DMR).** An IPv4 address outside the domain is embedded behind the DMR prefix in the
-RFC 6052 format. For a /64, bits 64 to 71 stay zero, the four bytes of the IPv4 address follow, and the last 24 bits are zero.
+X1 is outside the domain and does not share its address. No port arithmetic is needed: 10.0.101.2 is simply embedded behind the
+prefix of the default mapping rule (DMR), 2001:db8:46::/64, in the RFC 6052 format.
+
+First turn the four numbers into two hexadecimal digits each: 10 is 0a, 0 is 00, 101 divided by 16 is 6 remainder 5 and so 65, and 2 is 02.
+
+Of the last four groups (8 bytes), the first byte is a seat that RFC 6052 keeps at zero. The four bytes of the IPv4 address follow, and
+the remaining three bytes are zero.
+
+| Group | 5th | 6th | 7th | 8th |
+|---|---|---|---|---|
+| Two bytes each | 00 0a | 00 65 | 02 00 | 00 00 |
+| Contents | the kept seat, 10 | 0, 101 | 2, then zero | zero |
+| Written | a | 65 | 200 | 0 |
+
+The kept seat is one byte wide, so the four numbers straddle the group boundaries, and the result is 2001:db8:46:0:a:65:200:0. The 65 is
+101, and the 2 in 200 is the last 2 of 10.0.101.2. It is the same address, read in a less friendly place.
+
+#### Bits: how the configuration and the display count
+
+The RFC and the device's configuration and display state these numbers as **bit counts**. Each extra bit doubles what can be counted
+(1 bit gives 2, 2 bits give 4, 4 bits give 16, 6 bits give 64).
+
+| As said so far | In bits | Display in section 3.1 |
+|---|---|---|
+| 64 rows | A is 6 bits (the offset) | `Port-offset-bits 6` |
+| Each row divided among 16 homes (share ratio 16) | The PSID is 4 bits | `Share-ratio-bits 4` |
+| 64 ports per block | j is 6 bits | `Contiguous-ports-bits 6` |
+| 16 addresses (/28) | The IPv4 suffix is 32 − 28 = 4 bits | none |
+| EA bits are 2 hexadecimal digits | 4 + 4 = 8 bits; 56 + 8 = /64 | none |
+
+6 + 4 + 6 = 16: the 16 bits of a port number are cut into three. Written in binary, the PSID is simply the middle 4 bits.
 
 ```
-10.0.101.2                          =  0a 00 65 02
-2001:db8:46:0  +  00 0a 00 65 02 00 00 00
-2001:db8:46:0:a:65:200:0               groups: 000a 0065 0200 0000
+           A (6)    PSID (4)   j (6)
+port 2000  000001   1111       010000     A = 1   PSID = 15   j = 16
+port 5000  000100   1110       001000     A = 4   PSID = 14   j = 8
+port 1088  000001   0001       000000     A = 1   PSID = 1    j = 0
 ```
 
-The zero byte shifts the address by one byte, so the groups do not line up with the dotted form. It is the same address, read
-in a less friendly place.
+Dividing twice and reading the middle bits are the same calculation. Either will do.
+
+#### A ping does not fit this arithmetic
 
 **An echo has no port.** A ping carries an identifier instead. RFC 7599 says that the border relay should use the identifier of an ICMP query as a
 substitute for the destination port when the address is shared. The identifiers of IPv4 pings on this board are small numbers: CGN1's
-NAT table shows 76 for a ping from CPE2, and X1 runs the same software. Put 76 into the formula and A is 0, a value that no
-customer edge owns.
+NAT table shows 76 for a ping from CPE2, and X1 runs the same software. Divide 76 by 1,024 and the quotient is 0: row 0 of the table in
+step 1, the row that goes to nobody.
 
 For an address that is not shared, the RFC has the border relay map the packet without port information, so a ping to it should be
 translated. With share ratio 1, three pings from X1 to 198.51.100.33 were sent, and the border relay's drop counter stood at 3
@@ -313,13 +395,14 @@ after encapsulation.
 
 ### 3.1 The border relay
 
-Seven parts of the configuration act on the packet, in this order. The figure follows the first of the three packets in section 2.2. Put the pointer on a
+Seven parts of the configuration act on the packet, in this order. The figure follows the return packet of section 2.1, X1's answer.
+This is the direction in which all seven act. Put the pointer on a
 blue number (on a phone, tap it) to see its lines. ① and ⑦ are the routes in section 3.2; NAT64 already put ② on the interfaces.
 
 :::walk
-legend: "X1's packet to port 2000 of 198.51.100.33 (section 2.2), through XLAT1. Orange: written here. Blue numbers: the configuration lines."
+legend: "The return packet of section 2.1, from port 22 of X1 to port 2000 of 198.51.100.33, through XLAT1. Orange: written here. Blue numbers: the configuration lines."
 rows:
-  - {wire: "[[IPv4 10.0.101.2 → 198.51.100.33]] [[TCP 40450 → 2000]] _from PE1"}
+  - {wire: "[[IPv4 10.0.101.2 → 198.51.100.33]] [[TCP 22 → 2000]] _from PE1"}
   - panel: XLAT1
     sub: border relay
     items:
@@ -345,7 +428,7 @@ rows:
       - ref: 7
         head: "**Send it on** `ipv6 route 2001:db8:100::/56 …`"
         say: ["The whole /56 goes to the subscriber side"]
-  - {wire: ["[[!IPv6 2001:db8:46:0:a:65:200:0]] _source", "[[!→ 2001:db8:100:1f:0:c633:6421:f]] [[TCP 40450 → 2000]] _to CE6"]}
+  - {wire: ["[[!IPv6 2001:db8:46:0:a:65:200:0]] _source", "[[!→ 2001:db8:100:1f:0:c633:6421:f]] [[TCP 22 → 2000]] _to CE6"]}
   - aside: "With share ratio 1 in ④ (whole addresses)"
     say: ["~No PSID bits, so the port is not part of the address: 2001:db8:100:10:0:c633:6421:0"]
 :::
