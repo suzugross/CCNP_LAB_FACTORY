@@ -1,0 +1,58 @@
+#!/bin/bash
+# XRT-20 CE2 — 隣の家の MAP-E の CE(Ubuntu 24.04)。CE1 と同じ共有アドレス 198.51.100.200 の PSID 19(EUP 2001:db8:40c8:1300::/56)。
+#   名前空間 ce= ens3(WAN: MAP アドレス 2001:db8:40c8:1300:0:c633:64c8:13 と ::2)＋ip6tnl(BR 2001:db8:ff::1 へ)＋NAPT44(198.51.100.200:4400-4415)
+#   名前空間 home2= 隣の家の PC 192.168.2.10。管理 IF(ens2)は既定の名前空間に残す。`sudo mapce2 pc <コマンド>` で PC として動かす。
+#   ★起動のたびに組む(systemd の ccnp-mapce2.service が `mapce2 up`)。
+set -e
+echo "{{ ansible_user }} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-ccnp; chmod 440 /etc/sudoers.d/90-ccnp
+export DEBIAN_FRONTEND=noninteractive
+for i in 1 2 3; do apt-get update -qq && apt-get install -y -qq curl netcat-openbsd conntrack tcpdump && break; sleep 10; done
+cat > /usr/local/bin/mapce2 <<'MAPCE'
+#!/bin/bash
+# 隣の家の MAP-E の CE(XRT-20)。sudo で使う。 up / down / show / pc <コマンド> / wan <コマンド> / napt
+MAPADDR=2001:db8:40c8:1300:0:c633:64c8:13 BR=2001:db8:ff::1 ADDR4=198.51.100.200 PORTS=4400-4415
+X() { ip netns exec "$@"; }
+[ "$(id -u)" = 0 ] || { echo "use sudo: sudo mapce2 $*"; exit 1; }
+case "$1" in
+up)
+  ip netns list | grep -qw ce && exit 0
+  for n in ce home2; do ip netns add $n; X $n ip link set lo up; done
+  ip link set ens3 netns ce
+  X ce sysctl -qw net.ipv6.conf.ens3.accept_ra=0
+  X ce ip -6 addr add 2001:db8:40c8:1300::2/64 dev ens3 nodad
+  X ce ip -6 addr add $MAPADDR/64 dev ens3 nodad
+  X ce ip link set ens3 up
+  X ce ip -6 route add default via 2001:db8:40c8:1300::1
+  X ce ip -6 tunnel add mape mode ipip6 local $MAPADDR remote $BR dev ens3 encaplimit none
+  X ce ip link set mape mtu 1240 up
+  X ce ip route add default dev mape
+  ip link add h0 netns home2 type veth peer name n0 netns ce
+  X home2 ip addr add 192.168.2.10/24 dev h0; X home2 ip link set h0 up; X home2 ip route add default via 192.168.2.1
+  X ce ip addr add 192.168.2.1/24 dev n0; X ce ip link set n0 up
+  X ce sysctl -qw net.ipv4.conf.all.forwarding=1
+  for p in tcp udp; do X ce iptables -t nat -A POSTROUTING -s 192.168.2.0/24 -o mape -p $p -j SNAT --to-source $ADDR4:$PORTS; done
+  X ce iptables -t nat -A POSTROUTING -s 192.168.2.0/24 -o mape -j SNAT --to-source $ADDR4
+  ;;
+down) for n in ce home2; do ip netns del $n 2>/dev/null; done ;;
+show) echo "MAP address $MAPADDR  shared IPv4 $ADDR4  NAPT44 ports $PORTS  BR $BR  PC 192.168.2.10" ;;
+pc) shift; exec ip netns exec home2 "$@" ;;
+wan) shift; exec ip netns exec ce "$@" ;;
+napt) X ce conntrack -L 2>/dev/null ;;
+*) sed -n '2p' "$0" ;;
+esac
+MAPCE
+chmod 755 /usr/local/bin/mapce2
+cat > /etc/systemd/system/ccnp-mapce2.service <<'UNIT'
+[Unit]
+Description=XRT-20 CE2 neighbour MAP-E customer edge
+After=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/mapce2 up
+ExecStop=/usr/local/bin/mapce2 down
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now ccnp-mapce2.service

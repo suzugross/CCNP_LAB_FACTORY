@@ -1,0 +1,48 @@
+######## E: 分割ヘッダーを止め・MSS なし。H1 に ICMP の分割要求が来るか
+terminal length 0
+CE1#
+show nat64 settings | include fragmentation
+   fragmentation header: TRUE
+CE1#
+$ sudo ip route flush cache; true
+[rc=0]
+$ sudo rm -f /tmp/i.pcap; sudo setsid nohup timeout 30 tcpdump -U -ni ens3 -w /tmp/i.pcap icmp >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sleep 2; curl -4 -s -m 15 -T /tmp/up.bin http://203.0.113.1/upload; echo rc=$?
+received 1048576
+rc=0
+[rc=0]
+$ ip route get 203.0.113.1
+203.0.113.1 via 192.168.1.1 dev ens3 src 192.168.1.10 uid 1000 
+    cache expires 599sec mtu 1240 
+[rc=0]
+$ sudo pkill -INT tcpdump; sleep 1; sudo tcpdump -nr /tmp/i.pcap 2>/dev/null | head -3
+15:27:59.414373 IP 192.168.1.1 > 192.168.1.10: ICMP 203.0.113.1 unreachable - need to frag (mtu 1240), length 36
+[rc=0]
+######## F: 静的 NAT の書き方を変える
+terminal length 0
+CE1#
+clear ip nat statistics
+CE1#
+$ nc -w 4 198.51.100.200 8480 < /dev/null; echo rc=$?
+rc=1
+[rc=0]
+terminal length 0
+CE1#
+show ip nat statistics | include drops
+In-to-out drops: 0  Out-to-in drops: 22
+CE1#
+terminal length 0
+CE1#
+clear ip nat statistics
+CE1#
+$ nc -w 4 198.51.100.200 8480 < /dev/null; echo rc=$?
+rc=1
+[rc=0]
+terminal length 0
+CE1#
+show ip nat statistics | include drops|Inside interfaces|Outside
+Outside interfaces:
+Inside interfaces: 
+In-to-out drops: 0  Out-to-in drops: 25
+CE1#

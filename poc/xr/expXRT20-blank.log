@@ -1,0 +1,458 @@
+== 中間チェック m16e1（参考点・ノルマ記録なし）: XRT-20 ==
+
+PLAY [採点準備（基準読込・接続先解決）] ****************************************
+
+TASK [ansible.builtin.include_vars] ********************************************
+ok: [localhost]
+
+TASK [ansible.builtin.include_vars] ********************************************
+ok: [localhost]
+
+TASK [ansible.builtin.include_vars] ********************************************
+ok: [localhost]
+
+TASK [収集方式を決定（problem.yml の access。既定 ssh / telnet・console=SSH不可ノード）] ***
+ok: [localhost]
+
+TASK [接続先マップ = mgmt_map ＋ clab ノード（problem.yml の clab_nodes。BL-061 複合ラボ）] ***
+ok: [localhost]
+
+TASK [各チェックに既定(genie_os 等)と接続先を併合した checks を作る] ***********
+ok: [localhost] => (item=BR1: M16E-1 BR1 reaches CE1 at the MAP address of home 1)
+
+TASK [大域不変条件（軸1）= model / invariants / 採点対象ノードを確定] **********
+ok: [localhost]
+
+TASK [shell 採点ノード(Linux)を特定（指紋照合の取得方式振分け用）] *************
+ok: [localhost]
+
+TASK [junos 採点ノード(clab)を特定（exec=junos。接続は network_cli / 指紋照合は対象外）] ***
+ok: [localhost]
+
+TASK [eos・frr 採点ノード(clab)を特定（exec=eos / exec=frr）] ******************
+ok: [localhost]
+
+TASK [clab の採点ノード(IOS として登録しない)] *********************************
+ok: [localhost]
+
+TASK [採点先の古い known_hosts エントリを削除] *********************************
+ok: [localhost] => (item=10.1.10.34)
+ok: [localhost] => (item=10.1.10.35)
+ok: [localhost] => (item=10.1.10.36)
+ok: [localhost] => (item=10.1.10.37)
+ok: [localhost] => (item=10.1.10.38)
+
+TASK [採点対象ノードに ansible_host を付与（delegate 接続用・ssh のみ。checks＋invariant の全 RIB ノード）] ***
+changed: [localhost] => (item=BR1 -> 10.1.10.35)
+
+PLAY [ラボ指紋の照合（ssh のみ。telnet は collect_telnet.py 内 / console はラボ名解決で対象外）] ***
+[WARNING]: Deprecation warnings can be disabled by setting `deprecation_warnings=False` in ansible.cfg.
+[DEPRECATION WARNING]: Importing 'to_bytes' from 'ansible.module_utils._text' is deprecated. This feature will be removed from ansible-core version 2.24. Use ansible.module_utils.common.text.converters instead.
+[DEPRECATION WARNING]: Importing 'to_text' from 'ansible.module_utils._text' is deprecated. This feature will be removed from ansible-core version 2.24. Use ansible.module_utils.common.text.converters instead.
+[DEPRECATION WARNING]: The `ansible.module_utils.common._collections_compat` module is deprecated. This feature will be removed from ansible-core version 2.24. Use `collections.abc` from the Python standard library instead.
+[DEPRECATION WARNING]: Passing `warnings` to `exit_json` or `fail_json` is deprecated. This feature will be removed from ansible-core version 2.23. Use `AnsibleModule.warn` instead.
+
+TASK [labid を取得（IOS）] *****************************************************
+ok: [BR1]
+
+TASK [照合（別ラボの labid が返ったら採点中止）] *******************************
+ok: [BR1] => 
+    changed: false
+    msg: 'labid OK: CCNP-LAB-9038c6d8'
+
+PLAY [収束待ち付き採点] ********************************************************
+
+TASK [全チェック PASS まで（または最大試行まで）採点を繰り返す] ****************
+included: /home/suzuki/ansible/CCNP01/playbooks/_grade_attempt.yml for localhost => (item=attempt 1/3)
+included: /home/suzuki/ansible/CCNP01/playbooks/_grade_attempt.yml for localhost => (item=attempt 2/3)
+included: /home/suzuki/ansible/CCNP01/playbooks/_grade_attempt.yml for localhost => (item=attempt 3/3)
+
+TASK [各チェックのコマンドを Linux ノードで実行 (exec=shell) / 採点機で実行 (exec=local)] ***
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+
+TASK [結果 JSON を組み立て（checks にこの試行の stdout を併合）] ***************
+ok: [localhost] => (item=M16E-1 BR1 reaches CE1 at the MAP address of home 1)
+
+TASK [grade_input.json を書き出し（invariants 有=dict / 無=従来 list）] ********
+changed: [localhost]
+
+TASK [採点スクリプト実行（--gate: 全 PASS で rc=0 / 未充足で rc=3）] ***********
+ok: [localhost]
+
+TASK [この試行の結果を記録] ****************************************************
+ok: [localhost]
+Pausing for 9 seconds
+
+TASK [未収束なら次の試行まで待機（最終試行では待たない）] **********************
+ok: [localhost]
+
+TASK [各チェックのコマンドを Linux ノードで実行 (exec=shell) / 採点機で実行 (exec=local)] ***
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+
+TASK [結果 JSON を組み立て（checks にこの試行の stdout を併合）] ***************
+ok: [localhost] => (item=M16E-1 BR1 reaches CE1 at the MAP address of home 1)
+
+TASK [grade_input.json を書き出し（invariants 有=dict / 無=従来 list）] ********
+ok: [localhost]
+
+TASK [採点スクリプト実行（--gate: 全 PASS で rc=0 / 未充足で rc=3）] ***********
+ok: [localhost]
+
+TASK [この試行の結果を記録] ****************************************************
+ok: [localhost]
+Pausing for 9 seconds
+
+TASK [未収束なら次の試行まで待機（最終試行では待たない）] **********************
+ok: [localhost]
+
+TASK [各チェックのコマンドを Linux ノードで実行 (exec=shell) / 採点機で実行 (exec=local)] ***
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+
+TASK [結果 JSON を組み立て（checks にこの試行の stdout を併合）] ***************
+ok: [localhost] => (item=M16E-1 BR1 reaches CE1 at the MAP address of home 1)
+
+TASK [grade_input.json を書き出し（invariants 有=dict / 無=従来 list）] ********
+ok: [localhost]
+
+TASK [採点スクリプト実行（--gate: 全 PASS で rc=0 / 未充足で rc=3）] ***********
+ok: [localhost]
+
+TASK [この試行の結果を記録] ****************************************************
+ok: [localhost]
+
+TASK [最終結果] ****************************************************************
+ok: [localhost] => 
+    msg:
+    - ======================================================================
+    - '[FAIL] (+100 点) M16E-1 BR1 reaches CE1 at the MAP address of home 1'
+    - '        未充足(raw): {''regex'': ''== SHOW BR1: ping\\ ipv6\\ 2001:db8:40c8:1200:0:c633:64c8:12\\
+      repeat\\ 5\\n(?:(?!== )[\\s\\S])*?Success rate is 100 percent''}'
+    - ======================================================================
+    - '  合計: 0 / 100 点'
+    - ======================================================================
+
+TASK [収束したか] **************************************************************
+ok: [localhost] => 
+    msg: ⚠ 3 回試行しても全 PASS に至らず（上の未充足を参照）
+
+PLAY RECAP *********************************************************************
+BR1                        : ok=2    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+localhost                  : ok=35   changed=2    unreachable=0    failed=0    skipped=35   rescued=0    ignored=0   
+
+== 中間チェック m16e2（参考点・ノルマ記録なし）: XRT-20 ==
+
+PLAY [採点準備（基準読込・接続先解決）] ****************************************
+
+TASK [ansible.builtin.include_vars] ********************************************
+ok: [localhost]
+
+TASK [ansible.builtin.include_vars] ********************************************
+ok: [localhost]
+
+TASK [ansible.builtin.include_vars] ********************************************
+ok: [localhost]
+
+TASK [収集方式を決定（problem.yml の access。既定 ssh / telnet・console=SSH不可ノード）] ***
+ok: [localhost]
+
+TASK [接続先マップ = mgmt_map ＋ clab ノード（problem.yml の clab_nodes。BL-061 複合ラボ）] ***
+ok: [localhost]
+
+TASK [各チェックに既定(genie_os 等)と接続先を併合した checks を作る] ***********
+ok: [localhost] => (item=BR1: M16E-2 H1 reaches SRV over IPv4, seen as the shared address and a port of home 1)
+ok: [localhost] => (item=BR1: M16E-2 IPv6 between home 1 and SRV stays native)
+ok: [localhost] => (item=BR1: M16E-2 Home 2 keeps working)
+
+TASK [大域不変条件（軸1）= model / invariants / 採点対象ノードを確定] **********
+ok: [localhost]
+
+TASK [shell 採点ノード(Linux)を特定（指紋照合の取得方式振分け用）] *************
+ok: [localhost]
+
+TASK [junos 採点ノード(clab)を特定（exec=junos。接続は network_cli / 指紋照合は対象外）] ***
+ok: [localhost]
+
+TASK [eos・frr 採点ノード(clab)を特定（exec=eos / exec=frr）] ******************
+ok: [localhost]
+
+TASK [clab の採点ノード(IOS として登録しない)] *********************************
+ok: [localhost]
+
+TASK [採点先の古い known_hosts エントリを削除] *********************************
+ok: [localhost] => (item=10.1.10.34)
+ok: [localhost] => (item=10.1.10.35)
+ok: [localhost] => (item=10.1.10.36)
+ok: [localhost] => (item=10.1.10.37)
+ok: [localhost] => (item=10.1.10.38)
+
+TASK [採点対象ノードに ansible_host を付与（delegate 接続用・ssh のみ。checks＋invariant の全 RIB ノード）] ***
+changed: [localhost] => (item=BR1 -> 10.1.10.35)
+ok: [localhost] => (item=BR1 -> 10.1.10.35)
+ok: [localhost] => (item=BR1 -> 10.1.10.35)
+
+PLAY [ラボ指紋の照合（ssh のみ。telnet は collect_telnet.py 内 / console はラボ名解決で対象外）] ***
+[WARNING]: Deprecation warnings can be disabled by setting `deprecation_warnings=False` in ansible.cfg.
+[DEPRECATION WARNING]: Importing 'to_bytes' from 'ansible.module_utils._text' is deprecated. This feature will be removed from ansible-core version 2.24. Use ansible.module_utils.common.text.converters instead.
+[DEPRECATION WARNING]: Importing 'to_text' from 'ansible.module_utils._text' is deprecated. This feature will be removed from ansible-core version 2.24. Use ansible.module_utils.common.text.converters instead.
+[DEPRECATION WARNING]: The `ansible.module_utils.common._collections_compat` module is deprecated. This feature will be removed from ansible-core version 2.24. Use `collections.abc` from the Python standard library instead.
+[DEPRECATION WARNING]: Passing `warnings` to `exit_json` or `fail_json` is deprecated. This feature will be removed from ansible-core version 2.23. Use `AnsibleModule.warn` instead.
+
+TASK [labid を取得（IOS）] *****************************************************
+ok: [BR1]
+
+TASK [照合（別ラボの labid が返ったら採点中止）] *******************************
+ok: [BR1] => 
+    changed: false
+    msg: 'labid OK: CCNP-LAB-9038c6d8'
+
+PLAY [収束待ち付き採点] ********************************************************
+
+TASK [全チェック PASS まで（または最大試行まで）採点を繰り返す] ****************
+included: /home/suzuki/ansible/CCNP01/playbooks/_grade_attempt.yml for localhost => (item=attempt 1/3)
+included: /home/suzuki/ansible/CCNP01/playbooks/_grade_attempt.yml for localhost => (item=attempt 2/3)
+included: /home/suzuki/ansible/CCNP01/playbooks/_grade_attempt.yml for localhost => (item=attempt 3/3)
+
+TASK [各チェックのコマンドを Linux ノードで実行 (exec=shell) / 採点機で実行 (exec=local)] ***
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+
+TASK [結果 JSON を組み立て（checks にこの試行の stdout を併合）] ***************
+ok: [localhost] => (item=M16E-2 H1 reaches SRV over IPv4, seen as the shared address and a port of home 1)
+ok: [localhost] => (item=M16E-2 IPv6 between home 1 and SRV stays native)
+ok: [localhost] => (item=M16E-2 Home 2 keeps working)
+
+TASK [grade_input.json を書き出し（invariants 有=dict / 無=従来 list）] ********
+changed: [localhost]
+
+TASK [採点スクリプト実行（--gate: 全 PASS で rc=0 / 未充足で rc=3）] ***********
+ok: [localhost]
+
+TASK [この試行の結果を記録] ****************************************************
+ok: [localhost]
+Pausing for 9 seconds
+
+TASK [未収束なら次の試行まで待機（最終試行では待たない）] **********************
+ok: [localhost]
+
+TASK [各チェックのコマンドを Linux ノードで実行 (exec=shell) / 採点機で実行 (exec=local)] ***
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+
+TASK [結果 JSON を組み立て（checks にこの試行の stdout を併合）] ***************
+ok: [localhost] => (item=M16E-2 H1 reaches SRV over IPv4, seen as the shared address and a port of home 1)
+ok: [localhost] => (item=M16E-2 IPv6 between home 1 and SRV stays native)
+ok: [localhost] => (item=M16E-2 Home 2 keeps working)
+
+TASK [grade_input.json を書き出し（invariants 有=dict / 無=従来 list）] ********
+changed: [localhost]
+
+TASK [採点スクリプト実行（--gate: 全 PASS で rc=0 / 未充足で rc=3）] ***********
+ok: [localhost]
+
+TASK [この試行の結果を記録] ****************************************************
+ok: [localhost]
+Pausing for 9 seconds
+
+TASK [未収束なら次の試行まで待機（最終試行では待たない）] **********************
+ok: [localhost]
+
+TASK [各チェックのコマンドを Linux ノードで実行 (exec=shell) / 採点機で実行 (exec=local)] ***
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+
+TASK [結果 JSON を組み立て（checks にこの試行の stdout を併合）] ***************
+ok: [localhost] => (item=M16E-2 H1 reaches SRV over IPv4, seen as the shared address and a port of home 1)
+ok: [localhost] => (item=M16E-2 IPv6 between home 1 and SRV stays native)
+ok: [localhost] => (item=M16E-2 Home 2 keeps working)
+
+TASK [grade_input.json を書き出し（invariants 有=dict / 無=従来 list）] ********
+changed: [localhost]
+
+TASK [採点スクリプト実行（--gate: 全 PASS で rc=0 / 未充足で rc=3）] ***********
+ok: [localhost]
+
+TASK [この試行の結果を記録] ****************************************************
+ok: [localhost]
+
+TASK [最終結果] ****************************************************************
+ok: [localhost] => 
+    msg:
+    - ======================================================================
+    - '[FAIL] (+ 59 点) M16E-2 H1 reaches SRV over IPv4, seen as the shared address and
+      a port of home 1'
+    - '        未充足(raw): {''regex'': ''== LX H1 rc=\\d+: curl\\ \\-4\\ \\-s\\ \\-m\\ 8\\
+      http://203\\.0\\.113\\.1/small\\.txt\\n(?:(?!== )[\\s\\S])*?small-ok''}'
+    - '        未充足(raw): {''regex'': ''== LX SRV rc=\\d+: cat\\ /var/log/websrv\\.log\\n(?:(?!==
+      )[\\s\\S])*?client=198\\.51\\.100\\.200 port=(?:4384|4385|4386|4387|4388|4389|4390|4391|4392|4393|4394|4395|4396|4397|4398|4399|8480|8481|8482|8483|8484|8485|8486|8487|8488|8489|8490|8491|8492|8493|8494|8495|12576|12577|12578|12579|12580|12581|12582|12583|12584|12585|12586|12587|12588|12589|12590|12591|16672|16673|16674|16675|16676|16677|16678|16679|16680|16681|16682|16683|16684|16685|16686|16687|20768|20769|20770|20771|20772|20773|20774|20775|20776|20777|20778|20779|20780|20781|20782|20783|24864|24865|24866|24867|24868|24869|24870|24871|24872|24873|24874|24875|24876|24877|24878|24879|28960|28961|28962|28963|28964|28965|28966|28967|28968|28969|28970|28971|28972|28973|28974|28975|33056|33057|33058|33059|33060|33061|33062|33063|33064|33065|33066|33067|33068|33069|33070|33071|37152|37153|37154|37155|37156|37157|37158|37159|37160|37161|37162|37163|37164|37165|37166|37167|41248|41249|41250|41251|41252|41253|41254|41255|41256|41257|41258|41259|41260|41261|41262|41263|45344|45345|45346|45347|45348|45349|45350|45351|45352|45353|45354|45355|45356|45357|45358|45359|49440|49441|49442|49443|49444|49445|49446|49447|49448|49449|49450|49451|49452|49453|49454|49455|53536|53537|53538|53539|53540|53541|53542|53543|53544|53545|53546|53547|53548|53549|53550|53551|57632|57633|57634|57635|57636|57637|57638|57639|57640|57641|57642|57643|57644|57645|57646|57647|61728|61729|61730|61731|61732|61733|61734|61735|61736|61737|61738|61739|61740|61741|61742|61743)
+      ''}'
+    - '[PASS] (+ 23 点) M16E-2 IPv6 between home 1 and SRV stays native'
+    - '[PASS] (+ 18 点) M16E-2 Home 2 keeps working'
+    - ======================================================================
+    - '  合計: 41 / 100 点'
+    - ======================================================================
+
+TASK [収束したか] **************************************************************
+ok: [localhost] => 
+    msg: ⚠ 3 回試行しても全 PASS に至らず（上の未充足を参照）
+
+PLAY RECAP *********************************************************************
+BR1                        : ok=2    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+localhost                  : ok=35   changed=4    unreachable=0    failed=0    skipped=35   rescued=0    ignored=0   
+
+== 中間チェック m16e3（参考点・ノルマ記録なし）: XRT-20 ==
+
+PLAY [採点準備（基準読込・接続先解決）] ****************************************
+
+TASK [ansible.builtin.include_vars] ********************************************
+ok: [localhost]
+
+TASK [ansible.builtin.include_vars] ********************************************
+ok: [localhost]
+
+TASK [ansible.builtin.include_vars] ********************************************
+ok: [localhost]
+
+TASK [収集方式を決定（problem.yml の access。既定 ssh / telnet・console=SSH不可ノード）] ***
+ok: [localhost]
+
+TASK [接続先マップ = mgmt_map ＋ clab ノード（problem.yml の clab_nodes。BL-061 複合ラボ）] ***
+ok: [localhost]
+
+TASK [各チェックに既定(genie_os 等)と接続先を併合した checks を作る] ***********
+ok: [localhost] => (item=BR1: M16E-3 H1 uploads 1 MiB to SRV over IPv4 to the end)
+ok: [localhost] => (item=BR1: M16E-3 Downloads from SRV still reach H1 to the end)
+
+TASK [大域不変条件（軸1）= model / invariants / 採点対象ノードを確定] **********
+ok: [localhost]
+
+TASK [shell 採点ノード(Linux)を特定（指紋照合の取得方式振分け用）] *************
+ok: [localhost]
+
+TASK [junos 採点ノード(clab)を特定（exec=junos。接続は network_cli / 指紋照合は対象外）] ***
+ok: [localhost]
+
+TASK [eos・frr 採点ノード(clab)を特定（exec=eos / exec=frr）] ******************
+ok: [localhost]
+
+TASK [clab の採点ノード(IOS として登録しない)] *********************************
+ok: [localhost]
+
+TASK [採点先の古い known_hosts エントリを削除] *********************************
+ok: [localhost] => (item=10.1.10.34)
+ok: [localhost] => (item=10.1.10.35)
+ok: [localhost] => (item=10.1.10.36)
+ok: [localhost] => (item=10.1.10.37)
+ok: [localhost] => (item=10.1.10.38)
+
+TASK [採点対象ノードに ansible_host を付与（delegate 接続用・ssh のみ。checks＋invariant の全 RIB ノード）] ***
+changed: [localhost] => (item=BR1 -> 10.1.10.35)
+ok: [localhost] => (item=BR1 -> 10.1.10.35)
+
+PLAY [ラボ指紋の照合（ssh のみ。telnet は collect_telnet.py 内 / console はラボ名解決で対象外）] ***
+[WARNING]: Deprecation warnings can be disabled by setting `deprecation_warnings=False` in ansible.cfg.
+[DEPRECATION WARNING]: Importing 'to_bytes' from 'ansible.module_utils._text' is deprecated. This feature will be removed from ansible-core version 2.24. Use ansible.module_utils.common.text.converters instead.
+[DEPRECATION WARNING]: Importing 'to_text' from 'ansible.module_utils._text' is deprecated. This feature will be removed from ansible-core version 2.24. Use ansible.module_utils.common.text.converters instead.
+[DEPRECATION WARNING]: The `ansible.module_utils.common._collections_compat` module is deprecated. This feature will be removed from ansible-core version 2.24. Use `collections.abc` from the Python standard library instead.
+[DEPRECATION WARNING]: Passing `warnings` to `exit_json` or `fail_json` is deprecated. This feature will be removed from ansible-core version 2.23. Use `AnsibleModule.warn` instead.
+
+TASK [labid を取得（IOS）] *****************************************************
+ok: [BR1]
+
+TASK [照合（別ラボの labid が返ったら採点中止）] *******************************
+ok: [BR1] => 
+    changed: false
+    msg: 'labid OK: CCNP-LAB-9038c6d8'
+
+PLAY [収束待ち付き採点] ********************************************************
+
+TASK [全チェック PASS まで（または最大試行まで）採点を繰り返す] ****************
+included: /home/suzuki/ansible/CCNP01/playbooks/_grade_attempt.yml for localhost => (item=attempt 1/3)
+included: /home/suzuki/ansible/CCNP01/playbooks/_grade_attempt.yml for localhost => (item=attempt 2/3)
+included: /home/suzuki/ansible/CCNP01/playbooks/_grade_attempt.yml for localhost => (item=attempt 3/3)
+
+TASK [各チェックのコマンドを Linux ノードで実行 (exec=shell) / 採点機で実行 (exec=local)] ***
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+
+TASK [結果 JSON を組み立て（checks にこの試行の stdout を併合）] ***************
+ok: [localhost] => (item=M16E-3 H1 uploads 1 MiB to SRV over IPv4 to the end)
+ok: [localhost] => (item=M16E-3 Downloads from SRV still reach H1 to the end)
+
+TASK [grade_input.json を書き出し（invariants 有=dict / 無=従来 list）] ********
+changed: [localhost]
+
+TASK [採点スクリプト実行（--gate: 全 PASS で rc=0 / 未充足で rc=3）] ***********
+ok: [localhost]
+
+TASK [この試行の結果を記録] ****************************************************
+ok: [localhost]
+Pausing for 9 seconds
+
+TASK [未収束なら次の試行まで待機（最終試行では待たない）] **********************
+ok: [localhost]
+
+TASK [各チェックのコマンドを Linux ノードで実行 (exec=shell) / 採点機で実行 (exec=local)] ***
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+
+TASK [結果 JSON を組み立て（checks にこの試行の stdout を併合）] ***************
+ok: [localhost] => (item=M16E-3 H1 uploads 1 MiB to SRV over IPv4 to the end)
+ok: [localhost] => (item=M16E-3 Downloads from SRV still reach H1 to the end)
+
+TASK [grade_input.json を書き出し（invariants 有=dict / 無=従来 list）] ********
+ok: [localhost]
+
+TASK [採点スクリプト実行（--gate: 全 PASS で rc=0 / 未充足で rc=3）] ***********
+ok: [localhost]
+
+TASK [この試行の結果を記録] ****************************************************
+ok: [localhost]
+Pausing for 9 seconds
+
+TASK [未収束なら次の試行まで待機（最終試行では待たない）] **********************
+ok: [localhost]
+
+TASK [各チェックのコマンドを Linux ノードで実行 (exec=shell) / 採点機で実行 (exec=local)] ***
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+ok: [localhost] => (item=BR1: .venv/bin/python topologies/mig_probe.py XRT-20 run...)
+
+TASK [結果 JSON を組み立て（checks にこの試行の stdout を併合）] ***************
+ok: [localhost] => (item=M16E-3 H1 uploads 1 MiB to SRV over IPv4 to the end)
+ok: [localhost] => (item=M16E-3 Downloads from SRV still reach H1 to the end)
+
+TASK [grade_input.json を書き出し（invariants 有=dict / 無=従来 list）] ********
+ok: [localhost]
+
+TASK [採点スクリプト実行（--gate: 全 PASS で rc=0 / 未充足で rc=3）] ***********
+ok: [localhost]
+
+TASK [この試行の結果を記録] ****************************************************
+ok: [localhost]
+
+TASK [最終結果] ****************************************************************
+ok: [localhost] => 
+    msg:
+    - ======================================================================
+    - '[FAIL] (+ 77 点) M16E-3 H1 uploads 1 MiB to SRV over IPv4 to the end'
+    - '        未充足(raw): {''regex'': ''== LX H1 rc=\\d+: curl\\ \\-4\\ \\-s\\ \\-m\\ 25\\
+      \\-T\\ /tmp/up\\.bin\\ http://203\\.0\\.113\\.1/upload\\n(?:(?!== )[\\s\\S])*?received
+      1048576\\b''}'
+    - '[FAIL] (+ 23 点) M16E-3 Downloads from SRV still reach H1 to the end'
+    - '        未充足(raw): {''regex'': ''== LX H1 rc=\\d+: curl\\ \\-4\\ \\-s\\ \\-m\\ 25\\
+      \\-o\\ /dev/null\\ \\-w\\ size=%\\{size_download\\}\\ http://203\\.0\\.113\\.1/big\\.bin\\n(?:(?!==
+      )[\\s\\S])*?size=1048576\\b''}'
+    - ======================================================================
+    - '  合計: 0 / 100 点'
+    - ======================================================================
+
+TASK [収束したか] **************************************************************
+ok: [localhost] => 
+    msg: ⚠ 3 回試行しても全 PASS に至らず（上の未充足を参照）
+
+PLAY RECAP *********************************************************************
+BR1                        : ok=2    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+localhost                  : ok=35   changed=2    unreachable=0    failed=0    skipped=35   rescued=0    ignored=0   
+

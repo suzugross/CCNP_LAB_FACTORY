@@ -1,0 +1,35 @@
+# XRT-20: XR トラック M16 の追補 MAP-E(日本の IPv4 over IPv6。BL-300)。学ぶ側は家のルータ CE1(Catalyst 8000V)を設定する。
+# 設計= problems/_drafts/MAPE-LAB.design.md(PoC= _POC-MAPE・手順 poc/xr/mape_lab_poc.sh)。学習目的のラボ(パック・ノルマの対象外)。
+# 盤面(v6プラスの形: /56・PSID のオフセット 4 ビット・PSID 8 ビット= 4096 おきに 15 区画 × 16 ポート):
+#   H1(家の端末・Ubuntu)─ Gi2 CE1(8000V= MAP-E の CE)Gi1 ─ ACCESS-1 2001:db8:40c8:1200::/64 ─ Gi1 BR1(8000V= プロバイダの IPv6 ルータ＋MAP-E の BR)
+#   CE2(Ubuntu= 隣の家の CE。同じ共有アドレスの PSID 19)─ ACCESS-2 2001:db8:40c8:1300::/64 ─ Gi2 BR1
+#   BR1 Gi3 ─ SRV(Ubuntu= インターネット側の Web サーバ 203.0.113.1・2001:db8:f00::1)
+# ルール: 198.51.100.0/24 ↔ 2001:db8:4000::/40・EA 16 ビット・オフセット 4・BR 2001:db8:ff::1。CE1= EUP 2001:db8:40c8:1200::/56(198.51.100.200・PSID 18)
+# ★BR1 の nat64 の行は 8000V の段階を上げた後でないと効かないことがある → xe_license.py が欠けを数えて day0 を流し直す。
+# ★8000V の MAP-E の CE は IPv4 を 1240 バイトまでしか通さない(1280-40。分割しない)= 課題 M16E-3 の題材。
+id: XRT-20
+title: "XR Track 20 — MAP-E, IPv4 over IPv6 as seen from home"
+exam: SP
+topics: [ipv6, map-e, nat, tutorial]
+difficulty: 3
+topology: generated
+access: ssh
+target_nodes: [CE1, BR1, H1, CE2, SRV]
+points: 100
+image_family: iol
+node_image_families: { CE1: cat8000v, BR1: cat8000v, H1: ubuntu, CE2: ubuntu, SRV: ubuntu }
+grade_attempts: 2
+xe_license_boot:
+  level: network-advantage addon dna-advantage
+  nodes: [CE1, BR1]
+# lab.sh reset で構築直後へ戻す機器(学ぶ側が設定するのは CE1 だけ)
+xe_reset_nodes: [CE1]
+xe_reset_pre:
+  CE1: ['clear ip nat translation *']
+lab:
+  positions: { H1: [-700, -80], CE1: [-400, -80], BR1: [-50, 40], CE2: [-400, 180], SRV: [300, 40] }
+  links:
+    - { a: CE1, a_if: 0, b: BR1, b_if: 0 }
+    - { a: CE1, a_if: 1, b: H1,  b_if: 1 }
+    - { a: BR1, a_if: 1, b: CE2, b_if: 1 }
+    - { a: BR1, a_if: 2, b: SRV, b_if: 1 }

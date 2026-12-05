@@ -1,0 +1,44 @@
+      Ip-v6-address 2001:DB8:FF::1
+      Ip-v6-prefix 2001:DB8:4000::/40
+      Ip-v4-prefix 198.51.100.0/24
+         Share-ratio 256   Contiguous-ports 16   Start-port 4096
+         Share-ratio-bits 8   Contiguous-ports-bits 4   Port-offset-bits 4
+$ cloud-init status --wait
+
+status: done
+[rc=0]
+$ systemctl is-active ccnp-websrv
+active
+[rc=0]
+$ ls -l /srv/www
+total 1028
+-rw-r--r-- 1 root root 1048576 Dec  5 15:17 big.bin
+-rw-r--r-- 1 root root       9 Dec  5 15:17 small.txt
+[rc=0]
+$ cloud-init status --wait
+
+status: done
+[rc=0]
+$ systemctl is-active ccnp-mapce2
+active
+[rc=0]
+$ sudo mapce2 pc curl -4 -s -m 8 http://203.0.113.1/small.txt
+small-ok
+[rc=0]
+$ sudo mapce2 napt
+tcp      6 119 TIME_WAIT src=192.168.2.10 dst=203.0.113.1 sport=42870 dport=80 src=203.0.113.1 dst=198.51.100.200 sport=80 dport=4414 [ASSURED] mark=0 use=1
+[rc=0]
+$ cloud-init status --wait
+
+status: done
+[rc=0]
+$ curl -6 -s -m 8 http://[2001:db8:f00::1]/small.txt
+small-ok
+[rc=0]
+$ curl -4 -s -m 5 http://203.0.113.1/small.txt; echo rc=$?
+rc=7
+[rc=0]
+$ cat /var/log/websrv.log
+15:22:24 client=198.51.100.200 port=4414 "GET /small.txt HTTP/1.1" 200 -
+15:22:25 client=2001:db8:40c8:1201::10 port=45358 "GET /small.txt HTTP/1.1" 200 -
+[rc=0]

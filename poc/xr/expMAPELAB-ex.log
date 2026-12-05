@@ -1,0 +1,53 @@
+######## 15:07:59 ex1: 同時に 3 本(ポートの選び方)
+terminal length 0
+CE1#
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+tcp  198.51.100.200:4387   192.168.1.10:27653    203.0.113.1:22        203.0.113.1:22
+tcp  198.51.100.200:4385   192.168.1.10:34307    203.0.113.1:22        203.0.113.1:22
+tcp  198.51.100.200:4384   192.168.1.10:35330    203.0.113.1:22        203.0.113.1:22
+tcp  198.51.100.200:4386   192.168.1.10:45060    203.0.113.1:22        203.0.113.1:22
+Total number of translations: 4
+
+CE1#
+######## ex2: MTU(H1 → 203.0.113.1・DF)
+terminal length 0
+H1#
+ping 203.0.113.1 size 1460 df-bit repeat 2
+Type escape sequence to abort.
+Sending 2, 1460-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+Packet sent with the DF bit set
+M.
+Success rate is 0 percent (0/2)
+H1#
+ping 203.0.113.1 size 1461 df-bit repeat 2
+Type escape sequence to abort.
+Sending 2, 1461-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+Packet sent with the DF bit set
+M.
+Success rate is 0 percent (0/2)
+H1#
+ping 203.0.113.1 size 1500 df-bit repeat 2
+Type escape sequence to abort.
+Sending 2, 1500-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+Packet sent with the DF bit set
+M.
+Success rate is 0 percent (0/2)
+H1#
+ping 203.0.113.1 size 1500 repeat 2
+Type escape sequence to abort.
+Sending 2, 1500-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+..
+Success rate is 0 percent (0/2)
+H1#
+terminal length 0
+CE1#
+show nat64 statistics | include dropped|Gigabit
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+      Packets dropped: 6
+CE1#
+show interfaces GigabitEthernet1 | include MTU
+  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec, 
+CE1#

@@ -1,0 +1,17 @@
+######## 15:24:39 E3: CE1 の LAN 側で MSS を 1200 に
+$ curl -4 -s -m 20 -T /tmp/up.bin http://203.0.113.1/upload; echo rc=$?
+rc=28
+[rc=0]
+$ curl -4 -s -m 25 -o /dev/null -w size=%{size_download} http://203.0.113.1/big.bin
+size=1048576
+[rc=0]
+######## E4: 静的 NAT(198.51.100.200:8480 → H1:22)
+ip nat inside source static tcp 192.168.1.10 22 198.51.100.200 8480
+show ip nat translations | include 8480
+tcp  198.51.100.200:8480   192.168.1.10:22       ---                   ---
+$ nc -w 5 198.51.100.200 8480 < /dev/null; echo rc=$?
+rc=1
+[rc=0]
+$ nc -w 5 198.51.100.200 8481 < /dev/null; echo rc=$?
+rc=1
+[rc=0]

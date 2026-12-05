@@ -1,0 +1,18 @@
+# 確認は poc/xr/gen_grading_xrt20.py で組んだ(中身を直したら組み直す)。道具= topologies/mig_probe.py。
+problem: XRT-20
+total_points: 100
+checks:
+- name: M16E-3 H1 uploads 1 MiB to SRV over IPv4 to the end
+  node: BR1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-20 run --step 'lx:H1:head -c 1048576 /dev/zero > /tmp/up.bin' --step 'lx:H1:curl -4 -s -m 25 -T /tmp/up.bin http://203.0.113.1/upload'
+  raw:
+  - regex: '== LX H1 rc=\d+: curl\ \-4\ \-s\ \-m\ 25\ \-T\ /tmp/up\.bin\ http://203\.0\.113\.1/upload\n(?:(?!== )[\s\S])*?received 1048576\b'
+  points: 77
+- name: M16E-3 Downloads from SRV still reach H1 to the end
+  node: BR1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py XRT-20 run --step 'lx:H1:curl -4 -s -m 25 -o /dev/null -w size=%{size_download} http://203.0.113.1/big.bin'
+  raw:
+  - regex: '== LX H1 rc=\d+: curl\ \-4\ \-s\ \-m\ 25\ \-o\ /dev/null\ \-w\ size=%\{size_download\}\ http://203\.0\.113\.1/big\.bin\n(?:(?!== )[\s\S])*?size=1048576\b'
+  points: 23

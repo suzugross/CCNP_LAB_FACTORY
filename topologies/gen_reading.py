@@ -1980,7 +1980,10 @@ def board_model(pid):
         nodes_in = list(pm.get("target_nodes") or [])
 
         def prof(n):
-            return gv["device_profiles"][fams.get(n, fam0)][CL.role_of(n)]
+            # family が server しか持たない(ubuntu)なら名前に関わらず server(BL-299/300: CE6・H1・CE2 のような名前の Linux)
+            profs = gv["device_profiles"][fams.get(n, fam0)]
+            r = CL.role_of(n)
+            return profs[r] if r in profs else profs["server"]
 
         def slot(n, s):
             return s if n in switches else (prof(n).get("slot_map") or {}).get(s, s)

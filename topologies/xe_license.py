@@ -69,11 +69,23 @@ def day0_lines(repo, problem, node):
             if ln.strip() and not ln.lstrip().startswith("!")]
 
 
+# 段階が上がるまで受け付けられない行(day0 の数と running-config の数を比べる)。BL-300 で nat64 を足した
+# (MAP-E の BR を据え付ける XRT-20 の BR1。`nat64 …` の大域の行と IF の下の `nat64 enable`)。
+GATED = [(lambda s: s == "mpls ip", "^ mpls ip$", r"^ mpls ip\s*$"),
+         (lambda s: s == "nat64 enable", "^ nat64 enable$", r"^ nat64 enable\s*$"),
+         (lambda s: s.startswith("nat64 map-") and " domain " in s, "^nat64 map-", r"^nat64 map-[et] domain \d+\s*$")]
+
+
 def missing_mpls(sh, d0):
-    """day0 の `mpls ip`(IF の下)の数と、いまの running-config の数を比べる。"""
-    want = sum(1 for ln in d0 if ln.strip() == "mpls ip")
-    out = sh.send("show running-config | include ^ mpls ip$", timeout=60)
-    have = len(re.findall(r"^ mpls ip\s*$", out, re.M))
+    """段階が要る行(GATED)の、day0 の数といまの running-config の数を比べる(名前は mpls だけの頃のまま)。"""
+    want = have = 0
+    for match, inc, rx in GATED:
+        w = sum(1 for ln in d0 if match(ln.strip()))
+        if not w:
+            continue
+        out = sh.send(f"show running-config | include {inc}", timeout=60)
+        want += w
+        have += min(w, len(re.findall(rx, out, re.M)))
     return want, have
 
 
@@ -116,14 +128,14 @@ def handle(repo, problem, node, host, level, res):
         d0 = day0_lines(repo, problem, node)
         want, have = missing_mpls(sh, d0)
         if have < want:
-            log(node, f"day0 lines missing after the reload (mpls ip {have}/{want}): applying day0 again")
+            log(node, f"day0 lines missing after the reload (gated lines {have}/{want}): applying day0 again")
             sh.send("configure terminal", timeout=60)
             for ln in d0:
                 sh.send(ln, timeout=60)
             sh.send("end", timeout=60)
             sh.send("write memory", timeout=120)
             want, have = missing_mpls(sh, d0)
-        log(node, f"mpls ip on {have}/{want} interfaces")
+        log(node, f"gated day0 lines (mpls ip / nat64) present: {have}/{want}")
         res[node] = have >= want
         c.close()
     except Exception as e:

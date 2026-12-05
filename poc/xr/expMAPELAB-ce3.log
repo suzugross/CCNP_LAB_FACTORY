@@ -1,0 +1,136 @@
+######## 15:07:06 ce3: CE1 の WAN に MAP アドレス(BMR から計算した IID)を付ける
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CE1(config)#
+interface GigabitEthernet1
+CE1(config-if)#
+ipv6 address 2001:db8:40c8:1200:0:c633:64c8:12/64
+CE1(config-if)#
+end
+CE1#
+show ipv6 interface brief | include Gigabit|2001
+GigabitEthernet1       [up/up]
+    2001:DB8:40C8:1200::2
+    2001:DB8:40C8:1200:0:C633:64C8:12
+GigabitEthernet2       [up/up]
+    2001:DB8:40C8:1201::1
+GigabitEthernet3       [administratively down/down]
+GigabitEthernet4       [up/up]
+CE1#
+
+######## 15:07:12 rt: H1 → X1(203.0.113.1:22)。X1 から見た送信元・CE1 の NAT の表・CE1–BR1 の線の上
+terminal length 0
+BR1#
+clear nat64 statistics
+BR1#
+terminal length 0
+CE1#
+clear nat64 statistics
+CE1#
+clear ip nat translation *
+CE1#
+{'config': {'maxpackets': 2000, 'maxtime': 600, 'bpfilter': '', 'encap': 'ethernet', 'link_capture_key': '048d360d-bf5e-4f56-ae3a-ac26e1ab4f8c'}, 'starttime': '2026-12-05T15:07:17Z', 'packetscaptured': 0}
+terminal length 0
+X1#
+show tcp brief all
+TCB       Local Address               Foreign Address             (state)
+77D1C422E548  10.1.10.37.22              10.1.10.3.53058             ESTAB
+77D1C5648998  203.0.113.1.22             198.51.100.200.4384         ESTAB
+------------  0.0.0.0.22                 *.*                         LISTEN
+------------  ::.22                      *.*                         LISTEN
+
+X1#
+terminal length 0
+CE1#
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+tcp  198.51.100.200:4384   192.168.1.10:35330    203.0.113.1:22        203.0.113.1:22
+Total number of translations: 1
+
+CE1#
+show ip nat statistics
+Total active translations: 1 (0 static, 1 dynamic; 1 extended)
+Outside interfaces:
+Inside interfaces: 
+Hits: 8  Misses: 2
+ Reserved port setting disabled provisioned no
+ Dynamic overload mapping configured: 1
+Expired translations: 0
+Dynamic mappings:
+-- Inside Source
+[Id: 1] access-list HOME pool MAPE refcount 1
+ pool MAPE: id 1, netmask 255.255.255.0
+	start 198.51.100.200 end 198.51.100.200
+	type generic, total addresses 1, allocated 1 (100%), misses 0
+nat-limit statistics:
+ max entry: max allowed 0, used 0, missed 0
+In-to-out drops: 0  Out-to-in drops: 0
+Pool stats drop: 0  Mapping stats drop: 0
+Port block alloc fail: 0
+IP alias add fail: 0
+Limit entry add fail: 0
+CE1#
+show nat64 statistics | include MAP-E|dropped|Gigabit
+      MAP-E: 4
+      MAP-E: 2
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+         MAP-E: 0
+         MAP-E: 2
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+         MAP-E: 4
+         MAP-E: 0
+      Packets dropped: 0
+CE1#
+terminal length 0
+BR1#
+show nat64 statistics | include MAP-E|dropped|Gigabit
+      MAP-E: 2
+      MAP-E: 4
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+         MAP-E: 0
+         MAP-E: 4
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+         MAP-E: 2
+         MAP-E: 0
+      Packets dropped: 0
+BR1#
+show nat64 translations
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+
+Total number of translations: 0
+
+BR1#
+terminal length 0
+H1#
+ping ipv6 2001:db8:f00::1 repeat 2
+Type escape sequence to abort.
+Sending 2, 100-byte ICMP Echos to 2001:DB8:F00::1, timeout is 2 seconds:
+!!
+Success rate is 100 percent (2/2), round-trip min/avg/max = 2/2/2 ms
+H1#
+saved poc/xr/expMAPELAB-rt.pcap 200 2011
+15:07:21.663354 IP6 (class 0xc0, hlim 254, next-header IPIP (4) payload length: 52) 2001:db8:40c8:1200:0:c633:64c8:12 > 2001:db8:ff::1: IP (tos 0xc0, ttl 254, id 14525, offset 0, flags [none], proto TCP (6), length 52)
+    198.51.100.200.4384 > 203.0.113.1.22: Flags [S], cksum 0x650a (correct), seq 1656368672, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
+15:07:21.670716 IP6 (class 0xc0, hlim 254, next-header Fragment (44) payload length: 64) 2001:db8:ff::1 > 2001:db8:40c8:1200:0:c633:64c8:12: frag (0x0000ea99:0|56) IP (tos 0xc0, ttl 254, id 60057, offset 0, flags [none], proto TCP (6), length 56)
+    203.0.113.1.22 > 198.51.100.200.4384: Flags [S.], cksum 0xa2d6 (correct), seq 2206674583, ack 1656368673, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
+15:07:21.671608 IP6 (class 0xc0, hlim 254, next-header IPIP (4) payload length: 40) 2001:db8:40c8:1200:0:c633:64c8:12 > 2001:db8:ff::1: IP (tos 0xc0, ttl 254, id 14526, offset 0, flags [none], proto TCP (6), length 40)
+    198.51.100.200.4384 > 203.0.113.1.22: Flags [.], cksum 0x74a5 (correct), ack 1, win 32768, length 0
+15:07:21.671648 IP6 (class 0xc0, hlim 254, next-header IPIP (4) payload length: 40) 2001:db8:40c8:1200:0:c633:64c8:12 > 2001:db8:ff::1: IP (tos 0xc0, ttl 254, id 14527, offset 0, flags [none], proto TCP (6), length 40)
+    198.51.100.200.4384 > 203.0.113.1.22: Flags [.], cksum 0x74a5 (correct), ack 1, win 32768, length 0
+15:07:21.672767 IP6 (class 0xc0, hlim 254, next-header Fragment (44) payload length: 67) 2001:db8:ff::1 > 2001:db8:40c8:1200:0:c633:64c8:12: frag (0x0000ea9a:0|59) IP (tos 0xc0, ttl 254, id 60058, offset 0, flags [none], proto TCP (6), length 59)
+    203.0.113.1.22 > 198.51.100.200.4384: Flags [P.], cksum 0xe350 (correct), seq 1:20, ack 1, win 32768, length 19: SSH: SSH-2.0-Cisco-1.25
+15:07:21.873256 IP6 (class 0xc0, hlim 254, next-header IPIP (4) payload length: 40) 2001:db8:40c8:1200:0:c633:64c8:12 > 2001:db8:ff::1: IP (tos 0xc0, ttl 254, id 14528, offset 0, flags [none], proto TCP (6), length 40)
+    198.51.100.200.4384 > 203.0.113.1.22: Flags [.], cksum 0x7497 (correct), ack 20, win 32763, length 0
+	hop limit 64, Flags [none], pref medium, router lifetime 1800s, reachable time 0ms, retrans timer 0ms
+	  mtu option (5), length 8 (1):  1500
+	  prefix info option (3), length 32 (4): 2001:db8:40c8:1200::/64, Flags [onlink, auto], valid time 2592000s, pref. time 604800s
+15:07:35.867096 IP6 (hlim 63, next-header ICMPv6 (58) payload length: 60) 2001:db8:40c8:1201::10 > 2001:db8:f00::1: [icmp6 sum ok] ICMP6, echo request, id 9303, seq 0
+15:07:35.868103 IP6 (hlim 63, next-header ICMPv6 (58) payload length: 60) 2001:db8:f00::1 > 2001:db8:40c8:1201::10: [icmp6 sum ok] ICMP6, echo reply, id 9303, seq 0
+15:07:35.869066 IP6 (hlim 63, next-header ICMPv6 (58) payload length: 60) 2001:db8:40c8:1201::10 > 2001:db8:f00::1: [icmp6 sum ok] ICMP6, echo request, id 9303, seq 1
+15:07:35.869798 IP6 (hlim 63, next-header ICMPv6 (58) payload length: 60) 2001:db8:f00::1 > 2001:db8:40c8:1201::10: [icmp6 sum ok] ICMP6, echo reply, id 9303, seq 1

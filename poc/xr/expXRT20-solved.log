@@ -1,0 +1,104 @@
+######## 15:35:16 確かめ方の記録(模範解の後)
+terminal length 0
+CE1#
+show ipv6 interface brief
+GigabitEthernet1       [up/up]
+    FE80::5054:FF:FE1A:1B44
+    2001:DB8:40C8:1200::2
+    2001:DB8:40C8:1200:0:C633:64C8:12
+GigabitEthernet2       [up/up]
+    FE80::5054:FF:FE5E:599F
+    2001:DB8:40C8:1201::1
+GigabitEthernet3       [administratively down/down]
+    unassigned
+GigabitEthernet4       [up/up]
+    unassigned
+NVI0                   [up/up]
+    FE80::21E:BDFF:FE45:5200
+CE1#
+show nat64 map-e domain 1
+MAP-E Domain 1
+   Mode MAP
+   Border-relay-address
+      Ip-v6-address 2001:DB8:FF::1
+   Basic-mapping-rule
+      Ip-v6-prefix 2001:DB8:4000::/40
+      Ip-v4-prefix 198.51.100.0/24
+      Local-Ip-v4-prefix 192.168.1.0/24
+      Port-parameters
+         Share-ratio 256   Contiguous-ports 16   Start-port 4096
+         Share-ratio-bits 8   Contiguous-ports-bits 4   Port-offset-bits 4
+      Port-set-id 18
+
+
+CE1#
+show ip route | include 0.0.0.0
+Gateway of last resort is 0.0.0.2 to network 0.0.0.0
+S*    0.0.0.0/0 [1/0] via 0.0.0.2, NVI0
+CE1#
+show nat64 settings | include fragmentation
+   fragmentation header: TRUE
+CE1#
+clear ip nat translation *
+CE1#
+terminal length 0
+BR1#
+ping ipv6 2001:db8:40c8:1200:0:c633:64c8:12
+Type escape sequence to abort.
+Sending 5, 100-byte ICMP Echos to 2001:DB8:40C8:1200:0:C633:64C8:12, timeout is 2 seconds:
+!!!!!
+Success rate is 100 percent (5/5), round-trip min/avg/max = 1/5/22 ms
+BR1#
+$ sudo truncate -s 0 /var/log/websrv.log
+[rc=0]
+$ curl -4 http://203.0.113.1/small.txt
+small-ok
+[stderr]   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0100     9  100     9    0     0   2238      0 --:--:-- --:--:-- --:--:--  2250
+[rc=0]
+$ curl -6 http://[2001:db8:f00::1]/small.txt
+small-ok
+[stderr]   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0100     9  100     9    0     0   1563      0 --:--:-- --:--:-- --:--:--  1800
+[rc=0]
+$ head -c 1048576 /dev/zero > /tmp/up.bin; curl -4 -T /tmp/up.bin http://203.0.113.1/upload
+received 1048576
+[stderr]   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0100 1024k  100    17  100 1024k    319  18.7M --:--:-- --:--:-- --:--:-- 18.8M
+[rc=0]
+$ ip route get 203.0.113.1
+203.0.113.1 via 192.168.1.1 dev ens3 src 192.168.1.10 uid 1000 
+    cache expires 156sec mtu 1240 
+[rc=0]
+$ curl -4 -o /dev/null -w '%{size_download}\n' http://203.0.113.1/big.bin
+1048576
+[stderr]   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0100 1024k  100 1024k    0     0  20.8M      0 --:--:-- --:--:-- --:--:-- 20.8M
+[rc=0]
+$ sudo mapce2 pc curl -4 http://203.0.113.1/small.txt
+small-ok
+[stderr]   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0100     9  100     9    0     0   2888      0 --:--:-- --:--:-- --:--:--  3000
+[rc=0]
+$ cat /var/log/websrv.log
+15:35:23 client=198.51.100.200 port=4384 "GET /small.txt HTTP/1.1" 200 -
+15:35:23 client=2001:db8:40c8:1201::10 port=44912 "GET /small.txt HTTP/1.1" 200 -
+15:35:23 client=198.51.100.200 port=4385 "PUT /upload HTTP/1.1" 200 -
+15:35:23 client=198.51.100.200 port=4386 "GET /big.bin HTTP/1.1" 200 -
+15:35:23 client=198.51.100.200 port=4408 "GET /small.txt HTTP/1.1" 200 -
+[rc=0]
+terminal length 0
+CE1#
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+tcp  198.51.100.200:4385   192.168.1.10:32880    203.0.113.1:80        203.0.113.1:80
+tcp  198.51.100.200:4384   192.168.1.10:32870    203.0.113.1:80        203.0.113.1:80
+tcp  198.51.100.200:4386   192.168.1.10:32888    203.0.113.1:80        203.0.113.1:80
+Total number of translations: 3
+
+CE1#

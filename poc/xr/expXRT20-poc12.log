@@ -1,0 +1,40 @@
+######## 15:22:42 E1: WAN に MAP アドレス
+terminal length 0
+CE1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CE1(config)#
+interface GigabitEthernet1
+CE1(config-if)#
+ ipv6 address 2001:db8:40c8:1200:0:c633:64c8:12/64
+CE1(config-if)#
+end
+CE1#
+terminal length 0
+BR1#
+ping ipv6 2001:db8:40c8:1200:0:c633:64c8:12 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 2001:DB8:40C8:1200:0:C633:64C8:12, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/2/6 ms
+BR1#
+######## E2: MAP-E と NAT44
+$ sudo truncate -s 0 /var/log/websrv.log
+[rc=0]
+$ curl -4 -s -m 8 http://203.0.113.1/small.txt
+small-ok
+[rc=0]
+$ curl -6 -s -m 8 http://[2001:db8:f00::1]/small.txt
+small-ok
+[rc=0]
+$ curl -4 -s -m 25 -o /dev/null -w size=%{size_download} http://203.0.113.1/big.bin; echo " rc=$?"
+size=1048576 rc=0
+[rc=0]
+$ cat /var/log/websrv.log
+15:22:58 client=198.51.100.200 port=4384 "GET /small.txt HTTP/1.1" 200 -
+15:22:58 client=2001:db8:40c8:1201::10 port=33400 "GET /small.txt HTTP/1.1" 200 -
+15:22:58 client=198.51.100.200 port=4385 "GET /big.bin HTTP/1.1" 200 -
+[rc=0]
+$ sudo mapce2 pc curl -4 -s -m 8 http://203.0.113.1/small.txt
+small-ok
+[rc=0]

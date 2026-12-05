@@ -1,0 +1,78 @@
+#!/bin/bash
+# XRT-20 SRV — インターネット側の Web サーバ(Ubuntu 24.04)。ens3 = 203.0.113.1/24・2001:db8:f00::1/64(BR1 Gi3 の先)。
+#   /srv/www の small.txt(小さい)と big.bin(1 MiB)を HTTP の 80 番で配り、PUT(アップロード)は受け取ったバイト数を返す。受けた接続の相手のアドレスとポートを /var/log/websrv.log に 1 行ずつ残す。
+set -e
+export DEBIAN_FRONTEND=noninteractive
+echo "{{ ansible_user }} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-ccnp; chmod 440 /etc/sudoers.d/90-ccnp
+cat > /etc/netplan/61-ccnp-inband.yaml <<'NP'
+network:
+  version: 2
+  ethernets:
+    ens3:
+      accept-ra: false
+      addresses: [203.0.113.1/24, "2001:db8:f00::1/64"]
+      routes:
+        - to: 198.51.100.0/24
+          via: 203.0.113.254
+        - to: "2001:db8::/32"
+          via: "2001:db8:f00::fe"
+NP
+chmod 600 /etc/netplan/61-ccnp-inband.yaml
+netplan apply
+for i in 1 2 3; do apt-get update -qq && apt-get install -y -qq netcat-openbsd tcpdump curl && break; sleep 10; done
+install -d /srv/www
+echo "small-ok" > /srv/www/small.txt
+head -c 1048576 /dev/urandom > /srv/www/big.bin
+cat > /usr/local/bin/websrv.py <<'PY'
+#!/usr/bin/env python3
+"""XRT-20 の Web サーバ。IPv4 と IPv6 の 80 番で /srv/www を配り、相手のアドレスとポートを 1 行ずつ記録する。"""
+import functools, http.server, socket, time
+
+LOG = "/var/log/websrv.log"
+
+
+class H(http.server.SimpleHTTPRequestHandler):
+    def do_PUT(self):
+        """アップロードの受け口(課題 M16E-3)。本文を読み切って、受け取ったバイト数を返す(保存はしない)。"""
+        n, got = int(self.headers.get("Content-Length", 0)), 0
+        while got < n:
+            b = self.rfile.read(min(65536, n - got))
+            if not b:
+                break
+            got += len(b)
+        body = f"received {got}\n".encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt, *args):
+        host, port = self.client_address[0], self.client_address[1]
+        host = host[7:] if host.startswith("::ffff:") else host
+        with open(LOG, "a") as f:
+            f.write(f"{time.strftime('%H:%M:%S')} client={host} port={port} {fmt % args}\n")
+
+
+class S(http.server.ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
+S(("::", 80), functools.partial(H, directory="/srv/www")).serve_forever()
+PY
+chmod 755 /usr/local/bin/websrv.py
+cat > /etc/systemd/system/ccnp-websrv.service <<'UNIT'
+[Unit]
+Description=XRT-20 web server (small.txt, big.bin)
+After=network-online.target
+[Service]
+ExecStart=/usr/local/bin/websrv.py
+Restart=always
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now ccnp-websrv.service

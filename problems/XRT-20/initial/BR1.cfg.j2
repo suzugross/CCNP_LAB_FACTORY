@@ -1,0 +1,34 @@
+! XRT-20 BR1(Catalyst 8000V 17.15)= プロバイダの IPv6 ルータ＋MAP-E の BR(据え付け。学ぶ側は触らない)。
+! ★MAP-E の BR の役は IOS XE のガイドに無い(CE の役だけ)。転送はするが RFC 7597 §8.1 の送信元の検査はしない(BL-299 の PoC)。
+ipv6 unicast-routing
+!
+interface {{ links[0] }}
+ description ACCESS-1 to CE1 (home 1)
+ ipv6 address 2001:db8:40c8:1200::1/64
+ nat64 enable
+ no shutdown
+!
+interface {{ links[1] }}
+ description ACCESS-2 to CE2 (home 2)
+ ipv6 address 2001:db8:40c8:1300::1/64
+ nat64 enable
+ no shutdown
+!
+interface {{ links[2] }}
+ description INTERNET to SRV
+ ip address 203.0.113.254 255.255.255.0
+ ipv6 address 2001:db8:f00::fe/64
+ nat64 enable
+ no shutdown
+!
+! 家に配った /56(先頭の /64 は ACCESS)
+ipv6 route 2001:db8:40c8:1200::/56 2001:db8:40c8:1200::2
+ipv6 route 2001:db8:40c8:1300::/56 2001:db8:40c8:1300::2
+!
+nat64 settings map-e br
+nat64 map-e domain 1
+ border-relay-address 2001:db8:ff::1
+ basic-mapping-rule
+  ipv6-prefix 2001:db8:4000::/40
+  ipv4-prefix 198.51.100.0/24
+  port-parameters share-ratio 256 port-offset-bits 4

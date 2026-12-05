@@ -1,0 +1,301 @@
+# XRT-20 の学習モード(ワークスペースの Tasks タブ)。lab_console.py --learn XRT-20 が読む。BL-300(M16 の追補 MAP-E)。
+# hints は上から 1 段ずつ開く(キーワード → 参照先 → コマンド)。solution は 確認の通過後 か ヒント全開後 に出る。
+# verify= 確かめ方の例(BL-266)。いつでも開け、記録しない。結果を観る手順(入ったか → 流して数える → 届いた先 → 壊していないか)。
+# 落とし穴の名前や直し方は書かない。出力の例は実機の記録(poc/xr/expXRT20-solved.log・-poc12.log・-poc3c.log)から逐語で抜いた。
+# ここに書いた挙動は Catalyst 8000V 17.15.1a と Ubuntu 24.04 の実機で確認した(設計= problems/_drafts/MAPE-LAB.design.md)。
+# 模範解の「On CE1:」= 機器ごとの塊(poc/xr/verbatim.py が見出しの機器へ送る)。
+reading: xr
+steps:
+  - id: m16e1
+    title: { en: "M16E-1  Find your MAP address", ja: "M16E-1  自分の MAP アドレスを求める" }
+    check: m16e1
+    read: [h9a-m16-mape#s2-1, h9a-m16-mape#s2-2]
+    hints:
+      - en: "The rule is the same for every home; what makes it yours is the delegated prefix. The bits between the rule's IPv6 prefix (/40) and the delegated /56 are the EA bits: first the end of the IPv4 address, then the PSID."
+        ja: "ルールはどの家にも同じで、自分のものにするのは委任されたプレフィックスです。ルールの IPv6 プレフィックス(/40)と委任された /56 の間のビットが EA ビットで、IPv4 アドレスの末尾、続いて PSID です。"
+      - en: "RFC 7597 section 6 (the interface identifier: 16 zero bits, the IPv4 address, the PSID). The MAP address sits in the first /64 of the delegated prefix. Guide: IP Addressing Configuration Guide, Cisco IOS XE 17.x, 'Mapping of Address and Port Using Encapsulation'."
+        ja: "RFC 7597 の 6 節(インターフェイス ID: 0 の 16 ビット、IPv4 アドレス、PSID)。MAP アドレスは、委任されたプレフィックスの最初の /64 にあります。ガイド: IP Addressing Configuration Guide, Cisco IOS XE 17.x の「Mapping of Address and Port Using Encapsulation」。"
+      - en: "40c8 after 2001:db8: is 0x40 (part of the rule's /40) and then 0xc8 0x12: 0xc8 = 200 is the end of the IPv4 address, 0x12 = 18 is the PSID. Add the address with `ipv6 address` on GigabitEthernet1, next to ::2."
+        ja: "2001:db8: の後の 40c8 は、0x40(ルールの /40 の一部)、続いて 0xc8 と 0x12 です。0xc8 = 200 が IPv4 アドレスの末尾、0x12 = 18 が PSID です。GigabitEthernet1 に、::2 と並べて `ipv6 address` で付けます。"
+    verify:
+      en: |
+        **1. Is it in?** (CE1)
+
+        - `show ipv6 interface brief`: GigabitEthernet1 has two global addresses, ::2 and the MAP address. Example (excerpt):
+
+        ```
+        GigabitEthernet1       [up/up]
+            FE80::5054:FF:FE1A:1B44
+            2001:DB8:40C8:1200::2
+            2001:DB8:40C8:1200:0:C633:64C8:12
+        ```
+
+        **2. Send and count** (BR1)
+
+        - `ping ipv6 2001:db8:40c8:1200:0:c633:64c8:12` on BR1: `Success rate is 100 percent`.
+
+        **3. Look where it arrives** (CE1)
+
+        - The last 64 bits read 0, c633:64c8 (198.51.100.200 in hexadecimal) and 12 (PSID 18). Write down 198.51.100.200, PSID 18 and the first ports of your set: 4384 to 4399, 8480 to 8495, and so on, 4096 apart.
+
+        **4. Did anything else break?** (H1)
+
+        - IPv6 from H1 still works: `curl -6 http://[2001:db8:f00::1]/small.txt` prints `small-ok`.
+      ja: |
+        **1. 入ったか**(CE1)
+
+        - `show ipv6 interface brief`。GigabitEthernet1 にグローバル アドレスが 2 つ、::2 と MAP アドレスがあります。例(抜粋):
+
+        ```
+        GigabitEthernet1       [up/up]
+            FE80::5054:FF:FE1A:1B44
+            2001:DB8:40C8:1200::2
+            2001:DB8:40C8:1200:0:C633:64C8:12
+        ```
+
+        **2. 流して数える**(BR1)
+
+        - BR1 で `ping ipv6 2001:db8:40c8:1200:0:c633:64c8:12`。`Success rate is 100 percent` です。
+
+        **3. 届いた先**(CE1)
+
+        - 下の 64 ビットは、0、c633:64c8(198.51.100.200 の 16 進)、12(PSID 18)と読めます。198.51.100.200、PSID 18、自分のポートの最初の方(4384 ～ 4399、8480 ～ 8495、… と 4096 おき)を控えてください。
+
+        **4. 壊していないか**(H1)
+
+        - H1 の IPv6 は引き続き動きます。`curl -6 http://[2001:db8:f00::1]/small.txt` で `small-ok` が出ます。
+    solution:
+      en: |
+        On CE1:
+        configure terminal
+        interface GigabitEthernet1
+         ipv6 address 2001:db8:40c8:1200:0:c633:64c8:12/64
+        exit
+        end
+        The delegated prefix is 2001:db8:40c8:1200::/56. Bits 40 to 55 are the EA bits: c8 is the end of the IPv4 address (198.51.100.200) and 12 is
+        the PSID (18). The MAP address is the first /64 of the delegated prefix with the interface identifier 0:c633:64c8:12. The border relay
+        sends IPv4 for home 1 to this address, so the customer edge has to own it.
+      ja: |
+        On CE1:
+        configure terminal
+        interface GigabitEthernet1
+         ipv6 address 2001:db8:40c8:1200:0:c633:64c8:12/64
+        exit
+        end
+        委任されたプレフィックスは 2001:db8:40c8:1200::/56 です。40 ～ 55 ビット目が EA ビットで、c8 が IPv4 アドレスの末尾(198.51.100.200)、12 が
+        PSID(18)です。MAP アドレスは、委任されたプレフィックスの最初の /64 に、インターフェイス ID 0:c633:64c8:12 を付けたものです。ボーダー リレーは
+        家 1 宛ての IPv4 をこのアドレスへ送るので、カスタマー エッジがこのアドレスを持っている必要があります。
+
+  - id: m16e2
+    title: { en: "M16E-2  Carry IPv4 over IPv6 with MAP-E", ja: "M16E-2  MAP-E で IPv4 を IPv6 に載せる" }
+    check: m16e2
+    read: [h9a-m16-mape#s2-2, h9a-m16-mape#s3-1]
+    hints:
+      - en: "Two jobs: NAT44 turns the home addresses into the shared address with a port of your set, and MAP-E wraps the result in IPv6 toward the border relay. The rule you give CE1 is the provider's rule plus your PSID."
+        ja: "仕事は 2 つです。NAT44 が家のアドレスを、共有アドレスと自分のセットのポートに変え、MAP-E がその結果を IPv6 で包んでボーダー リレーへ送ります。CE1 に入れるルールは、プロバイダのルールに自分の PSID を足したものです。"
+      - en: "`show nat64 map-e domain 1` (share ratio, contiguous ports, start port, PSID), `show ip nat translations`, `show ip route` (where IPv4 goes). Guide: 'Mapping of Address and Port Using Encapsulation' (the configuration example at the end)."
+        ja: "`show nat64 map-e domain 1`(共有比、連続ポート、開始ポート、PSID)、`show ip nat translations`、`show ip route`(IPv4 の行き先)。ガイド: 「Mapping of Address and Port Using Encapsulation」(最後の設定例)。"
+      - en: "`nat64 settings map-e ce`; `nat64 map-e domain 1` with `border-relay-address` and `basic-mapping-rule` (`ipv6-prefix`, `ipv4-prefix`, `port-parameters share-ratio 256 port-offset-bits 4`, `port-set-id`, `local-ipv4-prefix`); `nat64 route 0.0.0.0/0 GigabitEthernet1`; `nat64 enable` on both interfaces; an `ip nat pool` of the one shared address (with `netmask`) and `ip nat inside source list … pool … overload`."
+        ja: "`nat64 settings map-e ce`。`nat64 map-e domain 1` の下に `border-relay-address` と `basic-mapping-rule`(`ipv6-prefix`、`ipv4-prefix`、`port-parameters share-ratio 256 port-offset-bits 4`、`port-set-id`、`local-ipv4-prefix`)。`nat64 route 0.0.0.0/0 GigabitEthernet1`。両方のインターフェイスに `nat64 enable`。共有アドレス 1 つの `ip nat pool`(`netmask` で)と `ip nat inside source list … pool … overload`。"
+    verify:
+      en: |
+        **1. Is it in?** (CE1)
+
+        - `show nat64 map-e domain 1`: share ratio 256, 16 contiguous ports, start port 4096, PSID 18. Example (excerpt):
+
+        ```
+              Port-parameters
+                 Share-ratio 256   Contiguous-ports 16   Start-port 4096
+                 Share-ratio-bits 8   Contiguous-ports-bits 4   Port-offset-bits 4
+              Port-set-id 18
+        ```
+
+        - `show ip route`: the default route points to NVI0, where MAP-E encapsulates.
+
+        **2. Send and count** (H1, CE1)
+
+        - On H1, `curl -4 http://203.0.113.1/small.txt` prints `small-ok`. `show ip nat translations` on CE1: the inside global ports are from your set (4384, 4385, …).
+
+        **3. Look where it arrives** (SRV)
+
+        - `cat /var/log/websrv.log` on SRV: the client is the shared address, and the port is one of yours. The IPv6 request comes from H1's own address. Example (excerpt):
+
+        ```
+        15:22:58 client=198.51.100.200 port=4384 "GET /small.txt HTTP/1.1" 200 -
+        15:22:58 client=2001:db8:40c8:1201::10 port=33400 "GET /small.txt HTTP/1.1" 200 -
+        ```
+
+        **4. Did anything else break?** (CE2)
+
+        - The neighbor still works: `sudo mapce2 pc curl -4 http://203.0.113.1/small.txt` on CE2 prints `small-ok`. On SRV its port is from 4400 to 4415, the set of PSID 19.
+      ja: |
+        **1. 入ったか**(CE1)
+
+        - `show nat64 map-e domain 1`。共有比 256、連続ポート 16、開始ポート 4096、PSID 18 です。例(抜粋):
+
+        ```
+              Port-parameters
+                 Share-ratio 256   Contiguous-ports 16   Start-port 4096
+                 Share-ratio-bits 8   Contiguous-ports-bits 4   Port-offset-bits 4
+              Port-set-id 18
+        ```
+
+        - `show ip route`。既定の経路が、MAP-E が包む NVI0 を指しています。
+
+        **2. 流して数える**(H1、CE1)
+
+        - H1 で `curl -4 http://203.0.113.1/small.txt`。`small-ok` が出ます。CE1 の `show ip nat translations` では、inside global のポートが自分のセット(4384、4385、…)から出ています。
+
+        **3. 届いた先**(SRV)
+
+        - SRV で `cat /var/log/websrv.log`。相手は共有アドレスで、ポートは自分のものです。IPv6 の要求は H1 自身のアドレスから来ています。例(抜粋):
+
+        ```
+        15:22:58 client=198.51.100.200 port=4384 "GET /small.txt HTTP/1.1" 200 -
+        15:22:58 client=2001:db8:40c8:1201::10 port=33400 "GET /small.txt HTTP/1.1" 200 -
+        ```
+
+        **4. 壊していないか**(CE2)
+
+        - 隣の家も引き続き動きます。CE2 で `sudo mapce2 pc curl -4 http://203.0.113.1/small.txt`。`small-ok` が出ます。SRV では、そのポートは PSID 19 のセット 4400 ～ 4415 です。
+    solution:
+      en: |
+        On CE1:
+        configure terminal
+        ip access-list standard HOME
+         permit 192.168.1.0 0.0.0.255
+        exit
+        ip nat pool MAPE 198.51.100.200 198.51.100.200 netmask 255.255.255.0
+        ip nat inside source list HOME pool MAPE overload
+        nat64 settings map-e ce
+        nat64 map-e domain 1
+         border-relay-address 2001:db8:ff::1
+         basic-mapping-rule
+          ipv6-prefix 2001:db8:4000::/40
+          ipv4-prefix 198.51.100.0/24
+          port-parameters share-ratio 256 port-offset-bits 4
+          port-set-id 18
+          local-ipv4-prefix 192.168.1.0/24
+         exit
+        exit
+        nat64 route 0.0.0.0/0 GigabitEthernet1
+        interface GigabitEthernet1
+         nat64 enable
+        exit
+        interface GigabitEthernet2
+         nat64 enable
+        exit
+        end
+        EA bits 16 = 8 for the end of the address and 8 for the PSID, so 256 homes share each address. The PSID offset 4 is
+        `port-offset-bits 4`. The router derives the start port (4096) and the 16 contiguous ports itself. The NAT pool holds only the shared address,
+        and the NAT picks its ports from the PSID's set. IPv6 is not touched: only IPv4 is routed to NVI0.
+      ja: |
+        On CE1:
+        configure terminal
+        ip access-list standard HOME
+         permit 192.168.1.0 0.0.0.255
+        exit
+        ip nat pool MAPE 198.51.100.200 198.51.100.200 netmask 255.255.255.0
+        ip nat inside source list HOME pool MAPE overload
+        nat64 settings map-e ce
+        nat64 map-e domain 1
+         border-relay-address 2001:db8:ff::1
+         basic-mapping-rule
+          ipv6-prefix 2001:db8:4000::/40
+          ipv4-prefix 198.51.100.0/24
+          port-parameters share-ratio 256 port-offset-bits 4
+          port-set-id 18
+          local-ipv4-prefix 192.168.1.0/24
+         exit
+        exit
+        nat64 route 0.0.0.0/0 GigabitEthernet1
+        interface GigabitEthernet1
+         nat64 enable
+        exit
+        interface GigabitEthernet2
+         nat64 enable
+        exit
+        end
+        EA ビット 16 = アドレスの末尾 8 と PSID 8 なので、1 つのアドレスを 256 軒で分けます。PSID オフセット 4 は `port-offset-bits 4` です。
+        開始ポート(4096)と連続 16 ポートは、ルータが自分で求めます。NAT のプールは共有アドレスだけで、NAT は PSID のセットからポートを選びます。
+        IPv6 には手を付けません。NVI0 へ向くのは IPv4 だけです。
+
+  - id: m16e3
+    title: { en: "M16E-3  Make large uploads go through", ja: "M16E-3  大きいアップロードを通す" }
+    check: m16e3
+    read: [h9a-m16-mape#s3-2]
+    hints:
+      - en: "A packet of the home grows by 40 bytes when it is wrapped in IPv6. Compare how CE1 deals with a packet that no longer fits with what the border relay accepts, and how H1 could learn to send smaller packets."
+        ja: "家のパケットは、IPv6 で包むと 40 バイト大きくなります。収まらなくなったパケットを CE1 がどう扱うかと、ボーダー リレーが何を受け付けるか、そして H1 がもっと小さく送ることをどう知るかを比べてください。"
+      - en: "Capture between CE1 and BR1 while the upload hangs, and look for a Fragment Header. `show nat64 settings` (the fragmentation header line), `show nat64 statistics`. Guide: 'Mapping of Address and Port Using Encapsulation' (restrictions, and the configuration example)."
+        ja: "アップロードが止まっている間に CE1 と BR1 の間を捕まえ、フラグメント ヘッダーを探します。`show nat64 settings`(fragmentation header の行)、`show nat64 statistics`。ガイド: 「Mapping of Address and Port Using Encapsulation」(制限事項と設定例)。"
+      - en: "`nat64 settings fragmentation header disable`. Then CE1 answers H1 with ICMP 'fragmentation needed' (MTU 1240), and H1 sends smaller packets. Lowering the TCP MSS on the home side also works for TCP."
+        ja: "`nat64 settings fragmentation header disable`。すると CE1 は H1 に ICMP の「分割が必要」(MTU 1240)を返し、H1 は小さく送り直します。家の側で TCP の MSS を下げても、TCP なら通ります。"
+    verify:
+      en: |
+        **1. Is it in?** (CE1)
+
+        - `show nat64 settings`: the fragmentation header line reads `TRUE` once `disable` is configured. Example (excerpt):
+
+        ```
+           fragmentation header: TRUE
+        ```
+
+        **2. Send and count** (H1)
+
+        - On H1, `head -c 1048576 /dev/zero > /tmp/up.bin`, then `curl -4 -T /tmp/up.bin http://203.0.113.1/upload`: `received 1048576`.
+
+        **3. Look where it arrives** (H1)
+
+        - `ip route get 203.0.113.1` on H1 after the upload: the route has learned an MTU of 1240 from CE1. Example:
+
+        ```
+        203.0.113.1 via 192.168.1.1 dev ens3 src 192.168.1.10 uid 1000
+            cache expires 599sec mtu 1240
+        ```
+
+        **4. Did anything else break?** (H1)
+
+        - Downloads still go through: `curl -4 -o /dev/null -w '%{size_download}\n' http://203.0.113.1/big.bin` prints 1048576.
+      ja: |
+        **1. 入ったか**(CE1)
+
+        - `show nat64 settings`。`disable` を入れると、fragmentation header の行は `TRUE` になります。例(抜粋):
+
+        ```
+           fragmentation header: TRUE
+        ```
+
+        **2. 流して数える**(H1)
+
+        - H1 で `head -c 1048576 /dev/zero > /tmp/up.bin`、続けて `curl -4 -T /tmp/up.bin http://203.0.113.1/upload`。`received 1048576` が出ます。
+
+        **3. 届いた先**(H1)
+
+        - アップロードの後、H1 で `ip route get 203.0.113.1`。経路は、CE1 から MTU 1240 を学んでいます。例:
+
+        ```
+        203.0.113.1 via 192.168.1.1 dev ens3 src 192.168.1.10 uid 1000
+            cache expires 599sec mtu 1240
+        ```
+
+        **4. 壊していないか**(H1)
+
+        - ダウンロードは引き続き通ります。`curl -4 -o /dev/null -w '%{size_download}\n' http://203.0.113.1/big.bin` で 1048576 が出ます。
+    solution:
+      en: |
+        On CE1:
+        configure terminal
+        nat64 settings fragmentation header disable
+        end
+        By default, CE1 puts a Fragment Header on the IPv6 packets it builds and splits the ones that no longer fit; the border relay does not take the
+        pieces. With the header disabled, CE1 instead tells H1 with ICMP 'fragmentation needed, MTU 1240', and H1 sends smaller packets
+        (path MTU discovery). 1240 + 40 is 1280, the minimum IPv6 MTU, which is what this CE builds at most.
+      ja: |
+        On CE1:
+        configure terminal
+        nat64 settings fragmentation header disable
+        end
+        既定では、CE1 は作る IPv6 パケットにフラグメント ヘッダーを付け、収まらないものを分割します。ボーダー リレーは分割されたものを受け取りません。
+        ヘッダーを止めると、CE1 は代わりに ICMP「分割が必要、MTU 1240」を H1 に知らせ、H1 は小さく送ります(パス MTU 探索)。1240 + 40 は 1280 で、
+        IPv6 の最小 MTU です。この CE が作るのは、そこまでです。

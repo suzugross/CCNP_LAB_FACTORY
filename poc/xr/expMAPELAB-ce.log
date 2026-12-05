@@ -1,0 +1,256 @@
+
+######## 15:05:23 ce: CE1 をガイドの例の形で MAP-E の CE に(NAT44 は inside/outside を付けない形から)
+terminal length 0
+CE1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+CE1(config)#
+ip access-list standard HOME
+CE1(config-std-nacl)#
+ permit 192.168.1.0 0.0.0.255
+CE1(config-std-nacl)#
+exit
+CE1(config)#
+ip nat pool MAPE 198.51.100.200 198.51.100.200 prefix-length 32
+                                                                          ^
+% Invalid input detected at '^' marker.
+
+CE1(config)#
+ip nat inside source list HOME pool MAPE overload
+%Pool MAPE not configured 
+
+CE1(config)#
+nat64 settings map-e ce
+CE1(config)#
+nat64 settings fragmentation header disable
+CE1(config)#
+nat64 map-e domain 1
+CE1(config-nat64-mape)#
+ border-relay-address 2001:db8:ff::1
+CE1(config-nat64-mape)#
+ basic-mapping-rule
+CE1(config-nat64-mape-bmr)#
+  ipv6-prefix 2001:db8:4000::/40
+CE1(config-nat64-mape-bmr)#
+  ipv4-prefix 198.51.100.0/24
+CE1(config-nat64-mape-bmr)#
+  port-parameters share-ratio 256 port-offset-bits 4
+CE1(config-nat64-mape-bmr)#
+  port-set-id 18
+CE1(config-nat64-mape-bmr)#
+  local-ipv4-prefix 192.168.1.0/24
+CE1(config-nat64-mape-bmr)#
+ exit
+CE1(config-nat64-mape)#
+exit
+CE1(config)#
+nat64 route 0.0.0.0/0 GigabitEthernet1
+CE1(config)#
+interface GigabitEthernet1
+CE1(config-if)#
+ nat64 enable
+CE1(config-if)#
+exit
+CE1(config)#
+interface GigabitEthernet2
+CE1(config-if)#
+ nat64 enable
+CE1(config-if)#
+exit
+CE1(config)#
+end
+CE1#
+terminal length 0
+CE1#
+show running-config | section map-e|nat64|ip nat
+ nat64 enable
+ nat64 enable
+nat64 settings fragmentation header disable
+nat64 route 0.0.0.0/0 GigabitEthernet1
+nat64 map-e domain 1
+ border-relay-address 2001:DB8:FF::1
+ basic-mapping-rule
+  ipv6-prefix 2001:DB8:4000::/40
+  ipv4-prefix 198.51.100.0/24
+  port-parameters share-ratio 256 port-offset-bits 4
+  port-set-id 18
+  local-ipv4-prefix 192.168.1.0/24
+CE1#
+show nat64 map-e domain 1
+MAP-E Domain 1
+   Mode MAP
+   Border-relay-address
+      Ip-v6-address 2001:DB8:FF::1
+   Basic-mapping-rule
+      Ip-v6-prefix 2001:DB8:4000::/40
+      Ip-v4-prefix 198.51.100.0/24
+      Local-Ip-v4-prefix 192.168.1.0/24
+      Port-parameters
+         Share-ratio 256   Contiguous-ports 16   Start-port 4096
+         Share-ratio-bits 8   Contiguous-ports-bits 4   Port-offset-bits 4
+      Port-set-id 18
+
+
+CE1#
+show nat64 settings
+
+NAT64 Settings
+
+   fragmentation header: TRUE
+   tos ignore: FALSE
+   eif enable: FALSE
+   flow entries disabled: FALSE
+   nat46 enable: FALSE
+   map-e type: CE
+   map-t type: BR
+   draft-ietf-softwire-map-03: FALSE
+   translation in software-dp: FALSE
+   df set: FALSE
+
+
+CE1#
+show ip route
+Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
+       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area 
+       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
+       E1 - OSPF external type 1, E2 - OSPF external type 2, m - OMP
+       n - NAT, Ni - NAT inside, No - NAT outside, Nd - NAT DIA
+       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2
+       ia - IS-IS inter area, * - candidate default, U - per-user static route
+       H - NHRP, G - NHRP registered, g - NHRP registration summary
+       o - ODR, P - periodic downloaded static route, l - LISP
+       a - application route
+       + - replicated route, % - next hop override, p - overrides from PfR
+       & - replicated local route overrides by connected
+
+Gateway of last resort is 0.0.0.1 to network 0.0.0.0
+
+S*    0.0.0.0/0 [1/0] via 0.0.0.1, NVI0
+      192.168.1.0/24 is variably subnetted, 2 subnets, 2 masks
+C        192.168.1.0/24 is directly connected, GigabitEthernet2
+L        192.168.1.1/32 is directly connected, GigabitEthernet2
+CE1#
+show ipv6 route
+IPv6 Routing Table - default - 8 entries
+Codes: C - Connected, L - Local, S - Static, U - Per-user Static route
+       B - BGP, R - RIP, H - NHRP, HG - NHRP registered
+       Hg - NHRP registration summary, HE - NHRP External, I1 - ISIS L1
+       I2 - ISIS L2, IA - ISIS interarea, IS - ISIS summary, D - EIGRP
+       EX - EIGRP external, ND - ND Default, NDp - ND Prefix, DCE - Destination
+       NDr - Redirect, RL - RPL, O - OSPF Intra, OI - OSPF Inter
+       OE1 - OSPF ext 1, OE2 - OSPF ext 2, ON1 - OSPF NSSA ext 1
+       ON2 - OSPF NSSA ext 2, la - LISP alt, lr - LISP site-registrations
+       ld - LISP dyn-eid, lA - LISP away, le - LISP extranet-policy
+       lp - LISP publications, ls - LISP destinations-summary, a - Application
+       m - OMP
+S   ::/0 [1/0]
+     via 2001:DB8:40C8:1200::1
+S   64:FF9B::/96 [1/0]
+     via ::100.0.0.2, NVI0
+S   2001:DB8:4000::/40 [1/0]
+     via ::128.0.1.0, NVI0
+C   2001:DB8:40C8:1200::/64 [0/0]
+     via GigabitEthernet1, directly connected
+L   2001:DB8:40C8:1200::2/128 [0/0]
+     via GigabitEthernet1, receive
+C   2001:DB8:40C8:1201::/64 [0/0]
+     via GigabitEthernet2, directly connected
+L   2001:DB8:40C8:1201::1/128 [0/0]
+     via GigabitEthernet2, receive
+L   FF00::/8 [0/0]
+     via Null0, receive
+CE1#
+
+######## 15:05:39 rt: H1 → X1(203.0.113.1:22)。X1 から見た送信元・CE1 の NAT の表・CE1–BR1 の線の上
+terminal length 0
+BR1#
+clear nat64 statistics
+BR1#
+terminal length 0
+CE1#
+clear nat64 statistics
+CE1#
+clear ip nat translation *
+CE1#
+{'config': {'maxpackets': 2000, 'maxtime': 600, 'bpfilter': '', 'encap': 'ethernet', 'link_capture_key': '048d360d-bf5e-4f56-ae3a-ac26e1ab4f8c'}, 'starttime': '2026-12-05T15:05:43Z', 'packetscaptured': 0}
+terminal length 0
+X1#
+show tcp brief all
+TCB       Local Address               Foreign Address             (state)
+77D1C563F038  10.1.10.37.22              10.1.10.3.53035             ESTAB
+------------  0.0.0.0.22                 *.*                         LISTEN
+------------  ::.22                      *.*                         LISTEN
+
+X1#
+terminal length 0
+CE1#
+show ip nat translations
+Total number of translations: 0
+
+CE1#
+show ip nat statistics
+Total active translations: 0 (0 static, 0 dynamic; 0 extended)
+Outside interfaces:
+Inside interfaces: 
+Hits: 0  Misses: 0
+ Reserved port setting disabled provisioned no
+ Dynamic overload mapping configured: 0
+Expired translations: 0
+Dynamic mappings:
+nat-limit statistics:
+ max entry: max allowed 0, used 0, missed 0
+In-to-out drops: 0  Out-to-in drops: 0
+Pool stats drop: 0  Mapping stats drop: 0
+Port block alloc fail: 0
+IP alias add fail: 0
+Limit entry add fail: 0
+CE1#
+show nat64 statistics | include MAP-E|dropped|Gigabit
+      MAP-E: 0
+      MAP-E: 0
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+         MAP-E: 0
+         MAP-E: 0
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+         MAP-E: 0
+         MAP-E: 0
+      Packets dropped: 3
+CE1#
+terminal length 0
+BR1#
+show nat64 statistics | include MAP-E|dropped|Gigabit
+      MAP-E: 0
+      MAP-E: 0
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+         MAP-E: 0
+         MAP-E: 0
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+         MAP-E: 0
+         MAP-E: 0
+      Packets dropped: 0
+BR1#
+show nat64 translations
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+
+Total number of translations: 0
+
+BR1#
+terminal length 0
+H1#
+ping ipv6 2001:db8:f00::1 repeat 2
+Type escape sequence to abort.
+Sending 2, 100-byte ICMP Echos to 2001:DB8:F00::1, timeout is 2 seconds:
+!!
+Success rate is 100 percent (2/2), round-trip min/avg/max = 1/1/2 ms
+H1#
+saved poc/xr/expMAPELAB-rt.pcap 200 544
+15:06:04.543119 IP6 (hlim 63, next-header ICMPv6 (58) payload length: 60) 2001:db8:40c8:1201::10 > 2001:db8:f00::1: [icmp6 sum ok] ICMP6, echo request, id 7946, seq 0
+15:06:04.543941 IP6 (hlim 63, next-header ICMPv6 (58) payload length: 60) 2001:db8:f00::1 > 2001:db8:40c8:1201::10: [icmp6 sum ok] ICMP6, echo reply, id 7946, seq 0
+15:06:04.544786 IP6 (hlim 63, next-header ICMPv6 (58) payload length: 60) 2001:db8:40c8:1201::10 > 2001:db8:f00::1: [icmp6 sum ok] ICMP6, echo request, id 7946, seq 1
+15:06:04.545622 IP6 (hlim 63, next-header ICMPv6 (58) payload length: 60) 2001:db8:f00::1 > 2001:db8:40c8:1201::10: [icmp6 sum ok] ICMP6, echo reply, id 7946, seq 1

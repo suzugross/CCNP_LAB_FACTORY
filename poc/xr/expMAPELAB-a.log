@@ -1,0 +1,133 @@
+
+######## 15:04:43 a: 版・土台(IPv6 の ACCESS・インターネット側・家の LAN)
+terminal length 0
+CE1#
+show version | include Version
+Cisco IOS XE Software, Version 17.15.01a
+Cisco IOS Software [IOSXE], Virtual XE Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 17.15.1a, RELEASE SOFTWARE (fc1)
+licensed under the GNU General Public License ("GPL") Version 2.0.  The
+software code licensed under GPL Version 2.0 is free software that comes
+GPL code under the terms of GPL Version 2.0.  For more details, see the
+CE1#
+ping ipv6 2001:db8:40c8:1200::1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 2001:DB8:40C8:1200::1, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/2/4 ms
+CE1#
+ping 192.168.1.10 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 192.168.1.10, timeout is 2 seconds:
+.!!
+Success rate is 66 percent (2/3), round-trip min/avg/max = 1/1/1 ms
+CE1#
+terminal length 0
+BR1#
+ping 10.0.101.2 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 10.0.101.2, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/1/1 ms
+BR1#
+ping ipv6 2001:db8:f00::1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 2001:DB8:F00::1, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/2/4 ms
+BR1#
+terminal length 0
+H1#
+ping ipv6 2001:db8:f00::1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 2001:DB8:F00::1, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/3/7 ms
+H1#
+
+######## 15:04:51 br: BR1 を MAP-E の BR に(v6プラスに寄せた値)
+terminal length 0
+BR1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+BR1(config)#
+nat64 settings map-e br
+BR1(config)#
+nat64 map-e domain 1
+BR1(config-nat64-mape)#
+ border-relay-address 2001:db8:ff::1
+BR1(config-nat64-mape)#
+ basic-mapping-rule
+BR1(config-nat64-mape-bmr)#
+  ipv6-prefix 2001:db8:4000::/40
+BR1(config-nat64-mape-bmr)#
+  ipv4-prefix 198.51.100.0/24
+BR1(config-nat64-mape-bmr)#
+  port-parameters share-ratio 256 port-offset-bits 4 start-port 4096
+                                                                                ^
+% Invalid input detected at '^' marker.
+
+BR1(config-nat64-mape-bmr)#
+ exit
+%NAT64 MAP-E: Basic-mapping-rule for domain 1 must include ipv6-prefix, ipv4-prefix and ports-parameter before it can be used.
+
+BR1(config-nat64-mape)#
+exit
+%NAT64 MAP-E: Basic-mapping-rule for domain 1 must include ipv6-prefix, ipv4-prefix and ports-parameter before it can be used.
+
+BR1(config)#
+interface GigabitEthernet1
+BR1(config-if)#
+ nat64 enable
+BR1(config-if)#
+exit
+BR1(config)#
+interface GigabitEthernet2
+BR1(config-if)#
+ nat64 enable
+BR1(config-if)#
+exit
+BR1(config)#
+end
+BR1#
+terminal length 0
+BR1#
+show running-config | section map-e
+nat64 settings map-e br
+nat64 map-e domain 1
+ border-relay-address 2001:DB8:FF::1
+ basic-mapping-rule
+  ipv6-prefix 2001:DB8:4000::/40
+  ipv4-prefix 198.51.100.0/24
+BR1#
+show nat64 map-e domain 1
+MAP-E Domain 1
+   Mode MAP
+   Border-relay-address
+      Ip-v6-address 2001:DB8:FF::1
+   Basic-mapping-rule
+      Ip-v6-prefix 2001:DB8:4000::/40
+      Ip-v4-prefix 198.51.100.0/24
+      Port-parameters
+         Share-ratio 0   Contiguous-ports 0   Start-port 0
+         Share-ratio-bits 0   Contiguous-ports-bits 0   Port-offset-bits 0
+      Port-set-id 0
+
+
+BR1#
+show ip route 198.51.100.200
+Routing entry for 198.51.100.0/24
+  Known via "static", distance 1, metric 0
+  Routing Descriptor Blocks:
+  * 128.0.1.0, via NVI0
+      Route metric is 0, traffic share count is 1
+BR1#
+show ipv6 route 2001:db8:ff::1
+Routing entry for 2001:DB8:FF::1/128
+  Known via "static", distance 1, metric 0
+  Route count is 1/1, share count 0
+  Routing paths:
+    ::128.0.1.0, NVI0
+      Route metric is 0, traffic share count is 1
+      Last updated 00:00:08 ago
+
+BR1#

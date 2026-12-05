@@ -1,0 +1,46 @@
+######## 15:08:34 ex3: ICMP(既定の大きさ)・CE 自身から
+terminal length 0
+CE1#
+clear nat64 statistics
+CE1#
+clear ip nat translation *
+CE1#
+terminal length 0
+H1#
+ping 203.0.113.1 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/1/2 ms
+H1#
+terminal length 0
+CE1#
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+icmp 198.51.100.200:4384   192.168.1.10:4        203.0.113.1:4         203.0.113.1:4384
+Total number of translations: 1
+
+CE1#
+show nat64 statistics | include dropped|Gigabit|MAP-E: [1-9]
+      MAP-E: 3
+      MAP-E: 3
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+         MAP-E: 3
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 configured):
+         MAP-E: 3
+      Packets dropped: 0
+CE1#
+ping 203.0.113.1 repeat 2
+Type escape sequence to abort.
+Sending 2, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+..
+Success rate is 0 percent (0/2)
+CE1#
+ping 203.0.113.1 source GigabitEthernet2 repeat 2
+Type escape sequence to abort.
+Sending 2, 100-byte ICMP Echos to 203.0.113.1, timeout is 2 seconds:
+Packet sent with a source address of 192.168.1.1 
+!!
+Success rate is 100 percent (2/2), round-trip min/avg/max = 1/1/1 ms
+CE1#

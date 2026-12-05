@@ -1,0 +1,18 @@
+######## 15:23:15 PMTU: SRV の経路のキャッシュ
+$ ip route get 198.51.100.200
+198.51.100.200 via 203.0.113.254 dev ens3 src 203.0.113.1 uid 1000 
+    cache 
+[rc=0]
+$ ip -s route show cache 2>/dev/null | head
+[rc=0]
+######## 上り: H1 → SRV に 1 MiB(SRV は nc で受けて数える)
+$ sudo setsid nohup sh -c 'timeout 40 nc -l -p 9000 | wc -c > /tmp/up.cnt' >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ head -c 1048576 /dev/urandom > /tmp/up.bin; timeout 25 nc -N 203.0.113.1 9000 < /tmp/up.bin; echo rc=$?
+rc=124
+[rc=0]
+$ cat /tmp/up.cnt 2>/dev/null; true
+[rc=0]
+show nat64 statistics | include dropped
+      Packets dropped: 0
+      Packets dropped: 10

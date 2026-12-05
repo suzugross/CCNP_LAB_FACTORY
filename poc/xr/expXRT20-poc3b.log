@@ -1,0 +1,56 @@
+######## A: 分割ヘッダーなし・MSS 調整なし
+$ curl -4 -s -m 15 -T /tmp/up.bin http://203.0.113.1/upload; echo rc=$?
+received 1048576
+rc=0
+[rc=0]
+######## B: 分割ヘッダーあり(既定)・MSS 1160
+terminal length 0
+CE1#
+show nat64 settings | include fragmentation
+   fragmentation header: FALSE
+CE1#
+$ curl -4 -s -m 15 -T /tmp/up.bin http://203.0.113.1/upload; echo rc=$?
+received 1048576
+rc=0
+[rc=0]
+######## C: 分割ヘッダーあり・MSS 1200
+$ curl -4 -s -m 15 -T /tmp/up.bin http://203.0.113.1/upload; echo rc=$?
+rc=28
+[rc=0]
+######## D: 静的 NAT の着信が LAN に出るか
+terminal length 0
+CE1#
+clear ip nat statistics
+CE1#
+$ nc -w 4 198.51.100.200 8480 < /dev/null; echo rc=$?
+rc=1
+[rc=0]
+terminal length 0
+CE1#
+show ip nat statistics | include Hits|drops|Misses
+Hits: 0  Misses: 0
+In-to-out drops: 0  Out-to-in drops: 14
+CE1#
+show ip nat translations
+Pro  Inside global         Inside local          Outside local         Outside global
+tcp  198.51.100.200:8480   192.168.1.10:22       ---                   ---
+tcp  198.51.100.200:4389   192.168.1.10:54764    203.0.113.1:80        203.0.113.1:80
+tcp  198.51.100.200:4390   192.168.1.10:54778    203.0.113.1:80        203.0.113.1:80
+tcp  198.51.100.200:4384   192.168.1.10:53242    203.0.113.1:80        203.0.113.1:80
+tcp  198.51.100.200:4391   192.168.1.10:54780    203.0.113.1:80        203.0.113.1:80
+tcp  198.51.100.200:4388   192.168.1.10:48050    203.0.113.1:80        203.0.113.1:80
+tcp  198.51.100.200:4387   192.168.1.10:46622    203.0.113.1:80        203.0.113.1:80
+tcp  198.51.100.200:4386   192.168.1.10:48796    203.0.113.1:9000      203.0.113.1:9000
+tcp  198.51.100.200:4385   192.168.1.10:52874    203.0.113.1:80        203.0.113.1:80
+Total number of translations: 9
+
+CE1#
+show nat64 statistics | include dropped|MAP-E: [1-9]
+      MAP-E: 3097
+      MAP-E: 2137
+         MAP-E: 2137
+      Packets dropped: 0
+         MAP-E: 3097
+      Packets dropped: 10
+CE1#
+--- CE1-H1
