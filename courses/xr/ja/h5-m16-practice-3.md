@@ -7,7 +7,7 @@
 ## M16 — IPv6 への移行と BGP のオリジン検証
 
 ### 課題 M16-3
-<p class="tolab"><a href="/_learn?id=XRT-19&amp;step=m16t3">ワークスペースで開く</a> — 読み物: <a href="h4-m16-map-t.html#s2-1">2.1 1 つのパケット、引くテーブルなし</a> · <a href="h4-m16-map-t.html#s2-2">2.2 計算</a> · <a href="h4-m16-map-t.html#s3-1">3.1 ボーダー リレー</a></p>
+<p class="tolab"><a href="/_learn?id=XRT-19&amp;step=m16t3">ワークスペースで開く</a> — 読み物: <a href="h4-m16-map-t.html#s2-1">2.1 行きと戻り、引くテーブルなし</a> · <a href="h4-m16-map-t.html#s2-2">2.2 計算</a> · <a href="h4-m16-map-t.html#s3-1">3.1 ボーダー リレー</a></p>
 
 
 XLAT1 を MAP-T ドメインのボーダー リレー(BR)にして、198.51.100.96/28 宛ての IPv4 パケットがカスタマー エッジに届くようにしてください。

@@ -1,0 +1,128 @@
+#!/bin/bash
+# XRT-19 CE6 — MAP-T のカスタマー エッジ(Ubuntu 24.04)。BL-299。学ぶ側は `sudo mapce …` で見るだけ(設定はしない)。
+#   ens3 = 2001:db8:b::30/64(SW2・加入者の区画 B・IPv6 だけ)
+#   名前空間: home(家の PC 192.168.6.10)─ napt(NAPT44= 198.51.100.101 の PSID 3 の 1 区画 1408-1535)─ xlat(Jool 4.2.0-rc3 の CE・ens3)
+#   課題の CE= エンドユーザ プレフィックス 2001:db8:200:2b::/64・MAP アドレス 2001:db8:200:2b:0:c633:6465:3・DMR 2001:db8:4646::/64
+#   ★Jool の --netfilter は入ってくる IPv4 を全部見るので、管理 IF(ens2)のある既定の名前空間に置かない。
+#   ★起動のたびに組み直す(systemd の ccnp-mapce.service が `mapce up`)。Jool のビルドは初回だけ。
+set -e
+export DEBIAN_FRONTEND=noninteractive
+log() { echo "[$(date -Is)] $*"; }
+
+echo "{{ ansible_user }} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-ccnp; chmod 440 /etc/sudoers.d/90-ccnp
+
+log "パッケージ"
+for i in 1 2 3; do
+  apt-get update -qq && apt-get install -y -qq build-essential pkg-config libnl-genl-3-dev libxtables-dev \
+    iptables tcpdump conntrack netcat-openbsd "linux-headers-$(uname -r)" && break
+  sleep 10
+done
+
+log "Jool {{ jool_ver | default('4.2.0-rc3') }}"
+V={{ jool_ver | default('4.2.0-rc3') }}
+cd /usr/local/src
+for i in 1 2 3; do curl -fsSL -o jool.tar.gz "https://github.com/NICMx/Jool/releases/download/v${V}/jool-${V}.tar.gz" && break; sleep 5; done
+tar xzf jool.tar.gz
+cd "jool-${V}"
+# ルートの make は利用者側の道具(jool_mapt ほか)だけ。カーネル モジュールは src/mod で別に作る
+./configure > /var/log/jool-build.log 2>&1
+make >> /var/log/jool-build.log 2>&1
+make install >> /var/log/jool-build.log 2>&1
+make -C src/mod >> /var/log/jool-build.log 2>&1
+make -C src/mod install >> /var/log/jool-build.log 2>&1
+depmod -a
+
+log "mapce"
+cat > /usr/local/bin/mapce <<'MAPCE'
+#!/bin/bash
+# CE6 の MAP-T のカスタマー エッジを組む・見る道具(XRT-19・BL-299)。sudo で使う。
+#   show   この CE の値(エンドユーザ プレフィックス・MAP アドレス・共有アドレスとポート・DMR)
+#   count  ens3 に届いた IPv6 パケットの数(宛先ごと)   clear  その数を 0 に
+#   pc <コマンド>    家の PC(192.168.6.10)でコマンドを動かす。例: sudo mapce pc nc -v 10.0.101.2 22
+#   wan <コマンド>   IPv6 の側(ens3 のある名前空間)でコマンドを動かす。例: sudo mapce wan ping -c 3 2001:db8:b::1
+#   napt   NAPT44 の表          up / down   組む・外す(起動時に systemd が up を流す)
+EUP=2001:db8:200:2b::/64
+MAPADDR=2001:db8:200:2b:0:c633:6465:3
+BMR6=2001:db8:200::/57 BMR4=198.51.100.96/28 EA=7 A=6
+DMR=2001:db8:4646::/64
+ADDR4=198.51.100.101 PORTS=1408-1535
+PAGEMAP=2001:db8:100:1f:0:c633:6421:f PAGE6=2001:db8:100::/56
+X() { ip netns exec "$@"; }
+[ "$(id -u)" = 0 ] || { echo "use sudo: sudo mapce $*"; exit 1; }
+cnt() { X xlat ip6tables -t raw -A MAPCOUNT "$@"; }
+case "$1" in
+up)
+  ip netns list | grep -qw xlat && exit 0
+  modprobe jool_mapt
+  for n in home napt xlat; do ip netns add $n; X $n ip link set lo up; done
+  ip link add h0 netns home type veth peer name n0 netns napt
+  X home ip addr add 192.168.6.10/24 dev h0; X home ip link set h0 up; X home ip route add default via 192.168.6.1
+  X napt ip addr add 192.168.6.1/24 dev n0; X napt ip link set n0 up
+  ip link add to_global netns napt type veth peer name to_napt netns xlat
+  X napt ip addr add 10.0.0.2/24 dev to_global; X napt ip link set to_global up; X napt ip route add default via 10.0.0.1
+  X napt ip route add blackhole $BMR4
+  X xlat ip addr add 10.0.0.1/24 dev to_napt; X xlat ip link set to_napt up
+  ip link set ens3 netns xlat
+  X xlat sysctl -qw net.ipv6.conf.ens3.accept_ra=0
+  X xlat ip -6 addr add 2001:db8:b::30/64 dev ens3 nodad; X xlat ip link set ens3 up
+  X xlat ip -6 route add default via 2001:db8:b::1
+  # 区画の他の CE 宛ては捨てる(戻すと BR との間で hop limit まで回る)。自分の /64 は Jool が経路より先に取る
+  X xlat ip -6 route add blackhole $BMR6; X xlat ip -6 route add blackhole $PAGE6
+  X xlat ip route add $ADDR4/32 via 10.0.0.2
+  for n in napt xlat; do X $n sysctl -qw net.ipv4.conf.all.forwarding=1; done
+  X xlat sysctl -qw net.ipv6.conf.all.forwarding=1
+  for p in tcp udp; do
+    X napt iptables -t nat -A POSTROUTING -s 192.168.6.0/24 -o to_global -p $p -j SNAT --to-source $ADDR4:$PORTS
+  done
+  # 数える(raw= Jool より先に見る。数えるだけで止めない)。TCP は SYN だけ(閉じ損ねた接続の FIN の再送を接続の試みと数えない・E2E で実発)
+  X xlat ip6tables -t raw -N MAPCOUNT
+  X xlat ip6tables -t raw -A PREROUTING -i ens3 -j MAPCOUNT
+  cnt -d $MAPADDR -p tcp --syn -m comment --comment "TCP SYN to $MAPADDR (this CE)" -j RETURN
+  cnt -d $MAPADDR -p udp -m comment --comment "UDP to $MAPADDR (this CE)" -j RETURN
+  cnt -d $MAPADDR -m comment --comment "other packets to $MAPADDR (this CE)" -j RETURN
+  cnt -d $BMR6 -m comment --comment "the rest of $BMR6 (other customer edges)" -j RETURN
+  cnt -d $PAGEMAP -p tcp --syn -m comment --comment "TCP SYN to $PAGEMAP (the CE of the reading)" -j RETURN
+  cnt -d $PAGE6 -m comment --comment "the rest of $PAGE6" -j RETURN
+  X xlat jool_mapt instance add CE --netfilter --dmr $DMR
+  X xlat jool_mapt -i CE global update end-user-ipv6-prefix $EUP
+  X xlat jool_mapt -i CE global update bmr $BMR6 $BMR4 $EA $A
+  X xlat jool_mapt -i CE global update map-t-type CE
+  ;;
+down)
+  X xlat jool_mapt instance remove CE 2>/dev/null
+  X xlat ip link set ens3 netns 1 2>/dev/null
+  for n in home napt xlat; do ip netns del $n 2>/dev/null; done
+  ;;
+show)
+  echo "End-user IPv6 prefix   $EUP"
+  echo "MAP address            $MAPADDR"
+  echo "Shared IPv4 address    $ADDR4 (NAPT44 ports $PORTS)"
+  echo "Default mapping rule   $DMR"
+  echo "PC in the home         192.168.6.10 (gateway 192.168.6.1)"
+  ;;
+count) X xlat ip6tables -t raw -L MAPCOUNT -v -n -x | awk 'NR>2 { c=$0; sub(/^.*\/\* /,"",c); sub(/ \*\/.*$/,"",c); printf "%8d  %s\n", $1, c }' ;;
+clear) X xlat ip6tables -t raw -Z MAPCOUNT && echo cleared ;;
+pc) shift; exec ip netns exec home "$@" ;;
+wan) shift; exec ip netns exec xlat "$@" ;;
+napt) X napt conntrack -L 2>/dev/null ;;
+*) sed -n '2,8p' "$0" ;;
+esac
+MAPCE
+chmod 755 /usr/local/bin/mapce
+
+cat > /etc/systemd/system/ccnp-mapce.service <<'UNIT'
+[Unit]
+Description=XRT-19 CE6 MAP-T customer edge (namespaces, NAPT44, Jool)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/mapce up
+ExecStop=/usr/local/bin/mapce down
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now ccnp-mapce.service
+log "完了"

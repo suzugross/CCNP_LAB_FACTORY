@@ -1,0 +1,45 @@
+#!/bin/bash
+# _POC-XRMAPT SRVCE — MAP-T の CE(Ubuntu 24.04)。BL-299 の PoC。
+#   ens3 = 2001:db8:b::30/64(XLAT1 Gi1 の先・IPv6 だけ)
+#   道具= Jool 4.2.0-rc3(MAP-T。ソースから DKMS ではなく make で入れる)・iptables(NAPT44)・tcpdump・conntrack・curl・netcat
+#   家の PC(netns home)・NAPT(netns napt)・Jool の設定は PoC の段で行う(ここは入れるだけ)。
+set -e
+export DEBIAN_FRONTEND=noninteractive
+log() { echo "[$(date -Is)] $*"; }
+
+log "盤面の NIC と経路"
+cat > /etc/netplan/61-ccnp-inband.yaml <<'NP'
+network:
+  version: 2
+  ethernets:
+    ens3:
+      accept-ra: false
+      addresses: ["2001:db8:b::30/64"]
+      routes:
+        - to: "2001:db8::/32"
+          via: "2001:db8:b::1"
+NP
+chmod 600 /etc/netplan/61-ccnp-inband.yaml
+netplan apply
+
+log "パッケージ"
+for i in 1 2 3; do
+  apt-get update -qq && apt-get install -y -qq build-essential pkg-config libnl-genl-3-dev libxtables-dev \
+    iptables tcpdump conntrack curl netcat-openbsd "linux-headers-$(uname -r)" && break
+  sleep 10
+done
+
+log "Jool {{ jool_ver | default('4.2.0-rc3') }}"
+V={{ jool_ver | default('4.2.0-rc3') }}
+cd /usr/local/src
+for i in 1 2 3; do curl -fsSL -o jool.tar.gz "https://github.com/NICMx/Jool/releases/download/v${V}/jool-${V}.tar.gz" && break; sleep 5; done
+tar xzf jool.tar.gz
+cd "jool-${V}"
+# ルートの make は利用者側の道具(jool_mapt ほか)だけ。カーネル モジュールは src/mod で別に作る
+./configure > /var/log/jool-build.log 2>&1
+make >> /var/log/jool-build.log 2>&1
+make install >> /var/log/jool-build.log 2>&1
+make -C src/mod >> /var/log/jool-build.log 2>&1
+make -C src/mod install >> /var/log/jool-build.log 2>&1
+depmod -a
+log "完了"

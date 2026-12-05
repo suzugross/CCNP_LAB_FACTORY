@@ -3247,3 +3247,56 @@ h7-m16-practice-4(M16-4〜6)→ h7a-m16-summary → h8-m16-appendix(食い違い
 - ① IOS XE の ROV の既定= 本文は「既定で Invalid を最良経路にしない」(両文書の本文の記述と実機が一致)、付録に両文書の自己矛盾を注記。
 - ② NAT64 の変換の対象= h2 の注と付録の中立の注記のまま。正誤・採点・紙面に使わない。
 - 続く作業= 素振り台(BL-295・完了= CLI-DRILL-LIVE §5.15)・紙面(BL-296・完了= SP-PAPER §5)。
+
+### 34.10 MAP-T を往復とも実機で通す PoC(BL-299・2026-12-05)
+
+§34.3 #7 で CE の役が立たなかった(IOL は設定を受けて何も変換しない)ため、h4 §2.1 の行きと CE の段は RFC の規則から求めた値だった(BL-298)。
+Linux を CE にして往復を実機で通した。
+
+- 盤面= `problems/_POC-XRMAPT`(XLAT1= Catalyst 8000V 17.15.1a の BR・X1= IOL 17.15・SRVCE= Ubuntu 24.04.1/カーネル 6.8.0-45)。PE1 は省き X1 を BR に直結。
+  値は XRT-19・h4 と同じ(BMR 2001:db8:100::/56 ↔ 198.51.100.32/28・共有比 16・DMR 2001:db8:46::/64・CE は 198.51.100.33 の PSID 15 = エンドユーザ プレフィックス 2001:db8:100:1f::/64)。
+- CE= **Jool 4.2.0-rc3**(2025-09-11。MAP-T の入った最初の版で、まだリリース候補。版の内部表記は 4.1.255.5)。ソースから `./configure; make; make install`(利用者側の道具)＋`make -C src/mod; make -C src/mod install`(カーネル モジュール)。
+  Jool は変換だけで、NAPT44 は別(公式の手順どおり netns を分ける。CE の変換は PREROUTING、NAPT は POSTROUTING で、順を守るため)。
+  この PoC の形= netns home(家の PC 192.168.0.10)─ netns napt(iptables の SNAT `198.51.100.33:1984-2047`)─ netns xlat(Jool の CE・ens3 2001:db8:b::30)。
+  ★Jool の `--netfilter` は入ってくる IPv4 を全部見に行くので、管理 IF のある既定の netns に置かない(xlat を別にした)。BMR の第 4 引数は a(PSID offset)= 6(8000V の Port-offset-bits と同じ)。
+- 手順= `poc/xr/mapt_poc.sh`(a・br・ce・rt・rt4・bad・brchk・rt2000)・`poc/xr/mapt_ce.sh`(CE の組み立て)・`poc/xr/mapt_craft.py`(Jool を通さない SYN)。記録= `poc/xr/expMAPT-<段>.log`・`.pcap`(try2/try3 は取り直す前の控え)。
+
+| # | 論点 | 結果 | 記録 |
+|---|---|---|---|
+| 1 | 往復が通るか | 通る。家の PC から X1 の 22 番へ TCP を開き、SSH のバナー `SSH-2.0-Cisco-1.25` が家まで届く。X1 の TCP の表に `10.0.101.2.22 ← 198.51.100.33.<ポート> ESTAB`・NAPT の表に `192.168.0.10:50000 ↔ 198.51.100.33:<ポート>` | rt・rt4 |
+| 2 | 1 本の接続を 4 か所で(NAPT を 2000 に固定) | 家 `192.168.0.10.50000 > 10.0.101.2.22` → NAPT の後 `198.51.100.33.2000 > 10.0.101.2.22` → IPv6 の区画 `2001:db8:100:1f:0:c633:6421:f.2000 > 2001:db8:46:0:a:65:200:0.22` → X1 の線 `198.51.100.33.2000 > 10.0.101.2.22`。戻りはその逆(家に `10.0.101.2.22 > 192.168.0.10.50000`)。**h4 の手計算(MAP アドレス・DMR に埋めた X1)と一致**。ポートは CE の変換・BR の変換で変わらない(NAPT だけが変える)= §34.3 で「測っていない」とした点も実測になった | rt2000 |
+| 3 | BR は表を持たないか | 接続を開いたまま `show nat64 translations` = `Total number of translations: 0`。数は `show nat64 statistics` の MAP-T の行だけが増える | rt・rt2000 |
+| 4 | 戻りの形 | X1 のパケットは DF なし → BR の IPv6 には Fragment Header(offset 0・M なし)が付く(§34.3 #5・NAT64 と同じ挙動)。Jool の CE はこれを受けて変換する | rt・rt2000 |
+| 5 | hop limit / TTL | 行き: 家 64 → NAPT の後 63 → IPv6 62 → X1 の線 61。戻り: X1 255 → IPv6 254 → NAPT の前 253 → 家 252(変換するたびに 1 減る) | rt2000 |
+| 6 | NAPT44 が範囲の外のポートを使う(5000= PSID 14)| **CE の Jool が自分で止める**: `JSTAT_MAPT_PSID` が 1 増え(説明「NAPT の設定と CE の設定の食い違い」)、変換されなかった IPv4 は netns xlat に IPv4 の経路が無いので家へ ICMP net unreachable。IPv6 の区画には何も出ない。RFC 7599 §8.1 は NAPT44 の出力が BMR の範囲に収まることを MUST とする(CE が落とすかの規定は無い= Jool の作り) | bad・try2-bad |
+| 7 | BR の送信元ポートの検査(RFC 7599 §8.3)| CE を通さず scapy で組んだ SYN(送信元= CE の MAP アドレス): 2000(PSID 15)は変換されて X1 へ(X1 は SYN-ACK)。5000(PSID 14)と 1000(0〜1023)は BR が落とす= Gi1 の `Packets dropped: 2`・`show platform hardware qfp active statistics drop` の `Nat64v6tov4` が 2 増え・送信元へ ICMPv6 Destination Unreachable **code 5**(Source address failed ingress/egress policy)を返す。§8.3 の「落として数える(MUST)・code 5 を返す(SHOULD)」と一致 | brchk |
+| 8 | X1(IOL)の HTTP | `ip http server` は LISTEN を出すが、素の IPv4(XLAT1 から telnet 80)でも接続を拒む(MAP-T と無関係)→ 宛先は SSH の 22 番にした。80 番の 1 回目の記録(RST が往復した)は rt80 | rt80 |
+
+- 道具の罠: ① tcpdump の出力を /tmp に同じ名前で取り直すと、前の回のファイル(持ち主 tcpdump)が上書きされずに残った(Ubuntu の既定 fs.protected_regular = 2 のためと見られる。原因は詰めていない)→ 先に消す。
+  ② 表示の絞り込みで `0x0000` を消すと、Fragment Header の ID(`0x0000…`)を持つ BR からの戻りの行も消える → 一時「戻りが捕れていない」と取り違えた。16 進ダンプの行(行頭の空白＋`0x0000:`)だけを消す。捕獲そのもの(CE の中・CML のリンク)はどちらも正常。
+- ユーザ判断待ち(反映の形): ① h4 §2.1 の図を実測の値へ(凡例の「RFC の規則で求めた値」を外す・X1 の 80 番を 22 番へ・出典の「CE の役は確かめていない」を書き換え・#6/#7 をどこまで本文に入れるか)
+  ② XRT-19 の CE6(IOL・数えるだけ)を Linux の CE に替えるか(課題 M16-3 の確かめを「往復が通る」に。学習中のラボなので替えるならユーザが XRT-19 を終えた後) ③ PoC 盤面の撤収。
+- 出典: RFC 7599 §8.1〜8.4(CE と BR の転送・検査)・RFC 4443 §3.1(code 5)。Jool の文書「MAP-T」「MAP-T Run」(nicmx.github.io/Jool・jool.mx)と 4.2.0-rc3 のソース(`src/usr/argp/wargp.c` の mapping rule の引数・`src/common/types.h` の a)。2026-12 に読んだ。
+
+#### 34.10.1 MAP-E も同じ盤面で(2026-12-05・ユーザ「MAP-E はどうですか」)
+
+- 8000V 17.15.1a の CLI に `nat64 settings map-e { br | ce }`・`nat64 map-e domain`(`border-relay-address`・`basic-mapping-rule`・`mode`)・`show nat64 map-e` がある。
+  ★ガイド(「Mapping of Address and Port Using Encapsulation」)が説明するのは CE の役(17.2.1 から)だけで、**BR の役は文書に無い**。
+- 試した形= XLAT1 の MAP-T の domain を外し、`nat64 settings map-e br`＋domain 1(`border-relay-address 2001:db8:4e::1`・BMR は MAP-T と同じ)。CE= SRVCE の netns xlat に
+  ip6tnl(`mode ipip6 local <MAP アドレス> remote 2001:db8:4e::1 encaplimit none`)と MAP アドレスの /128・10.0.101.0/24 をトンネルへ(Jool は外す。NAPT44 はそのまま)。手順= `poc/xr/mape_ce.sh`・`mape_craft.py`。記録= `expMAPE-e1〜e3.log`。
+
+| # | 論点 | 結果 |
+|---|---|---|
+| 1 | BR の設定 | 受け付ける。`show nat64 map-e domain 1` が MAP-T と同じ形(共有比・連続ポート・各ビット数)。IPv4 の /28 と BR アドレスの /128 を NVI0 へ向ける静的経路を自分で入れる。`show nat64 settings` に `map-e type: BR` |
+| 2 | 往復 | 通る(家 → X1:22 の SSH のバナーが家へ)。CE → BR は `2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1` の IPIP(next-header 4)。BR は表 0 のまま。`show nat64 statistics` の MAP-E の行が増える |
+| 3 | IPv4 のヘッダー | X1 に届いた IPv4 は、CE が包んだものと ID・DF・TTL まで同じ(BR はデカプセル化して TTL を減らさずに出した)。戻りは BR が X1 の IPv4(TTL 255→254)を包み、外側の IPv6 に Fragment Header(X1 の DF なし= MAP-T・NAT64 と同じ) |
+| 4 | BR の送信元の検査(RFC 7597 §8.1 は CE と BR に MUST= 範囲外は黙って捨てて数える)| **しない**。MAP アドレス(PSID 15)から包んだ送信元ポート 5000(PSID 14)と 1000 の SYN は X1 に届いた(X1 の表に SYNRCVD)。1000 への答えは BR が IPv4→IPv6 で落とし(qfp の `Nat64v4tov6` が 2)、5000 への答えは PSID 14 の CE(`…:1e:…:e`)へ包まれた |
+
+- 扱い: BR の役は文書に無く、RFC の MUST も満たさないので、**教材の正誤・採点の根拠にしない**(「この仮想機の未文書の役ではこう動いた」の注記どまり)。MAP-E の CE の役(文書あり)は 8000V がもう 1 台要るので未実施。
+- Linux の CE は MAP-E なら Jool が要らない(ip6tnl と iptables の SNAT だけ。OpenWrt の map パッケージと同じ考え方)。
+
+#### 34.10.2 XRT-19 v3(CE6 を Linux の CE に)
+
+2026-12-05 ユーザ「全部お願いします」→ 複製 `problems/_E2E-XRT19L` で作り E2E 通過(課題ごと 100・最終 104/104)。ユーザが XRT-19 を学習中(次が M16-3)のため、
+差し替えは解き終えた後。設計・E2E で分かったこと(XLAT1 に 10.0.101.0/24 の経路が無い・XRd が 40 バイトの TCP のチェックサムを壊す)・差し替えの手順=
+[XRT19-LINUX-CE.design.md](XRT19-LINUX-CE.design.md)。

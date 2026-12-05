@@ -1,7 +1,7 @@
 # M16 — Sharing addresses without a table: MAP-T, MAP-E and DS-Lite
 
-This page lets several customers share one IPv4 address without a table of flows in the provider's network. It follows one packet
-through a MAP-T border relay, does the address arithmetic by hand, and compares MAP-T with its two relatives, MAP-E and DS-Lite.
+This page lets several customers share one IPv4 address without a table of flows in the provider's network. It follows one connection
+out and back through a MAP-T domain, does the address arithmetic by hand, and compares MAP-T with its two relatives, MAP-E and DS-Lite.
 
 It is part of 2.7 of the blueprint, and Task M16-3 uses it. CGN is on [Running out of addresses](h0-m16-cgn.html), and NAT64 with
 DNS64 is on [From an IPv6-only side to IPv4](h2-m16-nat64.html).
@@ -10,8 +10,9 @@ DNS64 is on [From an IPv6-only side to IPv4](h2-m16-nat64.html).
 
 ### 1.1 The problem: the table at the center
 
-Access segment B carries only IPv6. The customers on it still want to reach IPv4, and the provider has 16 public addresses left for
-them: 198.51.100.32/28. There are more than 16 customers.
+Access segment B carries only IPv6, because an IPv4 address for every customer as well would take addresses that the provider no
+longer has. The customers still want to reach IPv4, so IPv4 becomes a service carried across the IPv6 access. The provider has 16
+public addresses left for it, 198.51.100.32/28, and there are more than 16 customers.
 
 :::topo
 nodes:
@@ -58,49 +59,103 @@ the bookkeeping came along.
 This is MAP, Mapping of Address and Port. MAP-T translates the packet and MAP-E encapsulates it. DS-Lite solves the same problem
 the other way: it keeps the table at the center and simplifies the customer.
 
+Both kinds are in Japanese homes. JPIX's v6プラス (v6 Plus) carries IPv4 over the IPv6 IPoE access of FLET'S with MAP-E. The home
+router does the NAPT, and the address and ports it uses are set automatically by the MAP-E rule. A router maker's technical notes say that
+applications that need particular port numbers do not work, and its example lists the usable ports in 15 separate ranges, 4096
+apart. Internet Multifeed's transix uses DS-Lite: the NAPT is done in transix's network, and a user gets 1024 ports as standard.
+
 ## 2. How it works
 
 The example on this page is one MAP-T domain with one rule: the IPv4 prefix 198.51.100.32/28 and the IPv6 prefix 2001:db8:100::/56
 belong together, and 16 customers share each IPv4 address.
 
-### 2.1 One packet, and nothing to look up
+Many addresses appear on the way, and they come from four places: the devices themselves, the configuration of the rule, arithmetic
+with the rule, and the wiring of this board.
 
-X1 opens a TCP connection from 10.0.101.2 to 198.51.100.33, port 2000. The customer edge that owns port 2000 of that address is on
-CE6. The figure follows the first packet.
+| Address | Where it comes from | What it is |
+|---|---|---|
+| 10.0.101.2 | X1's own address | A host on the IPv4 side, outside the domain |
+| 192.168.0.10 | The own address of a PC in a home | Private. It never leaves the home |
+| 198.51.100.32/28 | Configured: the rule (BMR) | The 16 shared addresses |
+| 2001:db8:100::/56 | Configured: the rule (BMR) | What every end-user prefix of the domain begins with |
+| 2001:db8:46::/64 | Configured: the default mapping rule (DMR) | Where IPv4 addresses outside the domain are written |
+| 2001:db8:100:1f::/64 | Delegated to the customer edge (section 2.3). The border relay computes it | The customer edge's end-user prefix. Its last 8 bits say 198.51.100.33 and port set 15 |
+| 2001:db8:100:1f:0:c633:6421:f | Computed from the end-user prefix | The customer edge's MAP address: the IPv6 side of its MAP-T packets |
+| 2001:db8:46:0:a:65:200:0 | Computed: 10.0.101.2 behind the DMR prefix | X1 as seen from the IPv6 side |
+| 2001:db8:b::30 | This board: CE6's own address | The next hop for the whole /56 (section 3.2) |
+| 198.51.100.32/27 | This board: a static route on XLAT1 | The covering prefix that brings the packets to XLAT1 (section 3.2) |
+
+The last two rows belong to this board, where CE6 stands in for every customer edge. They appear only in section 3.
+
+### 2.1 Out and back, with nothing to look up
+
+A PC in a home behind a customer edge opens a TCP connection to X1, port 22. This customer edge owns port set 15 of 198.51.100.33.
+The first figure follows the first packet out.
 
 :::walk
-legend: "From X1 to the customer edge. Orange: the addresses that the border relay wrote. The translation rewrites the addresses, and not the ports."
+legend: "Out, from the home to X1. Orange: written on the way. Purple, dashed: only inside a device. Blue-gray: configured in the rule."
 rows:
-  - {node: X1, kind: host, say: ["~Opens a TCP connection to 198.51.100.33, port 2000"]}
-  - {wire: "[[IPv4 10.0.101.2 → 198.51.100.33]] [[TCP 40450 → 2000]]"}
-  - {node: PE1, say: ["~Ordinary IPv4 forwarding: 198.51.100.32/27 came from XLAT1"]}
-  - {wire: "[[IPv4 10.0.101.2 → 198.51.100.33]] [[TCP 40450 → 2000]]"}
+  - {node: PC, kind: host, say: ["~In the home. Opens a TCP connection to X1, port 22"]}
+  - {wire: "[[IPv4 192.168.0.10 → 10.0.101.2]] [[TCP 50000 → 22]]"}
+  - panel: CE
+    sub: customer edge
+    items:
+      - say: ["**NAPT44**  a source port from its own set: 1984–2047, 3008–3071, …", "[[~IPv4 198.51.100.33 → 10.0.101.2]] [[~TCP 2000 → 22]]"]
+      - say: ["**Translate to IPv6**  the source is its own MAP address, and X1 is written behind the DMR prefix"]
+  - wire:
+      - "[[!IPv6 2001:db8:100:1f:0:c633:6421:f]] _source"
+      - "[[!→ 2001:db8:46:0:a:65:200:0]] [[TCP 2000 → 22]]"
   - panel: XLAT1
     sub: border relay
     items:
-      - say: ["**Which rule?**  198.51.100.33 is inside 198.51.100.32/28"]
-      - say: ["**Compute the destination**  address .33 and port 2000 → 2001:db8:100:1f::/64", "~Section 2.2. Nothing is looked up per flow"]
-      - say: ["**Compute the source**  10.0.101.2, written behind 2001:db8:46::/64"]
-      - say: ["**Forward as IPv6**  2001:db8:100::/56 → 2001:db8:b::30 (CE6)"]
+      - say: ["**Check the source**  port 2000 is in the port set of the source address", "~The last 4 bits of 1f are PSID 15. A port outside the set is dropped, counted, and answered with an ICMPv6 error"]
+      - say: ["**Translate to IPv4**  198.51.100.33 comes out of the source, 10.0.101.2 out of the destination"]
+  - {wire: "[[!IPv4 198.51.100.33 → 10.0.101.2]] [[TCP 2000 → 22]] _via PE1"}
+  - {node: X1, kind: host, say: ["~Sees 198.51.100.33, port 2000"]}
+:::
+
+The answer comes back the same way. The border relay has no entry for this connection, and does not need one.
+
+:::walk
+legend: "Back, from X1 to the home. Orange: written on the way. Blue-gray: configured in the rule."
+rows:
+  - {node: X1, kind: host, say: ["~Answers 198.51.100.33, port 2000"]}
+  - {wire: "[[IPv4 10.0.101.2 → 198.51.100.33]] [[TCP 22 → 2000]] _via PE1"}
+  - panel: XLAT1
+    sub: border relay
+    items:
+      - say: ["**Which rule?**  198.51.100.33 is inside the rule's IPv4 prefix", "[[=198.51.100.32/28]]"]
+      - say: ["**Compute the destination**  from the address and the port (section 2.2)", "[[=2001:db8:100::/56]] ~the rule's IPv6 prefix", "[[!1f]] ~EA bits: 0001, the suffix of .33, and 1111, the PSID of port 2000", "[[!0:c633:6421:f]] ~interface ID: 0, then 198.51.100.33, then the PSID"]
+      - say: ["**Compute the source**  10.0.101.2 written behind the DMR prefix", "[[=2001:db8:46::/64]]"]
   - wire:
       - "[[!IPv6 2001:db8:46:0:a:65:200:0]] _source"
-      - "[[!→ 2001:db8:100:1f:0:c633:6421:f]] [[TCP 40450 → 2000]]"
-  - {node: CE6, kind: host, say: ["~The customer edge for port 2000. On this board it only counts the packet"]}
+      - "[[!→ 2001:db8:100:1f:0:c633:6421:f]] [[TCP 22 → 2000]]"
+  - panel: CE
+    sub: customer edge
+    items:
+      - say: ["**Accept**  port 2000 is in its own set. A port outside it is dropped and counted"]
+      - say: ["**Translate to IPv4, then NAPT44**  its table gives back 192.168.0.10, port 50000"]
+  - {wire: "[[!IPv4 10.0.101.2 → 192.168.0.10]] [[!TCP 22 → 50000]]"}
+  - {node: PC, kind: host, say: ["~Gets its answer"]}
   - aside: "The same address, port 1088"
     say: ["~→ 2001:db8:100:11:0:c633:6421:1, in the prefix of a different customer edge"]
 :::
 
-On the subscriber link, the packet looks like this.
+The only table on the way is the one in the customer edge, for one household. The border relay worked out both directions from the
+rule. On the way back, the destination address and port were the whole question. While the connection was open,
+`show nat64 translations` on the border relay listed nothing, which is exactly what it has to remember.
+
+On the subscriber link, the first packet of the answer looks like this.
 
 ```console
-12:52:34.734408 IP6 2001:db8:46:0:a:65:200:0 > 2001:db8:100:1f:0:c633:6421:f: frag (0|32) 40450 > 2000: Flags [S], seq 2357246848, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
+13:20:00.384275 IP6 2001:db8:46:0:a:65:200:0 > 2001:db8:100:1f:0:c633:6421:f: frag (0|36) 22 > 2000: Flags [S.], seq 51717828, ack 1527421092, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
 ```
 
 - **Both addresses are computed.** Neither existed in the packet that X1 sent, and neither was assigned to XLAT1.
-- **The ports are those of the connection.** X1 connected to port 2000, and 2000 is still the destination port here. A stateless
+- **The ports are those of the connection.** X1 answers from port 22 to port 2000, and both are unchanged here. A stateless
   translation rewrites the addresses; the border relay reads the port and leaves it alone.
-- **`frag (0|32)` is an IPv6 Fragment Header, not a piece.** Its offset is 0 and it covers 32 bytes: a TCP header of 20 bytes and
-  12 bytes of options, which is the whole segment. The header adds 8 bytes to the packet.
+- **`frag (0|36)` is an IPv6 Fragment Header, not a piece.** Its offset is 0 and it covers 36 bytes: a TCP header of 20 bytes and
+  16 bytes of options, which is the whole segment. The header adds 8 bytes to the packet.
 
 Because nothing is remembered, any border relay with the same rule gives the same answer, and the return packet may use another
 one. There is no table to fall out of step with, since there is no table.
@@ -157,9 +212,10 @@ last 8 bits of the /64.
 | 198.51.100.33, port 5000 | `0001` `1110` | 1e | 2001:db8:100:1e::/64 | 2001:db8:100:1e:0:c633:6421:e |
 | 198.51.100.33, port 1088 | `0001` `0001` | 11 | 2001:db8:100:11::/64 | 2001:db8:100:11:0:c633:6421:1 |
 
-The three packets on the link carried exactly these destinations (excerpt).
+The three packets on the link carried exactly these destinations.
 
 ```console
+12:52:34.734408 IP6 2001:db8:46:0:a:65:200:0 > 2001:db8:100:1f:0:c633:6421:f: frag (0|32) 40450 > 2000: Flags [S], seq 2357246848, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
 12:52:36.741379 IP6 2001:db8:46:0:a:65:200:0 > 2001:db8:100:1e:0:c633:6421:e: frag (0|32) 44547 > 5000: Flags [S], seq 4256831238, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
 12:52:38.862471 IP6 2001:db8:46:0:a:65:200:0 > 2001:db8:100:11:0:c633:6421:1: frag (0|32) 39940 > 1088: Flags [S], seq 2498696112, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
 ```
@@ -212,7 +268,8 @@ MAP-T is preferred where encapsulation overhead or the operation of the IPv6 net
 out MAP-E. MAP-E keeps the IPv4 header whole, and MAP-T is not lossless: a combination of the DF and MF flags is lost across the
 two translations.
 
-The customer edge works the same way in both. It is documented in the RFCs as follows.
+The customer edge works the same way in both. It is documented in the RFCs as follows, and the figures of section 2.1 follow the
+same steps.
 
 1. **NAPT44 first.** A packet from the home is translated to the shared address, with a source port inside the CE's port set.
 2. **Then MAP-T translates, or MAP-E encapsulates.** The IPv6 source is the CE's MAP address from section 2.2. For MAP-T the destination is
@@ -221,8 +278,8 @@ The customer edge works the same way in both. It is documented in the RFCs as fo
    set, and counts it. A MAP-E CE drops a packet whose inner IPv4 destination is not its own.
 
 The BR checks the other direction: the port set that belongs to the IPv6 source address of a packet must contain the packet's
-source port. Otherwise the packet is dropped and counted. The return packet of the example carries the two addresses of
-section 2.1, swapped.
+source port. Otherwise the packet is dropped and counted. In the figure of the way out in section 2.1, it is the first step of the border
+relay.
 
 The bindings of NAPT44 live in the CE, one table for one household. The state did not vanish. It moved to where there is only one
 customer to remember.
@@ -256,11 +313,11 @@ after encapsulation.
 
 ### 3.1 The border relay
 
-Seven parts of the configuration act on the packet, in this order. The figure shows the same packet as section 2.1. Put the pointer on a
+Seven parts of the configuration act on the packet, in this order. The figure follows the first of the three packets in section 2.2. Put the pointer on a
 blue number (on a phone, tap it) to see its lines. ① and ⑦ are the routes in section 3.2; NAT64 already put ② on the interfaces.
 
 :::walk
-legend: "The packet of section 2.1 through XLAT1. Orange: written here. Blue numbers: the configuration lines."
+legend: "X1's packet to port 2000 of 198.51.100.33 (section 2.2), through XLAT1. Orange: written here. Blue numbers: the configuration lines."
 rows:
   - {wire: "[[IPv4 10.0.101.2 → 198.51.100.33]] [[TCP 40450 → 2000]] _from PE1"}
   - panel: XLAT1
@@ -373,7 +430,8 @@ Routing entry for 198.51.100.32/28
 ```
 
 You do not write this route. What you do write is the way for packets to reach XLAT1, and the way to send the computed packets to
-the subscribers. Both were on the board before the rule.
+the subscribers. Both were on the board before the rule. On this board CE6 stands in for all 256 customer edges, so the whole
+/56 points to CE6's address, 2001:db8:b::30.
 
 :::config XLAT1 — attract the packets, and send on the translated ones
 ip route 198.51.100.32 255.255.255.224 Null0              ## ① A covering /27, shorter than the rule's /28
@@ -494,23 +552,34 @@ this page.
 <p class="tolab"><a href="/_learn?id=XRT-19&amp;step=m16t3">Open Task M16-3 in the workspace</a> — <a href="h5-m16-practice-3.html">The task</a></p>
 
 :::note
-The packets of sections 2.1 and 2.2 were captured on a second board with the same versions, prefixes and X1 address, but a different layout: one access
+The packets of section 2.1 were captured on a third board, made for it: the border relay and X1 of the same versions, the same rule and X1
+address, X1 connected directly to the border relay (no PE1), and a customer edge on Ubuntu 24.04 with Jool 4.2.0-rc3, a release candidate and
+the first version with MAP-T. Jool only translates; the NAPT44 was iptables in a separate network namespace, and a third namespace was the PC.
+X1 (IOL 17.15) refused connections to its HTTP server even over plain IPv4, so the PC connected to port 22 (SSH). The NAPT44 was given only
+port 2000, so that sections 2.1 and 2.2 use the same port; with the range 1984–2047 it chose ports such as 1994, 2003 and 2040. The ports did not
+change across the customer edge's translation or the border relay's; only the NAPT44 changed them. Packets sent from the customer edge's MAP
+address without Jool, with source ports 5000 (PSID 14) and 1000, were dropped by the border relay, counted in `Packets dropped` of the interface,
+and answered with ICMPv6 Destination Unreachable, code 5 (source address failed ingress/egress policy). Jool itself did not translate a packet
+from its NAPT44 whose port was outside its set. The customer edge's check of the destination port was not tried.
+The packets of section 2.2 were captured on a second board with the same versions, prefixes and X1 address, but a different layout: one access
 segment 2001:db8:a::/64, CE6 at 2001:db8:a::30, and one Catalyst 8000V 17.15.1a that was the CGN and the BR at once (IOS XE 17.15 as X1 and
-CE6, IOS XRd 26.1.1 as PE1). In the figure, 2001:db8:b::30 is the value of this unit's board. The IPv4 packets of X1 were not captured, so that
-the ports are the same on both sides, 40450 included, is what RFC 7599 says of a stateless translation and not a measurement. The output of
+CE6, IOS XRd 26.1.1 as PE1). The IPv4 packets of X1 were not captured there. The output of
 sections 3.1 to 3.3 comes from the board of this unit, with the same versions; the output for share ratio 1, the Null0 route and the BGP
 result come from the second board.
 The drop counter in section 2.2 was read after three pings and three TCP SYNs with share ratio 1. The identifiers of the pings were not recorded. The 381
 matches in section 5 were recorded before CE6 had a route for the prefix to Null0.
-CE6 (IOL 17.15) accepted the CE configuration on the second board, and its MAP-T counters stayed at 0 in both directions. The reason was not looked for, so
-the CE role was not verified on the virtual equipment used.
+CE6 (IOL 17.15) accepted the CE configuration on the second board, and its MAP-T counters stayed at 0 in both directions. The reason was not looked for;
+the customer edge of the third board is Linux for that reason.
 The Fragment Header: RFC 7599 refers to RFC 6145, in which a translator should include one when the IPv4 sender does not set DF. RFC 7915, which obsoletes it,
 says it must not for packets that are not fragmented. Measured on the unit's board with NAT64 traffic, the Catalyst 8000V 17.15.1a adds it by default to
 unfragmented packets whose IPv4 packet had DF unset, and `nat64 settings fragmentation header disable` removes it (NAT64 page, section 3.2).
-MAP-T with that setting was not tried.
+The answers of X1 in section 2.1 had DF unset and carried one, and Jool accepted them. MAP-T with that setting was not tried.
 Sources: RFC 7597 (MAP-E; the algorithm, the interface identifier and the examples in appendices A and B), RFC 7599 (MAP-T; translation,
 DMR, ICMP, CE and BR behavior), RFC 6333 (DS-Lite; sections 4.2, 5.3, 5.7, 6.3, 6.5, 6.6, 8.4, 11 and appendices B.1.2 and B.2.2), RFC 7598 (DHCPv6
-options for MAP), RFC 6052 (embedded addresses), RFC 7915 and RFC 6145 (stateless translation). Cisco IOS XE 17.x IP Addressing: NAT Configuration Guide, "Mapping of Address and Port Using Translation"
+options for MAP), RFC 6052 (embedded addresses), RFC 7915 and RFC 6145 (stateless translation), RFC 4443 (ICMPv6, code 5). Cisco IOS XE 17.x IP Addressing: NAT Configuration Guide, "Mapping of Address and Port Using Translation"
 (BR and CE, DMR before BMR, FMR not supported) and "Mapping of Address and Port Using Encapsulation" (MAP-E CE); ASR 9000 CGv6
 Configuration Guide 26.x; data sheets of XRv 9000 and XRd. All read in November 2026.
+v6プラス: Yamaha, "v6プラス対応機能" (technical documents of the RT series, $Date 2026/11/17). transix: Internet Multifeed,
+"IPv4 over IPv6接続「DS-Lite」" and "オプションサービス" on the transix site. Jool: "MAP-T" and "MAP-T Run" in the Jool documentation,
+and the source of 4.2.0-rc3. Read in December 2026.
 :::

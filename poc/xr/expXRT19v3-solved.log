@@ -1,0 +1,67 @@
+######## 14:44:05 M16-2 の負の確認(CE6)
+$ sudo mapce wan ping -c 5 2001:db8:64::cb00:7101
+PING 2001:db8:64::cb00:7101 (2001:db8:64::cb00:7101) 56 data bytes
+
+--- 2001:db8:64::cb00:7101 ping statistics ---
+5 packets transmitted, 0 received, 100% packet loss, time 4110ms
+[rc=1]
+######## M16-3 家の PC から X1 のサーバへ(端末で見える順= 2>&1)
+$ sudo mapce pc sh -c 'timeout 5 nc -v 203.0.113.1 22 < /dev/null 2>&1'
+Connection to 203.0.113.1 22 port [tcp/ssh] succeeded!
+SSH-2.0-Cisco-1.25
+[rc=124]
+######## 開いたまま: X1 と NAPT の表
+$ sudo setsid nohup ip netns exec home timeout 25 nc 203.0.113.1 22 >/dev/null 2>&1 < /dev/null &
+[rc=0]
+terminal length 0
+X1#
+show tcp brief all | include 198.51|TCB
+TCB       Local Address               Foreign Address             (state)
+736285A6E568  203.0.113.1.22             198.51.100.101.1530         LASTACK
+736284BB2588  203.0.113.1.22             198.51.100.101.1505         LASTACK
+736285B39B10  203.0.113.1.22             198.51.100.101.1445         LASTACK
+736285D8DD60  203.0.113.1.22             198.51.100.101.1471         LASTACK
+73627E91F4E0  203.0.113.1.22             198.51.100.101.1481         LASTACK
+73627E923DA0  203.0.113.1.22             198.51.100.101.1480         LASTACK
+736285EABF40  203.0.113.1.22             198.51.100.101.1440         ESTAB
+736285B3A730  203.0.113.1.22             198.51.100.101.1437         LASTACK
+73627E920D20  203.0.113.1.22             198.51.100.101.1432         LASTACK
+X1#
+$ sudo mapce napt
+tcp      6 431993 ESTABLISHED src=192.168.6.10 dst=203.0.113.1 sport=50050 dport=22 src=203.0.113.1 dst=198.51.100.101 sport=22 dport=1440 [ASSURED] mark=0 use=1
+tcp      6 27 LAST_ACK src=192.168.6.10 dst=203.0.113.1 sport=50048 dport=22 src=203.0.113.1 dst=198.51.100.101 sport=22 dport=1530 [ASSURED] mark=0 use=1
+[rc=0]
+######## 5510
+$ sudo mapce clear
+cleared
+[rc=0]
+$ sudo mapce count
+       3  TCP SYN to 2001:db8:200:2b:0:c633:6465:3 (this CE)
+       0  UDP to 2001:db8:200:2b:0:c633:6465:3 (this CE)
+       3  other packets to 2001:db8:200:2b:0:c633:6465:3 (this CE)
+       0  the rest of 2001:db8:200::/57 (other customer edges)
+       0  TCP SYN to 2001:db8:100:1f:0:c633:6421:f (the CE of the reading)
+       0  the rest of 2001:db8:100::/56
+[rc=0]
+[1]+  Done                    S 10.1.10.37 'telnet 198.51.100.101 5510' > /dev/null
+######## 6000
+$ sudo mapce clear
+cleared
+[rc=0]
+$ sudo mapce count
+       0  TCP SYN to 2001:db8:200:2b:0:c633:6465:3 (this CE)
+       0  UDP to 2001:db8:200:2b:0:c633:6465:3 (this CE)
+       4  other packets to 2001:db8:200:2b:0:c633:6465:3 (this CE)
+       3  the rest of 2001:db8:200::/57 (other customer edges)
+       0  TCP SYN to 2001:db8:100:1f:0:c633:6421:f (the CE of the reading)
+       0  the rest of 2001:db8:100::/56
+[rc=0]
+[1]+  Done                    S 10.1.10.37 'telnet 198.51.100.101 6000' > /dev/null
+######## show
+$ sudo mapce show
+End-user IPv6 prefix   2001:db8:200:2b::/64
+MAP address            2001:db8:200:2b:0:c633:6465:3
+Shared IPv4 address    198.51.100.101 (NAPT44 ports 1408-1535)
+Default mapping rule   2001:db8:4646::/64
+PC in the home         192.168.6.10 (gateway 192.168.6.1)
+[rc=0]

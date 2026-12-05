@@ -209,10 +209,16 @@ def main():
     # problem.yml の node_images: {XRV01: iosxrv9000-26-1-1} でノード単位にイメージ(版)を差し替える。
     node_img = pmeta.get("node_images", {}) or {}
 
+    def role_for(name):
+        """名前の接頭辞の role。ただし family が server しか持たない(ubuntu)なら server(BL-299: 名前が CE6 の Linux ノード)。"""
+        r = role_of(name)
+        profs = all_profiles[node_fam.get(name, a.image_family)]
+        return "server" if r not in profs and "server" in profs else r
+
     def prof_of(name):
         """そのノードのイメージ family × role からプロファイルを引く。"""
         fam = node_fam.get(name, a.image_family)
-        return all_profiles[fam][role_of(name)]
+        return all_profiles[fam][role_for(name)]
 
     # プロファイルの slot_map で problem.yml の slot 番号を機種の slot に読み替える
     # (XRd: XRv9000 基準の 3 → 1。problem.yml は機種をまたいで同じ番号で書ける・BL-250)。
@@ -266,7 +272,7 @@ def main():
     nodes, links = [], []
     node_ram = pmeta.get("node_ram", {}) or {}
     for name in nodes_in:
-        role = role_of(name)
+        role = role_for(name)
         prof = prof_of(name)
         day0 = open(f"{a.day0_dir}/{name}.cfg", encoding="utf-8").read()
         # server(Linux) は day0 が cloud-init の user-data と network-config の

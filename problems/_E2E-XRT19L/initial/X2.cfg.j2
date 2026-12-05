@@ -1,0 +1,43 @@
+! XRT-19 X2(IOL 17.15)= 上流 AS 65020。正しい経路 192.0.2.0/24・192.0.2.128/25 のほかに、長すぎる /26・NotFound の 10.99.0.0/16・
+! 他人の接頭辞の乗っ取り 203.0.113.128/25(IPv4)・2001:db8:f00:8000::/49(IPv6)を出す。
+no ip domain lookup
+ipv6 unicast-routing
+!
+interface {{ links[0] }}
+ description eBGP to PE1 (AS 65000)
+ ip address 10.0.102.2 255.255.255.0
+ ipv6 address 2001:db8:102::2/64
+ no shutdown
+!
+interface {{ links[1] }}
+ description eBGP to X1 (AS 65010)
+ ip address 10.0.112.2 255.255.255.0
+ no shutdown
+!
+ip route 192.0.2.0 255.255.255.0 Null0
+ip route 192.0.2.128 255.255.255.128 Null0
+ip route 192.0.2.192 255.255.255.192 Null0
+ip route 203.0.113.128 255.255.255.128 Null0
+ip route 10.99.0.0 255.255.0.0 Null0
+ipv6 route 2001:db8:f00:8000::/49 Null0
+!
+router bgp 65020
+ bgp router-id 10.255.2.2
+ bgp log-neighbor-changes
+ neighbor 10.0.102.1 remote-as 65000
+ neighbor 10.0.112.1 remote-as 65010
+ neighbor 2001:db8:102::1 remote-as 65000
+ address-family ipv4
+  network 192.0.2.0
+  network 192.0.2.128 mask 255.255.255.128
+  network 192.0.2.192 mask 255.255.255.192
+  network 203.0.113.128 mask 255.255.255.128
+  network 10.99.0.0 mask 255.255.0.0
+  neighbor 10.0.102.1 activate
+  neighbor 10.0.112.1 activate
+ exit-address-family
+ address-family ipv6
+  network 2001:db8:f00:8000::/49
+  neighbor 2001:db8:102::1 activate
+ exit-address-family
+!

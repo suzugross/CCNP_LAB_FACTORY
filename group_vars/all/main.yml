@@ -129,10 +129,11 @@ device_profiles:
 
 # ノード名の接頭辞から role を判定（RT→router, SW→switch, ZBX/SRV/PC→server）
 # PC* はクライアント端末だが実体は ubuntu ノード＝CML/テンプレート上は server と同扱い。
+# BL-299: image_family が ubuntu のノードは名前に関わらず server(XRT-19 の CE6= Linux の MAP-T の CE)。
 node_role: >-
   {{ 'switch' if inventory_hostname.startswith('SW')
      else 'server' if (inventory_hostname.startswith('ZBX') or inventory_hostname.startswith('SRV')
-                       or inventory_hostname.startswith('PC'))
+                       or inventory_hostname.startswith('PC') or (image_family | default('')) == 'ubuntu')
      else 'router' }}
 dev_prof: "{{ device_profiles[image_family][node_role] }}"
 

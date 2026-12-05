@@ -1,0 +1,129 @@
+
+######## 12:57:09 a: 版・土台(アドレス・経路)・Jool が入ったか
+terminal length 0
+XLAT1#
+show version | include Version
+Cisco IOS XE Software, Version 17.15.01a
+Cisco IOS Software [IOSXE], Virtual XE Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 17.15.1a, RELEASE SOFTWARE (fc1)
+licensed under the GNU General Public License ("GPL") Version 2.0.  The
+software code licensed under GPL Version 2.0 is free software that comes
+GPL code under the terms of GPL Version 2.0.  For more details, see the
+XLAT1#
+show license summary
+Account Information:
+  Smart Account: <none>
+  Virtual Account: <none>
+
+License Usage:
+  License                 Entitlement Tag               Count Status
+  -----------------------------------------------------------------------------
+  No licenses in use
+
+
+XLAT1#
+show ipv6 interface brief
+GigabitEthernet1       [up/up]
+    FE80::5054:FF:FE41:40D2
+    2001:DB8:B::1
+GigabitEthernet2       [up/up]
+    unassigned
+GigabitEthernet3       [administratively down/down]
+    unassigned
+GigabitEthernet4       [up/up]
+    unassigned
+XLAT1#
+show ip interface brief
+Interface              IP-Address      OK? Method Status                Protocol
+GigabitEthernet1       unassigned      YES NVRAM  up                    up      
+GigabitEthernet2       10.0.101.1      YES NVRAM  up                    up      
+GigabitEthernet3       unassigned      YES NVRAM  administratively down down    
+GigabitEthernet4       10.1.10.34      YES NVRAM  up                    up      
+XLAT1#
+ping ipv6 2001:db8:b::30 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 2001:DB8:B::30, timeout is 2 seconds:
+!!!
+Success rate is 100 percent (3/3), round-trip min/avg/max = 1/1/1 ms
+XLAT1#
+ping 10.0.101.2 repeat 3
+Type escape sequence to abort.
+Sending 3, 100-byte ICMP Echos to 10.0.101.2, timeout is 2 seconds:
+.!!
+Success rate is 66 percent (2/3), round-trip min/avg/max = 1/1/1 ms
+XLAT1#
+terminal length 0
+X1#
+show version | include Version
+Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.15.1, RELEASE SOFTWARE (fc4)
+X1#
+show ip route static
+Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
+       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area 
+       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
+       E1 - OSPF external type 1, E2 - OSPF external type 2, m - OMP
+       n - NAT, Ni - NAT inside, No - NAT outside, Nd - NAT DIA
+       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2
+       ia - IS-IS inter area, * - candidate default, U - per-user static route
+       H - NHRP, G - NHRP registered, g - NHRP registration summary
+       o - ODR, P - periodic downloaded static route, l - LISP
+       a - application route
+       + - replicated route, % - next hop override, p - overrides from PfR
+       & - replicated local route overrides by connected
+
+Gateway of last resort is not set
+
+      198.51.100.0/27 is subnetted, 1 subnets
+S        198.51.100.32 [1/0] via 10.0.101.1
+X1#
+show ip http server status | include enabled|port
+HTTP server port: 80
+HTTP server active supplementary listener ports: 
+HTTP secure server port: 443
+X1#
+$ cloud-init status
+status: done
+[rc=0]
+$ uname -r
+6.8.0-45-generic
+[rc=0]
+$ lsb_release -ds
+Ubuntu 24.04.1 LTS
+[rc=0]
+$ ip -br a
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+ens2             UP             10.1.10.36/26 fe80::5054:ff:fe27:4ef4/64 
+ens3             UP             2001:db8:b::30/64 fe80::5054:ff:fe12:fc8a/64 
+[rc=0]
+$ ip -6 route
+2001:db8:b::/64 dev ens3 proto kernel metric 256 pref medium
+2001:db8::/32 via 2001:db8:b::1 dev ens3 proto static metric 1024 pref medium
+fe80::/64 dev ens2 proto kernel metric 256 pref medium
+fe80::/64 dev ens3 proto kernel metric 256 pref medium
+[rc=0]
+$ tail -5 /var/log/jool-build.log
+Warning: modules_install: missing 'System.map' file. Skipping depmod.
+make[2]: Leaving directory '/usr/src/linux-headers-6.8.0-45-generic'
+make[1]: Leaving directory '/usr/local/src/jool-4.2.0-rc3/src/mod/mapt'
+/sbin/depmod
+make: Leaving directory '/usr/local/src/jool-4.2.0-rc3/src/mod'
+[rc=0]
+$ modinfo jool_mapt | head -5
+filename:       /lib/modules/6.8.0-45-generic/updates/jool_mapt.ko
+version:        4.1.255.5
+description:    MAP-T (RFC 7599)
+author:         NIC-ITESM
+license:        GPL v2
+[rc=0]
+$ jool_mapt --version
+4.1.255.5
+[rc=0]
+$ jool_mapt global update bmr --help 2>&1 | head -20
+Usage: bmr [OPTION...] STR
+
+  -f, --force                Ignore warnings
+  -?, --help                 Give this help list
+      --usage                Give a short usage message
+  -V, --version              Print program version
+
+Report bugs to ydahhrk@gmail.com.
+[rc=0]

@@ -1,0 +1,142 @@
+
+######## 12:57:39 ce: SRVCE を MAP-T の CE に(netns 3 つ・NAPT44 は 198.51.100.33:1984-2047・Jool の CE)
+[put] poc/xr/mapt_ce.sh -> /tmp/mapt_ce.sh
+$ sudo bash /tmp/mapt_ce.sh up 1984-2047 2>&1
++ EUP=2001:db8:100:1f::/64
++ BMR6=2001:db8:100::/56
++ BMR4=198.51.100.32/28
++ EA=8
++ A=6
++ DMR=2001:db8:46::/64
++ case "$1" in
++ modprobe jool_mapt
++ for n in home napt xlat
++ ip netns add home
++ X home ip link set lo up
++ ip netns exec home ip link set lo up
++ for n in home napt xlat
++ ip netns add napt
++ X napt ip link set lo up
++ ip netns exec napt ip link set lo up
++ for n in home napt xlat
++ ip netns add xlat
++ X xlat ip link set lo up
++ ip netns exec xlat ip link set lo up
++ ip link add h0 netns home type veth peer name n0 netns napt
++ X home ip addr add 192.168.0.10/24 dev h0
++ ip netns exec home ip addr add 192.168.0.10/24 dev h0
++ X home ip link set h0 up
++ ip netns exec home ip link set h0 up
++ X home ip route add default via 192.168.0.1
++ ip netns exec home ip route add default via 192.168.0.1
++ X napt ip addr add 192.168.0.1/24 dev n0
++ ip netns exec napt ip addr add 192.168.0.1/24 dev n0
++ X napt ip link set n0 up
++ ip netns exec napt ip link set n0 up
++ ip link add to_global netns napt type veth peer name to_napt netns xlat
++ X napt ip addr add 10.0.0.2/24 dev to_global
++ ip netns exec napt ip addr add 10.0.0.2/24 dev to_global
++ X napt ip link set to_global up
++ ip netns exec napt ip link set to_global up
++ X napt ip route add default via 10.0.0.1
++ ip netns exec napt ip route add default via 10.0.0.1
++ X xlat ip addr add 10.0.0.1/24 dev to_napt
++ ip netns exec xlat ip addr add 10.0.0.1/24 dev to_napt
++ X xlat ip link set to_napt up
++ ip netns exec xlat ip link set to_napt up
++ ip link set ens3 netns xlat
++ X xlat sysctl -qw net.ipv6.conf.ens3.accept_ra=0
++ ip netns exec xlat sysctl -qw net.ipv6.conf.ens3.accept_ra=0
++ X xlat ip -6 addr add 2001:db8:b::30/64 dev ens3 nodad
++ ip netns exec xlat ip -6 addr add 2001:db8:b::30/64 dev ens3 nodad
++ X xlat ip link set ens3 up
++ ip netns exec xlat ip link set ens3 up
++ X xlat ip -6 route add 2001:db8::/32 via 2001:db8:b::1
++ ip netns exec xlat ip -6 route add 2001:db8::/32 via 2001:db8:b::1
++ X xlat ip -6 route add blackhole 2001:db8:100::/56
++ ip netns exec xlat ip -6 route add blackhole 2001:db8:100::/56
++ X xlat ip route add 198.51.100.33/32 via 10.0.0.2
++ ip netns exec xlat ip route add 198.51.100.33/32 via 10.0.0.2
++ X napt ip route add blackhole 198.51.100.32/28
++ ip netns exec napt ip route add blackhole 198.51.100.32/28
++ for n in napt xlat
++ X napt sysctl -qw net.ipv4.conf.all.forwarding=1
++ ip netns exec napt sysctl -qw net.ipv4.conf.all.forwarding=1
++ for n in napt xlat
++ X xlat sysctl -qw net.ipv4.conf.all.forwarding=1
++ ip netns exec xlat sysctl -qw net.ipv4.conf.all.forwarding=1
++ X xlat sysctl -qw net.ipv6.conf.all.forwarding=1
++ ip netns exec xlat sysctl -qw net.ipv6.conf.all.forwarding=1
++ snat 1984-2047
++ X napt iptables -t nat -F POSTROUTING
++ ip netns exec napt iptables -t nat -F POSTROUTING
++ for p in tcp udp
++ X napt iptables -t nat -A POSTROUTING -s 192.168.0.0/24 -o to_global -p tcp -j SNAT --to-source 198.51.100.33:1984-2047
++ ip netns exec napt iptables -t nat -A POSTROUTING -s 192.168.0.0/24 -o to_global -p tcp -j SNAT --to-source 198.51.100.33:1984-2047
++ for p in tcp udp
++ X napt iptables -t nat -A POSTROUTING -s 192.168.0.0/24 -o to_global -p udp -j SNAT --to-source 198.51.100.33:1984-2047
++ ip netns exec napt iptables -t nat -A POSTROUTING -s 192.168.0.0/24 -o to_global -p udp -j SNAT --to-source 198.51.100.33:1984-2047
++ X napt iptables -t nat -S POSTROUTING
++ ip netns exec napt iptables -t nat -S POSTROUTING
+-P POSTROUTING ACCEPT
+-A POSTROUTING -s 192.168.0.0/24 -o to_global -p tcp -j SNAT --to-source 198.51.100.33:1984-2047
+-A POSTROUTING -s 192.168.0.0/24 -o to_global -p udp -j SNAT --to-source 198.51.100.33:1984-2047
++ X napt conntrack -F
++ X xlat jool_mapt instance add CE --netfilter --dmr 2001:db8:46::/64
++ ip netns exec xlat jool_mapt instance add CE --netfilter --dmr 2001:db8:46::/64
++ X xlat jool_mapt -i CE global update end-user-ipv6-prefix 2001:db8:100:1f::/64
++ ip netns exec xlat jool_mapt -i CE global update end-user-ipv6-prefix 2001:db8:100:1f::/64
++ X xlat jool_mapt -i CE global update bmr 2001:db8:100::/56 198.51.100.32/28 8 6
++ ip netns exec xlat jool_mapt -i CE global update bmr 2001:db8:100::/56 198.51.100.32/28 8 6
++ X xlat jool_mapt -i CE global update map-t-type CE
++ ip netns exec xlat jool_mapt -i CE global update map-t-type CE
++ X xlat jool_mapt -i CE global display
++ ip netns exec xlat jool_mapt -i CE global display
+  manually-enabled: true
+  pool6: 2001:db8:46::/64
+  lowest-ipv6-mtu: 1280
+  logging-debug: false
+  zeroize-traffic-class: false
+  override-tos: false
+  tos: 0
+  mtu-plateaus: 65535,32000,17914,8166,4352,2002,1492,1006,508,296,68
+  rfc6791v6-prefix: (unset)
+  rfc6791v4-prefix: (unset)
+  map-t-type: CE
+  end-user-ipv6-prefix: 2001:db8:100:1f::/64
+  bmr: 2001:db8:100::/56 198.51.100.32/28 8 6
+[rc=0]
+$ sudo ip netns exec xlat ip -br a
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+to_napt@if3      UP             10.0.0.1/24 fe80::1c92:efff:fef1:3447/64 
+ens3             UP             2001:db8:b::30/64 fe80::5054:ff:fe12:fc8a/64 
+[rc=0]
+$ sudo ip netns exec xlat ip route
+10.0.0.0/24 dev to_napt proto kernel scope link src 10.0.0.1 
+198.51.100.33 via 10.0.0.2 dev to_napt 
+[rc=0]
+$ sudo ip netns exec xlat ip -6 route
+2001:db8:b::/64 dev ens3 proto kernel metric 256 pref medium
+blackhole 2001:db8:100::/56 dev lo metric 1024 pref medium
+2001:db8::/32 via 2001:db8:b::1 dev ens3 metric 1024 pref medium
+fe80::/64 dev to_napt proto kernel metric 256 pref medium
+fe80::/64 dev ens3 proto kernel metric 256 pref medium
+[rc=0]
+$ sudo ip netns exec xlat ping -c 2 2001:db8:b::1
+PING 2001:db8:b::1 (2001:db8:b::1) 56 data bytes
+64 bytes from 2001:db8:b::1: icmp_seq=1 ttl=64 time=2.67 ms
+64 bytes from 2001:db8:b::1: icmp_seq=2 ttl=64 time=0.842 ms
+
+--- 2001:db8:b::1 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1002ms
+rtt min/avg/max/mdev = 0.842/1.756/2.670/0.914 ms
+[rc=0]
+$ sudo ip netns exec home ping -c 2 192.168.0.1
+PING 192.168.0.1 (192.168.0.1) 56(84) bytes of data.
+64 bytes from 192.168.0.1: icmp_seq=1 ttl=64 time=0.042 ms
+64 bytes from 192.168.0.1: icmp_seq=2 ttl=64 time=0.024 ms
+
+--- 192.168.0.1 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1063ms
+rtt min/avg/max/mdev = 0.024/0.033/0.042/0.009 ms
+[rc=0]

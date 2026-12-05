@@ -1,0 +1,27 @@
+# 確認は poc/xr/gen_grading_xrt19.py で組んだ(中身を直したら組み直す)。道具= topologies/mig_probe.py。
+problem: _E2E-XRT19L
+total_points: 100
+checks:
+- name: M16-3 A PC in the home behind CE6 reaches X1 through the customer edge and the border relay
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py _E2E-XRT19L run --step 'lx:CE6:sudo mapce pc timeout 6 nc -v 203.0.113.1 22 < /dev/null'
+  raw:
+  - regex: '== LX CE6 rc=\d+: sudo\ mapce\ pc\ timeout\ 6\ nc\ \-v\ 203\.0\.113\.1\ 22\ <\ /dev/null\n(?:(?!== )[\s\S])*?SSH-2\.0-'
+  points: 42
+- name: M16-3 TCP port 5510 of 198.51.100.101 arrives at the MAP address of the CE on CE6, and only there
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py _E2E-XRT19L run --step 'lx:CE6:sudo mapce clear' --step 'tcp:X1|198.51.100.101|5510|12' --step 'sleep:9' --step 'lx:CE6:sudo mapce count'
+  raw:
+  - regex: '(?m)== LX CE6 rc=\d+: sudo\ mapce\ count\n(?:(?!== )[\s\S])*?^\s*[1-9]\d*\s+TCP SYN to 2001:db8:200:2b:0:c633:6465:3 \(this CE\)'
+  - not_regex: '(?m)== LX CE6 rc=\d+: sudo\ mapce\ count\n(?:(?!== )[\s\S])*?^\s*[1-9]\d*\s+the rest of 2001:db8:200::/57'
+  points: 33
+- name: M16-3 Port 6000 of 198.51.100.101 goes to another customer edge
+  node: PE1
+  exec: local
+  command: .venv/bin/python topologies/mig_probe.py _E2E-XRT19L run --step 'lx:CE6:sudo mapce clear' --step 'tcp:X1|198.51.100.101|6000|12' --step 'sleep:9' --step 'lx:CE6:sudo mapce count'
+  raw:
+  - regex: '(?m)== LX CE6 rc=\d+: sudo\ mapce\ count\n(?:(?!== )[\s\S])*?^\s*[1-9]\d*\s+the rest of 2001:db8:200::/57'
+  - not_regex: '(?m)== LX CE6 rc=\d+: sudo\ mapce\ count\n(?:(?!== )[\s\S])*?^\s*[1-9]\d*\s+TCP SYN to 2001:db8:200:2b:0:c633:6465:3 \(this CE\)'
+  points: 25

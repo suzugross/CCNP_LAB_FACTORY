@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """XRT-19 の確認(grading.m16t<n>.yml と最終の grading.yml)を組む。確認の中身は CHECKS に 1 か所で持つ。
-usage: python3 poc/xr/gen_grading_xrt19.py(リポの根で)。配点= (課題ごとの確認, 最終の確認)。
+usage: python3 poc/xr/gen_grading_xrt19.py [問題 ID](リポの根で。既定 XRT-19。複製 _E2E-XRT19L にも出せる)。配点= (課題ごとの確認, 最終の確認)。
+CE6 の形は problem.yml で決まる: node_image_families の CE6 が ubuntu なら Linux の CE(BL-299・`sudo mapce …` で見る)、無ければ IOL の数えるだけの役。
 正規表現の文言は実機の記録から採った(poc/xr/expXRT19-*.log・design §34)。道具= topologies/mig_probe.py。"""
 import re
+import sys
 
 import yaml
 
-P = "problems/XRT-19"
-PROBE = ".venv/bin/python topologies/mig_probe.py XRT-19 run"
+PID = sys.argv[1] if len(sys.argv) > 1 else "XRT-19"
+P = f"problems/{PID}"
+PROBE = f".venv/bin/python topologies/mig_probe.py {PID} run"
+LINUX_CE6 = (yaml.safe_load(open(f"{P}/problem.yml", encoding="utf-8")).get("node_image_families") or {}).get("CE6") == "ubuntu"
 
 
 def probe(*steps, cleanup=()):
@@ -21,6 +25,15 @@ def show(node, cmd):
 def sec(node, cmd):
     """`== SHOW <node>: <cmd>` の出力の塊だけに当てる正規表現の頭(次の `== ` まで)。"""
     return rf"== SHOW {node}: {re.escape(cmd)}\n(?:(?!== )[\s\S])*?"
+
+
+def lx(node, cmd):
+    return f"lx:{node}:{cmd}"
+
+
+def lsec(node, cmd):
+    """`== LX <node> rc=<n>: <cmd>` の出力の塊(mig_probe の lx: の手)。"""
+    return rf"== LX {node} rc=\d+: {re.escape(cmd)}\n(?:(?!== )[\s\S])*?"
 
 
 # ---- 共通の語 ----
@@ -42,6 +55,13 @@ CLR = "clear ipv6 access-list MAP-COUNT"
 ACL = "show ipv6 access-list MAP-COUNT"
 CE6L1 = r"permit tcp any host 2001:DB8:200:2B:0:C633:6465:3"
 CE6L3 = r"permit ipv6 any 2001:DB8:200::/57"
+# Linux の CE6(BL-299)。数は raw の PREROUTING(Jool より先)で数える。行の形= `<数>  <説明>`(mapce count)。TCP は SYN だけを数える。
+# PC の nc に -N は付けない(入力の終わりで書き込みを閉じ、バナーが出ない回がある・E2E で実発)。X1 に LASTACK が残るのは XRd が FIN のチェックサムを壊すため(XRT19-LINUX-CE §3.1)
+MCLR, MCNT = "sudo mapce clear", "sudo mapce count"
+MAPROW = r"^\s*[1-9]\d*\s+TCP SYN to 2001:db8:200:2b:0:c633:6465:3 \(this CE\)"
+RESTROW = r"^\s*[1-9]\d*\s+the rest of 2001:db8:200::/57"
+PCSSH = "sudo mapce pc timeout 6 nc -v 203.0.113.1 22 < /dev/null"
+CE6PING = "sudo mapce wan ping -c 5 -W 1 2001:db8:64::cb00:7101"
 
 
 # warm= 最初の ping は ARP と表の立ち上がりで落ちることがあるので、2 発の暖機の後に 5 発で確かめる
@@ -75,11 +95,24 @@ CHECKS = {
    [sec("XLAT1", "show nat64 translations") + rf"{N64X}:\d+\s+\[2001:db8:b::20\]",
     r"Global Stateful Prefix: is valid, 2001:DB8:64::/96"], []),
   ("Only V6H is translated, and the pool is advertised", (3, 3),
-   probe(show("V6H", "ping www.lab.example repeat 2"), show("V6H", PINGV6), show("CE6", "ping 2001:db8:64::cb00:7101 repeat 5"), show("PE1", "show bgp ipv4 unicast 198.51.100.80/28")),
-   [sec("V6H", PINGV6) + r"Success rate is 100 percent", sec("CE6", "ping 2001:db8:64::cb00:7101 repeat 5") + r"Success rate is 0 percent",
+   probe(show("V6H", "ping www.lab.example repeat 2"), show("V6H", PINGV6),
+         lx("CE6", CE6PING) if LINUX_CE6 else show("CE6", "ping 2001:db8:64::cb00:7101 repeat 5"),
+         show("PE1", "show bgp ipv4 unicast 198.51.100.80/28")),
+   [sec("V6H", PINGV6) + r"Success rate is 100 percent",
+    (lsec("CE6", CE6PING) + r"100% packet loss") if LINUX_CE6 else (sec("CE6", "ping 2001:db8:64::cb00:7101 repeat 5") + r"Success rate is 0 percent"),
     sec("PE1", "show bgp ipv4 unicast 198.51.100.80/28") + r"10\.255\.0\.3"], []),
  ],
- "m16t3": [
+ "m16t3": ([
+  ("A PC in the home behind CE6 reaches X1 through the customer edge and the border relay", (10, 10),
+   probe(lx("CE6", PCSSH)),
+   [lsec("CE6", PCSSH) + r"SSH-2\.0-"], []),
+  ("TCP port 5510 of 198.51.100.101 arrives at the MAP address of the CE on CE6, and only there", (8, 8),
+   probe(lx("CE6", MCLR), "tcp:X1|198.51.100.101|5510|12", "sleep:9", lx("CE6", MCNT)),
+   ["(?m)" + lsec("CE6", MCNT) + MAPROW], ["(?m)" + lsec("CE6", MCNT) + RESTROW]),
+  ("Port 6000 of 198.51.100.101 goes to another customer edge", (6, 6),
+   probe(lx("CE6", MCLR), "tcp:X1|198.51.100.101|6000|12", "sleep:9", lx("CE6", MCNT)),
+   ["(?m)" + lsec("CE6", MCNT) + RESTROW], ["(?m)" + lsec("CE6", MCNT) + MAPROW]),
+ ] if LINUX_CE6 else [
   ("TCP port 5510 of 198.51.100.101 arrives at the MAP address of the CE on CE6, and only there", (12, 12),
    probe(show("CE6", CLR), "tcp:X1|198.51.100.101|5510|12", "sleep:9", show("CE6", ACL)),
    [sec("CE6", ACL) + CE6L1 + r" \([1-9]\d* match"],
@@ -88,7 +121,7 @@ CHECKS = {
    probe(show("CE6", CLR), "tcp:X1|198.51.100.101|6000|12", "sleep:9", show("CE6", ACL)),
    [sec("CE6", ACL) + CE6L3 + r" \([1-9]\d* match"],
    [sec("CE6", ACL) + CE6L1 + r" \([1-9]\d* match"]),
- ],
+ ]),
  "m16t4": [
   ("PE1 is connected to the RPKI cache with the required timers", (4, 4),
    probe(show("PE1", "show bgp rpki server summary"), show("PE1", "show bgp rpki server 10.0.50.10")),
@@ -149,7 +182,7 @@ def check(step, name, pts, cmd, rx, nrx):
 
 
 def dump(path, checks, total):
-    body = yaml.safe_dump({"problem": "XRT-19", "total_points": total, "checks": checks}, allow_unicode=True, sort_keys=False, width=200)
+    body = yaml.safe_dump({"problem": PID, "total_points": total, "checks": checks}, allow_unicode=True, sort_keys=False, width=200)
     open(path, "w", encoding="utf-8").write("# 確認は poc/xr/gen_grading_xrt19.py で組んだ(中身を直したら組み直す)。道具= topologies/mig_probe.py。\n" + body)
 
 

@@ -1,0 +1,123 @@
+######## 13:39:24 e1: XLAT1 を MAP-E の BR に(MAP-T の domain 1 を外す。ガイドに BR の記述は無い・CLI には nat64 settings map-e br がある)
+terminal length 0
+XLAT1#
+show running-config | section map-t
+nat64 map-t domain 1
+ default-mapping-rule 2001:DB8:46::/64
+ basic-mapping-rule
+  ipv6-prefix 2001:DB8:100::/56
+  ipv4-prefix 198.51.100.32/28
+  port-parameters share-ratio 16
+XLAT1#
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+XLAT1(config)#
+no nat64 map-t domain 1
+XLAT1(config)#
+nat64 settings map-e br
+XLAT1(config)#
+nat64 map-e domain 1
+XLAT1(config-nat64-mape)#
+border-relay-address 2001:db8:4e::1
+XLAT1(config-nat64-mape)#
+basic-mapping-rule
+XLAT1(config-nat64-mape-bmr)#
+ipv6-prefix 2001:db8:100::/56
+XLAT1(config-nat64-mape-bmr)#
+ipv4-prefix 198.51.100.32/28
+XLAT1(config-nat64-mape-bmr)#
+port-parameters share-ratio 16
+XLAT1(config-nat64-mape-bmr)#
+exit
+XLAT1(config-nat64-mape)#
+exit
+XLAT1(config)#
+end
+XLAT1#
+show running-config | include nat64|map-e|border-relay
+ nat64 enable
+ nat64 enable
+nat64 settings map-e br
+nat64 map-e domain 1
+ border-relay-address 2001:DB8:4E::1
+XLAT1#
+show running-config | section map-e
+nat64 settings map-e br
+nat64 map-e domain 1
+ border-relay-address 2001:DB8:4E::1
+ basic-mapping-rule
+  ipv6-prefix 2001:DB8:100::/56
+  ipv4-prefix 198.51.100.32/28
+  port-parameters share-ratio 16
+XLAT1#
+show nat64 map-e ?
+  domain  Show NAT64 MAP-E info for a specific domain
+  |       Output modifiers
+  <cr>    <cr>
+
+XLAT1#show nat64 map-e 
+MAP-E Domain 1
+   Mode MAP
+   Border-relay-address
+      Ip-v6-address 2001:DB8:4E::1
+   Basic-mapping-rule
+      Ip-v6-prefix 2001:DB8:100::/56
+      Ip-v4-prefix 198.51.100.32/28
+      Port-parameters
+         Share-ratio 16   Contiguous-ports 64   Start-port 1024
+         Share-ratio-bits 4   Contiguous-ports-bits 6   Port-offset-bits 6
+      Port-set-id 0
+
+
+XLAT1#
+
+XLAT1#
+show nat64 map-e domain 1
+MAP-E Domain 1
+   Mode MAP
+   Border-relay-address
+      Ip-v6-address 2001:DB8:4E::1
+   Basic-mapping-rule
+      Ip-v6-prefix 2001:DB8:100::/56
+      Ip-v4-prefix 198.51.100.32/28
+      Port-parameters
+         Share-ratio 16   Contiguous-ports 64   Start-port 1024
+         Share-ratio-bits 4   Contiguous-ports-bits 6   Port-offset-bits 6
+      Port-set-id 0
+
+
+XLAT1#
+show ip route 198.51.100.33
+Routing entry for 198.51.100.32/28
+  Known via "static", distance 1, metric 0
+  Routing Descriptor Blocks:
+  * 128.0.1.0, via NVI0
+      Route metric is 0, traffic share count is 1
+XLAT1#
+show ipv6 route 2001:db8:4e::1
+Routing entry for 2001:DB8:4E::1/128
+  Known via "static", distance 1, metric 0
+  Route count is 1/1, share count 0
+  Routing paths:
+    ::128.0.1.0, NVI0
+      Route metric is 0, traffic share count is 1
+      Last updated 00:00:05 ago
+
+XLAT1#
+show nat64 settings
+
+NAT64 Settings
+
+   fragmentation header: FALSE
+   tos ignore: FALSE
+   eif enable: FALSE
+   flow entries disabled: FALSE
+   nat46 enable: FALSE
+   map-e type: BR
+   map-t type: BR
+   draft-ietf-softwire-map-03: FALSE
+   translation in software-dp: FALSE
+   df set: FALSE
+
+
+XLAT1#

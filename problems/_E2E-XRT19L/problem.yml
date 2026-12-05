@@ -1,0 +1,61 @@
+# XRT-19: XR トラック M16 IPv6 への移行と BGP のオリジン検証(SPCOR 2.7・1.5.e)。BL-257。
+# 設計= problems/_drafts/XR-TRACK.design.md §34(PoC= _POC-XRMIG・手順 poc/xr/mig_poc.sh)。学習目的のラボ(パック・ノルマの対象外)。
+# 盤面:
+#   H1 ─ CPE1(NAT44)─┐
+#               CPE2 ─┤ SW1(加入者の区画 A= 100.64.0.0/24・IPv4)
+#     CGN1 Gi1 ───────┘   CGN1(Catalyst 8000V)= CGN(NAT444 の 2 段目)      ─ PE1 Gi0/0/0/0
+#     V6H ─┐
+#     CE6 ─┤ SW2(加入者の区画 B= 2001:db8:b::/64・IPv6 だけ)
+#   XLAT1 Gi1 ┘           XLAT1(Catalyst 8000V)= NAT64 と MAP-T の BR           ─ PE1 Gi0/0/0/1
+#   PE1(XRd)= SP の境界・RPKI の検証 ─ X1(AS 65010)・X2(AS 65020・乗っ取り役)・SRV(RPKI のキャッシュ・DNS64)
+# ★NAT44 と NAT64 は別の機器・別の IF に置く(文書は同じ IF を非対応とする。実機は拒まないが教材の根拠にしない・design §34.3 #4)。
+# ★CE6 は MAP-T のカスタマー エッジ(Ubuntu 24.04＋Jool 4.2.0-rc3・NAPT44・家の PC は名前空間)。IOL は CE の設定を受け付けても変換しない(§34.3 #7)
+#   ので Linux にした(BL-299・problems/_drafts/XRT19-LINUX-CE.design.md)。届いた数は ip6tables で数え、`sudo mapce count` で見る。
+# ★V6H は IPv4 の無い IF を使うので、day0 の最後の shutdown を bringup で戻す。
+id: _E2E-XRT19L
+title: "XR Track 19 — IPv6 transition and origin validation"
+exam: SP
+topics: [iosxr, ipv6, nat, nat64, map-t, rpki, tutorial]
+difficulty: 3
+topology: generated
+access: ssh
+target_nodes: [CGN1, XLAT1, PE1, X1, X2, CPE1, CPE2, H1, V6H, CE6, SRV]
+points: 100
+image_family: iol
+node_image_families: { CGN1: cat8000v, XLAT1: cat8000v, PE1: iosxr, SRV: ubuntu, CE6: ubuntu }
+node_xr_platforms: { PE1: iosxrd }
+grade_attempts: 2
+# NAT64・MAP-T・CGN の機能に要る段階へ上げて再起動する(既定の段階では使えない)
+xe_license_boot:
+  level: network-advantage addon dna-advantage
+  nodes: [CGN1, XLAT1]
+# lab.sh reset で構築直後へ戻す機器(学ぶ側が設定する 3 台。PE1 は XR のロールバック、Cat8000V は configure replace)
+xe_reset_nodes: [CGN1, XLAT1]
+# NAT64 の変換が残っていると、configure replace がマッピングの削除を拒む → 先に消す(2026-11-30 実測)
+xe_reset_pre:
+  XLAT1: ['clear nat64 translations all']
+  CGN1: ['clear ip nat translation *']
+# IPv6 だけの IF(IPv4 なし)は IOL の day0 の最後に shutdown される → 構築後に no shutdown を入れる
+bringup_data_ifs: true
+bringup_nodes: [V6H]
+bringup_ifs:
+  V6H: [Ethernet0/0]
+lab:
+  switches: [SW1, SW2]
+  positions: { H1: [-1000, -180], CPE1: [-750, -180], CPE2: [-750, -60], SW1: [-520, -120], CGN1: [-260, -120],
+               V6H: [-750, 140], CE6: [-750, 260], SW2: [-520, 200], XLAT1: [-260, 200],
+               PE1: [60, 0], X1: [380, -140], X2: [380, 140], SRV: [60, 260] }
+  links:
+    - { a: CGN1,  a_if: 0, b: SW1,  b_if: 0 }
+    - { a: CPE1,  a_if: 0, b: SW1,  b_if: 1 }
+    - { a: CPE2,  a_if: 0, b: SW1,  b_if: 2 }
+    - { a: H1,    a_if: 0, b: CPE1, b_if: 1 }
+    - { a: XLAT1, a_if: 0, b: SW2,  b_if: 0 }
+    - { a: V6H,   a_if: 0, b: SW2,  b_if: 1 }
+    - { a: CE6,   a_if: 1, b: SW2,  b_if: 2 }
+    - { a: CGN1,  a_if: 1, b: PE1,  b_if: 3 }
+    - { a: XLAT1, a_if: 1, b: PE1,  b_if: 4 }
+    - { a: PE1,   a_if: 5, b: X1,   b_if: 0 }
+    - { a: PE1,   a_if: 6, b: X2,   b_if: 0 }
+    - { a: PE1,   a_if: 7, b: SRV,  b_if: 1 }
+    - { a: X1,    a_if: 1, b: X2,   b_if: 1 }

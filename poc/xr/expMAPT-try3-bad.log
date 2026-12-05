@@ -1,0 +1,72 @@
+
+######## 13:11:23 bad: NAPT が自分の範囲の外のポート(5000= PSID 14)を使う → CE の Jool が自分で止める(JSTAT_MAPT_PSID)
+$ sudo bash /tmp/mapt_ce.sh snat 5000 2>&1 | tail -2
+-A POSTROUTING -s 192.168.0.0/24 -o to_global -p udp -j SNAT --to-source 198.51.100.33:5000
++ X napt conntrack -F
+[rc=0]
+$ sudo ip netns exec xlat jool_mapt -i CE stats display 2>&1 | grep MAPT
+JSTAT_MAPT_ADDR4: 10
+JSTAT_MAPT_PSID: 2
+JSTAT_MAPT_POOL6: 4
+[rc=0]
+terminal length 0
+XLAT1#
+clear nat64 statistics
+XLAT1#
+{'config': {'maxpackets': 2000, 'maxtime': 600, 'bpfilter': '', 'encap': 'ethernet', 'link_capture_key': '8be234a3-b884-49a1-9249-ef4e821841c7'}, 'starttime': '2026-12-05T13:11:27Z', 'packetscaptured': 0}
+$ sudo rm -f /tmp/bad-home.pcap; sudo setsid nohup ip netns exec home timeout 120 tcpdump -U -ni h0 -w /tmp/bad-home.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sudo rm -f /tmp/bad-napt.pcap; sudo setsid nohup ip netns exec napt timeout 120 tcpdump -U -ni to_global -w /tmp/bad-napt.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sudo ip netns exec home sh -c 'timeout 8 nc -v -p 50020 10.0.101.2 22 < /dev/null; echo rc=$?'
+rc=1
+[stderr] nc: connect to 10.0.101.2 port 22 (tcp) failed: Network is unreachable
+[rc=0]
+$ sudo ip netns exec xlat jool_mapt -i CE stats display 2>&1 | grep MAPT
+JSTAT_MAPT_ADDR4: 10
+JSTAT_MAPT_PSID: 3
+JSTAT_MAPT_POOL6: 4
+[rc=0]
+terminal length 0
+XLAT1#
+show nat64 statistics | include MAP-T|dropped|GigabitEthernet
+      MAP-T: 0
+      MAP-T: 0
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+         MAP-T: 0
+         MAP-T: 0
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 not configured):
+         MAP-T: 0
+         MAP-T: 0
+      Packets dropped: 0
+XLAT1#
+$ sudo pkill -INT tcpdump; sleep 1; true
+[rc=0]
+---- bad-home
+$ sudo tcpdump -nr /tmp/bad-home.pcap -vv 2>/dev/null | head -60
+13:11:31.904392 IP (tos 0x0, ttl 64, id 43676, offset 0, flags [DF], proto TCP (6), length 60)
+    192.168.0.10.50020 > 10.0.101.2.22: Flags [S], cksum 0x2fe3 (incorrect -> 0x59fd), seq 653152522, win 64240, options [mss 1460,sackOK,TS val 819943179 ecr 0,nop,wscale 7], length 0
+13:11:31.904423 IP (tos 0xc0, ttl 63, id 45890, offset 0, flags [none], proto ICMP (1), length 88)
+    10.0.0.1 > 192.168.0.10: ICMP net 10.0.101.2 unreachable, length 68
+	IP (tos 0x0, ttl 63, id 43676, offset 0, flags [DF], proto TCP (6), length 60)
+    192.168.0.10.50020 > 10.0.101.2.22: Flags [S], cksum 0x534b (incorrect -> 0x59fd), seq 653152522, win 64240, options [mss 1460,sackOK,TS val 819943179 ecr 0,nop,wscale 7], length 0
+[rc=0]
+[get] poc/xr/expMAPT-bad-home.pcap
+---- bad-napt
+$ sudo tcpdump -nr /tmp/bad-napt.pcap -vv 2>/dev/null | head -60
+13:11:31.904411 IP (tos 0x0, ttl 63, id 43676, offset 0, flags [DF], proto TCP (6), length 60)
+    198.51.100.33.5000 > 10.0.101.2.22: Flags [S], cksum 0x9985 (incorrect -> 0xa037), seq 653152522, win 64240, options [mss 1460,sackOK,TS val 819943179 ecr 0,nop,wscale 7], length 0
+13:11:31.904421 IP (tos 0xc0, ttl 64, id 45890, offset 0, flags [none], proto ICMP (1), length 88)
+    10.0.0.1 > 198.51.100.33: ICMP net 10.0.101.2 unreachable, length 68
+	IP (tos 0x0, ttl 63, id 43676, offset 0, flags [DF], proto TCP (6), length 60)
+    198.51.100.33.5000 > 10.0.101.2.22: Flags [S], cksum 0x9985 (incorrect -> 0xa037), seq 653152522, win 64240, options [mss 1460,sackOK,TS val 819943179 ecr 0,nop,wscale 7], length 0
+[rc=0]
+[get] poc/xr/expMAPT-bad-napt.pcap
+saved poc/xr/expMAPT-bad-v6.pcap 200 416
+---- bad-v6
+(IPv6 の区画の行数: 0)
+$ sudo bash /tmp/mapt_ce.sh snat 1984-2047 2>&1 | tail -2
+-A POSTROUTING -s 192.168.0.0/24 -o to_global -p udp -j SNAT --to-source 198.51.100.33:1984-2047
++ X napt conntrack -F
+[rc=0]

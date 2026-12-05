@@ -1,0 +1,183 @@
+
+######## 13:09:45 rt: 家の PC → X1:22 の往復(捕獲= 家・NAPT の後・IPv6 の区画・XLAT1–X1)
+terminal length 0
+XLAT1#
+clear nat64 statistics
+XLAT1#
+{'config': {'maxpackets': 2000, 'maxtime': 600, 'bpfilter': '', 'encap': 'ethernet', 'link_capture_key': '8be234a3-b884-49a1-9249-ef4e821841c7'}, 'starttime': '2026-12-05T13:09:47Z', 'packetscaptured': 0}
+$ sudo rm -f /tmp/rt-home.pcap; sudo setsid nohup ip netns exec home timeout 120 tcpdump -U -ni h0 -w /tmp/rt-home.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sudo rm -f /tmp/rt-napt.pcap; sudo setsid nohup ip netns exec napt timeout 120 tcpdump -U -ni to_global -w /tmp/rt-napt.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sudo setsid nohup ip netns exec home timeout 40 nc -p 50000 10.0.101.2 22 >/dev/null 2>&1 < /dev/null &
+[rc=0]
+terminal length 0
+X1#
+show tcp brief
+TCB       Local Address               Foreign Address             (state)
+75EA19A6E638  10.0.101.2.22              198.51.100.33.1994          FINWAIT1
+75EA1F39D410  10.0.101.2.22              198.51.100.33.2040          ESTAB
+75EA20A3EEB0  10.1.10.35.22              10.1.10.3.50790             ESTAB
+------------  0.0.0.0.22                 *.*                         LISTEN
+------------  ::.22                      *.*                         LISTEN
+X1#
+show ssh
+Connection	Version	Encryption	State			Username
+0		0.0	   -		Open                 	-
+Connection Version Mode  Encryption  Hmac			   State	        Username
+1          2.0     IN   aes128-ctr  hmac-sha2-256-etm@openssh.com Session started       SUZUKI
+1          2.0     OUT  aes128-ctr  hmac-sha2-256-etm@openssh.com Session started       SUZUKI
+X1#
+$ sudo ip netns exec napt conntrack -L -p tcp 2>/dev/null
+tcp      6 431992 ESTABLISHED src=192.168.0.10 dst=10.0.101.2 sport=50000 dport=22 src=10.0.101.2 dst=198.51.100.33 sport=22 dport=2040 [ASSURED] mark=0 use=1
+tcp      6 66 TIME_WAIT src=192.168.0.10 dst=10.0.101.2 sport=50050 dport=22 src=10.0.101.2 dst=198.51.100.33 sport=22 dport=2044 [ASSURED] mark=0 use=1
+[rc=0]
+$ sudo ip netns exec xlat jool_mapt -i CE stats display 2>&1 | head -40
+JSTAT_RECEIVED6: 99
+JSTAT_RECEIVED4: 50
+JSTAT_SUCCESS: 79
+JSTAT_UNKNOWN_ICMP6_TYPE: 56
+JSTAT_MAPT_ADDR4: 10
+JSTAT_MAPT_PSID: 2
+JSTAT_MAPT_POOL6: 4
+[rc=0]
+terminal length 0
+XLAT1#
+show nat64 statistics | include MAP-T|dropped|Stats|GigabitEthernet|translated
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      MAP-T: 2
+   Packets translated (IPv6 -> IPv4)
+      MAP-T: 3
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         MAP-T: 0
+      Packets translated (IPv6 -> IPv4)
+         MAP-T: 3
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 not configured):
+      Packets translated (IPv4 -> IPv6)
+         MAP-T: 2
+      Packets translated (IPv6 -> IPv4)
+         MAP-T: 0
+      Packets dropped: 0
+XLAT1#
+show nat64 translations
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+
+Total number of translations: 0
+
+XLAT1#
+$ sudo ip netns exec home sh -c 'timeout 6 nc -p 50010 10.0.101.2 22 < /dev/null; echo rc=$?'
+SSH-2.0-Cisco-1.25
+rc=124
+[rc=0]
+terminal length 0
+XLAT1#
+show nat64 statistics | include MAP-T|dropped|Stats|GigabitEthernet|translated
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      MAP-T: 6
+   Packets translated (IPv6 -> IPv4)
+      MAP-T: 8
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         MAP-T: 0
+      Packets translated (IPv6 -> IPv4)
+         MAP-T: 8
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 not configured):
+      Packets translated (IPv4 -> IPv6)
+         MAP-T: 6
+      Packets translated (IPv6 -> IPv4)
+         MAP-T: 0
+      Packets dropped: 0
+XLAT1#
+$ sudo pkill -INT tcpdump; sleep 1; true
+[rc=0]
+---- rt-home
+$ sudo tcpdump -nr /tmp/rt-home.pcap -vv 2>/dev/null | head -60
+13:09:51.714068 IP (tos 0x0, ttl 64, id 56424, offset 0, flags [DF], proto TCP (6), length 60)
+    192.168.0.10.50000 > 10.0.101.2.22: Flags [S], cksum 0x2fe3 (incorrect -> 0x83fa), seq 606908738, win 64240, options [mss 1460,sackOK,TS val 819842989 ecr 0,nop,wscale 7], length 0
+13:09:51.715299 IP (tos 0x0, ttl 252, id 59926, offset 0, flags [none], proto TCP (6), length 56)
+    10.0.101.2.22 > 192.168.0.10.50000: Flags [S.], cksum 0x26ac (correct), seq 230449423, ack 606908739, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
+13:09:51.715311 IP (tos 0x0, ttl 64, id 56425, offset 0, flags [DF], proto TCP (6), length 40)
+    192.168.0.10.50000 > 10.0.101.2.22: Flags [.], cksum 0x2fcf (incorrect -> 0x7687), seq 1, ack 1, win 502, length 0
+13:09:51.716738 IP (tos 0x0, ttl 252, id 59928, offset 0, flags [none], proto TCP (6), length 59)
+    10.0.101.2.22 > 192.168.0.10.50000: Flags [P.], cksum 0x6728 (correct), seq 1:20, ack 1, win 32768, length 19: SSH: SSH-2.0-Cisco-1.25
+13:09:51.716744 IP (tos 0x0, ttl 64, id 56426, offset 0, flags [DF], proto TCP (6), length 40)
+    192.168.0.10.50000 > 10.0.101.2.22: Flags [.], cksum 0x2fcf (incorrect -> 0x7674), seq 1, ack 20, win 502, length 0
+13:09:56.925684 ARP, Ethernet (len 6), IPv4 (len 4), Request who-has 192.168.0.1 tell 192.168.0.10, length 28
+13:09:56.925637 ARP, Ethernet (len 6), IPv4 (len 4), Request who-has 192.168.0.10 tell 192.168.0.1, length 28
+13:09:56.925694 ARP, Ethernet (len 6), IPv4 (len 4), Reply 192.168.0.10 is-at 3e:e0:30:96:1b:80, length 28
+13:09:56.925697 ARP, Ethernet (len 6), IPv4 (len 4), Reply 192.168.0.1 is-at 56:8d:a9:99:e2:66, length 28
+13:10:01.583696 IP (tos 0x0, ttl 64, id 22792, offset 0, flags [DF], proto TCP (6), length 60)
+    192.168.0.10.50010 > 10.0.101.2.22: Flags [S], cksum 0x2fe3 (incorrect -> 0x50d9), seq 1888383337, win 64240, options [mss 1460,sackOK,TS val 819852859 ecr 0,nop,wscale 7], length 0
+13:10:01.585085 IP (tos 0x0, ttl 252, id 61967, offset 0, flags [none], proto TCP (6), length 56)
+    10.0.101.2.22 > 192.168.0.10.50010: Flags [S.], cksum 0x3950 (correct), seq 2978858287, ack 1888383338, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
+13:10:01.585095 IP (tos 0x0, ttl 64, id 22793, offset 0, flags [DF], proto TCP (6), length 40)
+    192.168.0.10.50010 > 10.0.101.2.22: Flags [.], cksum 0x2fcf (incorrect -> 0x6202), seq 1, ack 1, win 502, length 0
+13:10:01.586385 IP (tos 0x0, ttl 252, id 61968, offset 0, flags [none], proto TCP (6), length 59)
+    10.0.101.2.22 > 192.168.0.10.50010: Flags [P.], cksum 0x52a3 (correct), seq 1:20, ack 1, win 32768, length 19: SSH: SSH-2.0-Cisco-1.25
+13:10:01.586391 IP (tos 0x0, ttl 64, id 22794, offset 0, flags [DF], proto TCP (6), length 40)
+    192.168.0.10.50010 > 10.0.101.2.22: Flags [.], cksum 0x2fcf (incorrect -> 0x61ef), seq 1, ack 20, win 502, length 0
+13:10:07.583477 IP (tos 0x0, ttl 64, id 22795, offset 0, flags [DF], proto TCP (6), length 40)
+    192.168.0.10.50010 > 10.0.101.2.22: Flags [F.], cksum 0x2fcf (incorrect -> 0x61ee), seq 1, ack 20, win 502, length 0
+13:10:07.585043 IP (tos 0x0, ttl 252, id 1516, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.22 > 192.168.0.10.50010: Flags [.], cksum 0xe3e3 (correct), seq 20, ack 2, win 32768, length 0
+13:10:07.684637 IP (tos 0x0, ttl 252, id 1574, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.22 > 192.168.0.10.50010: Flags [FP.], cksum 0xe3da (correct), seq 20, ack 2, win 32768, length 0
+13:10:07.684645 IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto TCP (6), length 40)
+    192.168.0.10.50010 > 10.0.101.2.22: Flags [.], cksum 0x61ed (correct), seq 2, ack 21, win 502, length 0
+[rc=0]
+[get] poc/xr/expMAPT-rt-home.pcap
+---- rt-napt
+$ sudo tcpdump -nr /tmp/rt-napt.pcap -vv 2>/dev/null | head -60
+13:09:51.714086 IP (tos 0x0, ttl 63, id 56424, offset 0, flags [DF], proto TCP (6), length 60)
+    198.51.100.33.2040 > 10.0.101.2.22: Flags [S], cksum 0x9985 (incorrect -> 0xd5b0), seq 606908738, win 64240, options [mss 1460,sackOK,TS val 819842989 ecr 0,nop,wscale 7], length 0
+13:09:51.715291 IP (tos 0x0, ttl 253, id 59926, offset 0, flags [none], proto TCP (6), length 56)
+    10.0.101.2.22 > 198.51.100.33.2040: Flags [S.], cksum 0x7862 (correct), seq 230449423, ack 606908739, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
+13:09:51.715314 IP (tos 0x0, ttl 63, id 56425, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2040 > 10.0.101.2.22: Flags [.], cksum 0x9971 (incorrect -> 0xc83d), seq 1, ack 1, win 502, length 0
+13:09:51.716732 IP (tos 0x0, ttl 253, id 59928, offset 0, flags [none], proto TCP (6), length 59)
+    10.0.101.2.22 > 198.51.100.33.2040: Flags [P.], cksum 0xb8de (correct), seq 1:20, ack 1, win 32768, length 19: SSH: SSH-2.0-Cisco-1.25
+13:09:51.716747 IP (tos 0x0, ttl 63, id 56426, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2040 > 10.0.101.2.22: Flags [.], cksum 0x9971 (incorrect -> 0xc82a), seq 1, ack 20, win 502, length 0
+13:09:56.925680 ARP, Ethernet (len 6), IPv4 (len 4), Request who-has 10.0.0.1 tell 10.0.0.2, length 28
+13:09:56.925696 ARP, Ethernet (len 6), IPv4 (len 4), Reply 10.0.0.1 is-at 1e:92:ef:f1:34:47, length 28
+13:10:01.583759 IP (tos 0x0, ttl 63, id 22792, offset 0, flags [DF], proto TCP (6), length 60)
+    198.51.100.33.2008 > 10.0.101.2.22: Flags [S], cksum 0x9985 (incorrect -> 0xa2b9), seq 1888383337, win 64240, options [mss 1460,sackOK,TS val 819852859 ecr 0,nop,wscale 7], length 0
+13:10:01.585079 IP (tos 0x0, ttl 253, id 61967, offset 0, flags [none], proto TCP (6), length 56)
+    10.0.101.2.22 > 198.51.100.33.2008: Flags [S.], cksum 0x8b30 (correct), seq 2978858287, ack 1888383338, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
+13:10:01.585098 IP (tos 0x0, ttl 63, id 22793, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2008 > 10.0.101.2.22: Flags [.], cksum 0x9971 (incorrect -> 0xb3e2), seq 1, ack 1, win 502, length 0
+13:10:01.586379 IP (tos 0x0, ttl 253, id 61968, offset 0, flags [none], proto TCP (6), length 59)
+    10.0.101.2.22 > 198.51.100.33.2008: Flags [P.], cksum 0xa483 (correct), seq 1:20, ack 1, win 32768, length 19: SSH: SSH-2.0-Cisco-1.25
+13:10:01.586393 IP (tos 0x0, ttl 63, id 22794, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2008 > 10.0.101.2.22: Flags [.], cksum 0x9971 (incorrect -> 0xb3cf), seq 1, ack 20, win 502, length 0
+13:10:06.653899 ARP, Ethernet (len 6), IPv4 (len 4), Request who-has 10.0.0.2 tell 10.0.0.1, length 28
+13:10:06.653932 ARP, Ethernet (len 6), IPv4 (len 4), Reply 10.0.0.2 is-at 86:45:f1:db:13:c5, length 28
+13:10:07.583495 IP (tos 0x0, ttl 63, id 22795, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2008 > 10.0.101.2.22: Flags [F.], cksum 0x9971 (incorrect -> 0xb3ce), seq 1, ack 20, win 502, length 0
+13:10:07.585035 IP (tos 0x0, ttl 253, id 1516, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.22 > 198.51.100.33.2008: Flags [.], cksum 0x35c4 (correct), seq 20, ack 2, win 32768, length 0
+13:10:07.684621 IP (tos 0x0, ttl 253, id 1574, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.22 > 198.51.100.33.2008: Flags [FP.], cksum 0x35bb (correct), seq 20, ack 2, win 32768, length 0
+13:10:07.684649 IP (tos 0x0, ttl 63, id 0, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2008 > 10.0.101.2.22: Flags [.], cksum 0xb3cd (correct), seq 2, ack 21, win 502, length 0
+[rc=0]
+[get] poc/xr/expMAPT-rt-napt.pcap
+saved poc/xr/expMAPT-rt-v6.pcap 200 2226
+---- rt-v6
+13:09:51.716775 IP6 (hlim 62, next-header TCP (6) payload length: 40) 2001:db8:100:1f:0:c633:6421:f.2040 > 2001:db8:46:0:a:65:200:0.22: Flags [S], cksum 0xe55d (correct), seq 606908738, win 64240, options [mss 1460,sackOK,TS val 819842989 ecr 0,nop,wscale 7], length 0
+13:09:51.717975 IP6 (hlim 62, next-header TCP (6) payload length: 20) 2001:db8:100:1f:0:c633:6421:f.2040 > 2001:db8:46:0:a:65:200:0.22: Flags [.], cksum 0xd7ea (correct), seq 1, ack 1, win 502, length 0
+13:09:51.719428 IP6 (hlim 62, next-header TCP (6) payload length: 20) 2001:db8:100:1f:0:c633:6421:f.2040 > 2001:db8:46:0:a:65:200:0.22: Flags [.], cksum 0xd7d7 (correct), seq 1, ack 20, win 502, length 0
+13:10:01.586492 IP6 (hlim 62, next-header TCP (6) payload length: 40) 2001:db8:100:1f:0:c633:6421:f.2008 > 2001:db8:46:0:a:65:200:0.22: Flags [S], cksum 0xb266 (correct), seq 1888383337, win 64240, options [mss 1460,sackOK,TS val 819852859 ecr 0,nop,wscale 7], length 0
+13:10:01.587760 IP6 (hlim 62, next-header TCP (6) payload length: 20) 2001:db8:100:1f:0:c633:6421:f.2008 > 2001:db8:46:0:a:65:200:0.22: Flags [.], cksum 0xc38f (correct), seq 1, ack 1, win 502, length 0
+13:10:01.589031 IP6 (hlim 62, next-header TCP (6) payload length: 20) 2001:db8:100:1f:0:c633:6421:f.2008 > 2001:db8:46:0:a:65:200:0.22: Flags [.], cksum 0xc37c (correct), seq 1, ack 20, win 502, length 0
+13:10:07.586186 IP6 (hlim 62, next-header TCP (6) payload length: 20) 2001:db8:100:1f:0:c633:6421:f.2008 > 2001:db8:46:0:a:65:200:0.22: Flags [F.], cksum 0xc37b (correct), seq 1, ack 20, win 502, length 0
+13:10:07.687261 IP6 (hlim 62, next-header TCP (6) payload length: 20) 2001:db8:100:1f:0:c633:6421:f.2008 > 2001:db8:46:0:a:65:200:0.22: Flags [.], cksum 0xc37a (correct), seq 2, ack 21, win 502, length 0

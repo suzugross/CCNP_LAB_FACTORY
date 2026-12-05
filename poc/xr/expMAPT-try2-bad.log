@@ -1,0 +1,78 @@
+######## 13:05:53 bad2: 範囲外のポート 5000 をもう一度(絞り込みなしで捕獲・Jool の数と家の捕獲)
+$ sudo bash /tmp/mapt_ce.sh snat 5000 2>&1 | tail -2
+-A POSTROUTING -s 192.168.0.0/24 -o to_global -p udp -j SNAT --to-source 198.51.100.33:5000
++ X napt conntrack -F
+[rc=0]
+$ sudo ip netns exec xlat jool_mapt -i CE stats display --all 2>&1 | grep -v ": 0$"
+JSTAT_RECEIVED6: 64
+JSTAT_RECEIVED4: 40
+JSTAT_SUCCESS: 54
+JSTAT_UNKNOWN_ICMP6_TYPE: 38
+JSTAT_MAPT_ADDR4: 9
+JSTAT_MAPT_PSID: 1
+JSTAT_MAPT_POOL6: 2
+[rc=0]
+terminal length 0
+XLAT1#
+show platform hardware qfp active statistics drop | include Nat64
+Nat64v6tov4                                     6                     480  
+XLAT1#
+clear nat64 statistics
+XLAT1#
+{'config': {'maxpackets': 2000, 'maxtime': 600, 'bpfilter': '', 'encap': 'ethernet', 'link_capture_key': '8be234a3-b884-49a1-9249-ef4e821841c7'}, 'starttime': '2026-12-05T13:05:56Z', 'packetscaptured': 0}
+$ sudo rm -f /tmp/bad-home.pcap /tmp/bad-napt.pcap; sudo setsid nohup ip netns exec home timeout 30 tcpdump -U -ni h0 -w /tmp/bad-home.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sudo setsid nohup ip netns exec napt timeout 30 tcpdump -U -ni to_global -w /tmp/bad-napt.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sudo ip netns exec home sh -c 'timeout 8 nc -v -p 50040 10.0.101.2 22 < /dev/null; echo rc=$?'
+rc=1
+[stderr] nc: connect to 10.0.101.2 port 22 (tcp) failed: Network is unreachable
+[rc=0]
+$ sudo ip netns exec xlat jool_mapt -i CE stats display --all 2>&1 | grep -v ": 0$"
+JSTAT_RECEIVED6: 64
+JSTAT_RECEIVED4: 42
+JSTAT_SUCCESS: 54
+JSTAT_UNKNOWN_ICMP6_TYPE: 38
+JSTAT_MAPT_ADDR4: 10
+JSTAT_MAPT_PSID: 2
+JSTAT_MAPT_POOL6: 2
+[rc=0]
+$ sudo pkill -INT tcpdump; sleep 1; true
+[rc=0]
+$ sudo tcpdump -nr /tmp/bad-home.pcap -vv 2>/dev/null
+13:05:58.845616 IP (tos 0x0, ttl 64, id 10974, offset 0, flags [DF], proto TCP (6), length 40)
+    192.168.0.10.50000 > 10.0.101.2.22: Flags [F.], cksum 0x2fcf (incorrect -> 0xd96a), seq 4111672375, ack 1598843072, win 502, length 0
+13:06:02.163163 IP (tos 0x0, ttl 64, id 638, offset 0, flags [DF], proto TCP (6), length 60)
+    192.168.0.10.50040 > 10.0.101.2.22: Flags [S], cksum 0x2fe3 (incorrect -> 0xf36a), seq 748861926, win 64240, options [mss 1460,sackOK,TS val 819613438 ecr 0,nop,wscale 7], length 0
+13:06:02.163193 IP (tos 0xc0, ttl 63, id 48379, offset 0, flags [none], proto ICMP (1), length 88)
+    10.0.0.1 > 192.168.0.10: ICMP net 10.0.101.2 unreachable, length 68
+	IP (tos 0x0, ttl 63, id 638, offset 0, flags [DF], proto TCP (6), length 60)
+    192.168.0.10.50040 > 10.0.101.2.22: Flags [S], cksum 0x5337 (incorrect -> 0xf36a), seq 748861926, win 64240, options [mss 1460,sackOK,TS val 819613438 ecr 0,nop,wscale 7], length 0
+13:06:03.965679 ARP, Ethernet (len 6), IPv4 (len 4), Request who-has 192.168.0.1 tell 192.168.0.10, length 28
+13:06:03.965706 ARP, Ethernet (len 6), IPv4 (len 4), Reply 192.168.0.1 is-at 56:8d:a9:99:e2:66, length 28
+[rc=0]
+$ sudo tcpdump -nr /tmp/bad-napt.pcap -vv 2>/dev/null
+13:05:58.845648 IP (tos 0x0, ttl 63, id 10974, offset 0, flags [DF], proto TCP (6), length 40)
+    192.168.0.10.50000 > 10.0.101.2.22: Flags [F.], cksum 0x2fcf (incorrect -> 0xd96a), seq 4111672375, ack 1598843072, win 502, length 0
+13:06:02.163180 IP (tos 0x0, ttl 63, id 638, offset 0, flags [DF], proto TCP (6), length 60)
+    198.51.100.33.5000 > 10.0.101.2.22: Flags [S], cksum 0x9985 (incorrect -> 0x39b9), seq 748861926, win 64240, options [mss 1460,sackOK,TS val 819613438 ecr 0,nop,wscale 7], length 0
+13:06:02.163191 IP (tos 0xc0, ttl 64, id 48379, offset 0, flags [none], proto ICMP (1), length 88)
+    10.0.0.1 > 198.51.100.33: ICMP net 10.0.101.2 unreachable, length 68
+	IP (tos 0x0, ttl 63, id 638, offset 0, flags [DF], proto TCP (6), length 60)
+    198.51.100.33.5000 > 10.0.101.2.22: Flags [S], cksum 0x9985 (incorrect -> 0x39b9), seq 748861926, win 64240, options [mss 1460,sackOK,TS val 819613438 ecr 0,nop,wscale 7], length 0
+13:06:03.965640 ARP, Ethernet (len 6), IPv4 (len 4), Request who-has 10.0.0.1 tell 10.0.0.2, length 28
+13:06:03.965704 ARP, Ethernet (len 6), IPv4 (len 4), Reply 10.0.0.1 is-at 1e:92:ef:f1:34:47, length 28
+[rc=0]
+saved poc/xr/expMAPT-bad2-v6.pcap 200 24
+---- bad2-v6(絞り込みなし)
+terminal length 0
+XLAT1#
+show platform hardware qfp active statistics drop | include Nat64
+Nat64v6tov4                                     6                     480  
+XLAT1#
+show nat64 statistics | include MAP-T: [1-9]|dropped: [1-9]
+XLAT1#
+$ sudo bash /tmp/mapt_ce.sh snat 1984-2047 2>&1 | tail -2
+-A POSTROUTING -s 192.168.0.0/24 -o to_global -p udp -j SNAT --to-source 198.51.100.33:1984-2047
++ X napt conntrack -F
+[rc=0]

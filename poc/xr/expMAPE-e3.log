@@ -1,0 +1,66 @@
+######## 13:40:28 e3: MAP-E の BR の送信元ポートの検査(包んだ SYN: 2000= PSID 15・5000= PSID 14・1000= 0〜1023)
+terminal length 0
+XLAT1#
+clear nat64 statistics
+XLAT1#
+show platform hardware qfp active statistics drop | include Nat64|Map|MAP
+Nat64v6tov4                                    12                     924  
+XLAT1#
+$ sudo rm -f /tmp/e3-v6.pcap; sudo setsid nohup ip netns exec xlat timeout 40 tcpdump -U -ni ens3 -w /tmp/e3-v6.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+[put] poc/xr/mape_craft.py -> /tmp/mape_craft.py
+$ sudo ip netns exec xlat python3 /tmp/mape_craft.py 2001:db8:4e::1 2000 5000 1000 2>&1 | grep -v -i warning
+sent 2001:db8:100:1f:0:c633:6421:f -> 2001:db8:4e::1 inner 198.51.100.33 2000 -> 10.0.101.2 22
+sent 2001:db8:100:1f:0:c633:6421:f -> 2001:db8:4e::1 inner 198.51.100.33 5000 -> 10.0.101.2 22
+sent 2001:db8:100:1f:0:c633:6421:f -> 2001:db8:4e::1 inner 198.51.100.33 1000 -> 10.0.101.2 22
+[rc=0]
+terminal length 0
+XLAT1#
+show nat64 statistics | include MAP-E|dropped|GigabitEthernet
+      MAP-E: 0
+      MAP-E: 0
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+         MAP-E: 0
+         MAP-E: 0
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 not configured):
+         MAP-E: 0
+         MAP-E: 0
+      Packets dropped: 0
+XLAT1#
+show platform hardware qfp active statistics drop | include Nat64|Map|MAP
+Nat64v4tov6                                     2                     124  
+Nat64v6tov4                                    12                     924  
+XLAT1#
+terminal length 0
+X1#
+show tcp brief all | include 198.51
+75EA1FD01A98  10.0.101.2.22              198.51.100.33.5000          SYNRCVD
+75EA1F39F090  10.0.101.2.22              198.51.100.33.1000          SYNRCVD
+X1#
+$ sudo pkill -INT tcpdump; sleep 1; true
+[rc=0]
+$ sudo tcpdump -nr /tmp/e3-v6.pcap -v 2>/dev/null | grep -v -i -E "solicitation|advertisement|link-address|^[[:space:]]+0x0000:"
+13:40:33.970806 IP6 (hlim 64, next-header IPIP (4) payload length: 40) 2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1: IP (tos 0x0, ttl 64, id 1, offset 0, flags [none], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [S], cksum 0xe2ed (correct), seq 3000, win 8192, length 0
+13:40:33.972253 IP6 (hlim 254, next-header Fragment (44) payload length: 56) 2001:db8:4e::1 > 2001:db8:100:1f:0:c633:6421:f: frag (0x000081ce:0|48) IP (tos 0x0, ttl 254, id 33230, offset 0, flags [none], proto TCP (6), length 48)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [S.], cksum 0x013b (correct), seq 2882547115, ack 3001, win 65535, options [mss 536,sackOK,eol], length 0
+13:40:33.972305 IP6 (flowlabel 0xe8caf, hlim 64, next-header IPIP (4) payload length: 40) 2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1: IP (tos 0x0, ttl 62, id 0, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [.], cksum 0xbbae (correct), ack 738649693, win 502, length 0
+13:40:33.973235 IP6 (hlim 254, next-header Fragment (44) payload length: 48) 2001:db8:4e::1 > 2001:db8:100:1f:0:c633:6421:f: frag (0x000081cf:0|40) IP (tos 0x0, ttl 254, id 33231, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [R], cksum 0x22c4 (correct), seq 3621196808, win 65535, length 0
+13:40:33.977087 IP6 (hlim 64, next-header IPIP (4) payload length: 40) 2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1: IP (tos 0x0, ttl 64, id 1, offset 0, flags [none], proto TCP (6), length 40)
+    198.51.100.33.5000 > 10.0.101.2.22: Flags [S], cksum 0xcb7d (correct), seq 6000, win 8192, length 0
+13:40:33.978744 IP6 (hlim 254, next-header Fragment (44) payload length: 56) 2001:db8:4e::1 > 2001:db8:100:1e:0:c633:6421:e: frag (0x0000af7f:0|48) IP (tos 0x0, ttl 254, id 44927, offset 0, flags [none], proto TCP (6), length 48)
+    10.0.101.2.22 > 198.51.100.33.5000: Flags [S.], cksum 0x1fa5 (correct), seq 4070289669, ack 6001, win 65535, options [mss 536,sackOK,eol], length 0
+13:40:33.983076 IP6 (hlim 64, next-header IPIP (4) payload length: 40) 2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1: IP (tos 0x0, ttl 64, id 1, offset 0, flags [none], proto TCP (6), length 40)
+    198.51.100.33.1000 > 10.0.101.2.22: Flags [S], cksum 0xeabd (correct), seq 2000, win 8192, length 0
+13:40:35.973132 IP6 (hlim 254, next-header Fragment (44) payload length: 56) 2001:db8:4e::1 > 2001:db8:100:1f:0:c633:6421:f: frag (0x000081ce:0|48) IP (tos 0x0, ttl 254, id 33230, offset 0, flags [none], proto TCP (6), length 48)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [S.], cksum 0x013b (correct), seq 2882547115, ack 3001, win 65535, options [mss 536,sackOK,eol], length 0
+13:40:35.973187 IP6 (flowlabel 0x5da50, hlim 64, next-header IPIP (4) payload length: 40) 2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1: IP (tos 0x0, ttl 62, id 0, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [R], cksum 0x02eb (correct), seq 3001, win 0, length 0
+13:40:35.977903 IP6 (hlim 254, next-header Fragment (44) payload length: 56) 2001:db8:4e::1 > 2001:db8:100:1e:0:c633:6421:e: frag (0x0000af7f:0|48) IP (tos 0x0, ttl 254, id 44927, offset 0, flags [none], proto TCP (6), length 48)
+    10.0.101.2.22 > 198.51.100.33.5000: Flags [S.], cksum 0x1fa5 (correct), seq 4070289669, ack 6001, win 65535, options [mss 536,sackOK,eol], length 0
+13:40:39.978959 IP6 (hlim 254, next-header Fragment (44) payload length: 56) 2001:db8:4e::1 > 2001:db8:100:1e:0:c633:6421:e: frag (0x0000af7f:0|48) IP (tos 0x0, ttl 254, id 44927, offset 0, flags [none], proto TCP (6), length 48)
+    10.0.101.2.22 > 198.51.100.33.5000: Flags [S.], cksum 0x1fa5 (correct), seq 4070289669, ack 6001, win 65535, options [mss 536,sackOK,eol], length 0
+[rc=0]

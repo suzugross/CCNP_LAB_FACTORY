@@ -1,0 +1,124 @@
+######## 13:39:47 e2: SRVCE を MAP-E の CE に(ip6tnl。NAPT44 は 198.51.100.33:2000 に固定)→ 家 50000 → X1:22
+[put] poc/xr/mape_ce.sh -> /tmp/mape_ce.sh
+$ sudo bash /tmp/mape_ce.sh up 2001:db8:4e::1 2>&1
++ MAPADDR=2001:db8:100:1f:0:c633:6421:f
++ case "$1" in
++ X jool_mapt instance remove CE
++ X ip -6 addr add 2001:db8:100:1f:0:c633:6421:f/128 dev ens3 nodad
++ ip netns exec xlat ip -6 addr add 2001:db8:100:1f:0:c633:6421:f/128 dev ens3 nodad
++ X ip -6 tunnel add mape mode ipip6 local 2001:db8:100:1f:0:c633:6421:f remote 2001:db8:4e::1 dev ens3 encaplimit none
++ ip netns exec xlat ip -6 tunnel add mape mode ipip6 local 2001:db8:100:1f:0:c633:6421:f remote 2001:db8:4e::1 dev ens3 encaplimit none
++ X ip link set mape up
++ ip netns exec xlat ip link set mape up
++ X ip route add 10.0.101.0/24 dev mape
++ ip netns exec xlat ip route add 10.0.101.0/24 dev mape
++ X ip -d link show mape
++ ip netns exec xlat ip -d link show mape
+5: mape@ens3: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1460 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/tunnel6 2001:db8:100:1f:0:c633:6421:f peer 2001:db8:4e::1 permaddr a2e0:de68:714b:: promiscuity 0  allmulti 0 minmtu 68 maxmtu 65407 
+    ip6tnl ipip6 remote 2001:db8:4e::1 local 2001:db8:100:1f:0:c633:6421:f dev ens3 hoplimit 64 encaplimit none tclass 0x00 flowlabel 0x00000 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 
++ X ip -6 tunnel show
++ ip netns exec xlat ip -6 tunnel show
+ip6tnl0: ipv6/ipv6 remote :: local :: encaplimit 0 hoplimit inherit tclass 0x00 flowlabel 0x00000 (flowinfo 0x00000000)
+mape: ip/ipv6 remote 2001:db8:4e::1 local 2001:db8:100:1f:0:c633:6421:f dev ens3 encaplimit none hoplimit 64 tclass 0x00 flowlabel 0x00000 (flowinfo 0x00000000)
++ X ip route
++ ip netns exec xlat ip route
+10.0.0.0/24 dev to_napt proto kernel scope link src 10.0.0.1 
+10.0.101.0/24 dev mape scope link 
+198.51.100.33 via 10.0.0.2 dev to_napt 
+[rc=0]
+$ sudo bash /tmp/mapt_ce.sh snat 2000 2>&1 | tail -2
+-A POSTROUTING -s 192.168.0.0/24 -o to_global -p udp -j SNAT --to-source 198.51.100.33:2000
++ X napt conntrack -F
+[rc=0]
+terminal length 0
+XLAT1#
+clear nat64 statistics
+XLAT1#
+$ sudo rm -f /tmp/e2-v6.pcap /tmp/e2-napt.pcap; sudo setsid nohup ip netns exec xlat timeout 60 tcpdump -U -ni ens3 -w /tmp/e2-v6.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sudo setsid nohup ip netns exec napt timeout 60 tcpdump -U -ni to_global -w /tmp/e2-napt.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+{'config': {'maxpackets': 2000, 'maxtime': 600, 'bpfilter': 'tcp port 22', 'encap': 'ethernet', 'link_capture_key': 'aac88611-7875-4c20-ae45-e2ef1eeee4fe'}, 'starttime': '2026-12-05T13:39:51Z', 'packetscaptured': 0}
+$ sudo ip netns exec home sh -c 'timeout 6 nc -v -p 50000 10.0.101.2 22 < /dev/null; echo rc=$?'
+SSH-2.0-Cisco-1.25
+rc=124
+[stderr] Connection to 10.0.101.2 22 port [tcp/ssh] succeeded!
+[rc=0]
+terminal length 0
+XLAT1#
+show nat64 statistics | include MAP-E|dropped|GigabitEthernet
+      MAP-E: 2
+      MAP-E: 3
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+         MAP-E: 0
+         MAP-E: 3
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 not configured):
+         MAP-E: 2
+         MAP-E: 0
+      Packets dropped: 0
+XLAT1#
+show nat64 translations
+
+Proto  Original IPv4         Translated IPv4
+       Translated IPv6       Original IPv6 
+----------------------------------------------------------------------------
+
+
+Total number of translations: 0
+
+XLAT1#
+$ sudo pkill -INT tcpdump; sleep 1; true
+[rc=0]
+$ sudo tcpdump -nr /tmp/e2-v6.pcap -v 2>/dev/null | grep -v -i -E "solicitation|advertisement|link-address|^[[:space:]]+0x0000:"
+13:39:55.260630 IP6 (flowlabel 0xe8caf, hlim 64, next-header IPIP (4) payload length: 60) 2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1: IP (tos 0x0, ttl 62, id 32671, offset 0, flags [DF], proto TCP (6), length 60)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [S], cksum 0xc0ff (correct), seq 3017519413, win 64240, options [mss 1460,sackOK,TS val 821646536 ecr 0,nop,wscale 7], length 0
+13:39:55.262273 IP6 (hlim 254, next-header Fragment (44) payload length: 64) 2001:db8:4e::1 > 2001:db8:100:1f:0:c633:6421:f: frag (0x00003c92:0|56) IP (tos 0x0, ttl 254, id 15506, offset 0, flags [none], proto TCP (6), length 56)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [S.], cksum 0x6bea (correct), seq 3621196787, ack 3017519414, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
+13:39:55.262318 IP6 (flowlabel 0xe8caf, hlim 64, next-header IPIP (4) payload length: 40) 2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1: IP (tos 0x0, ttl 62, id 32672, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [.], cksum 0xbbc3 (correct), ack 1, win 502, length 0
+13:39:55.263675 IP6 (class 0xc0, hlim 254, next-header Fragment (44) payload length: 67) 2001:db8:4e::1 > 2001:db8:100:1f:0:c633:6421:f: frag (0x00003c93:0|59) IP (tos 0xc0, ttl 254, id 15507, offset 0, flags [none], proto TCP (6), length 59)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [P.], cksum 0xac64 (correct), seq 1:20, ack 1, win 32768, length 19: SSH: SSH-2.0-Cisco-1.25
+13:39:55.263700 IP6 (flowlabel 0xe8caf, hlim 64, next-header IPIP (4) payload length: 40) 2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1: IP (tos 0x0, ttl 62, id 32673, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [.], cksum 0xbbb0 (correct), ack 20, win 502, length 0
+13:40:01.260838 IP6 (flowlabel 0xe8caf, hlim 64, next-header IPIP (4) payload length: 40) 2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1: IP (tos 0x0, ttl 62, id 32674, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [F.], cksum 0xbbaf (correct), seq 1, ack 20, win 502, length 0
+13:40:01.262215 IP6 (class 0xc0, hlim 254, next-header Fragment (44) payload length: 48) 2001:db8:4e::1 > 2001:db8:100:1f:0:c633:6421:f: frag (0x00003c94:0|40) IP (tos 0xc0, ttl 254, id 15508, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [.], cksum 0x3da5 (correct), ack 2, win 32768, length 0
+13:40:01.363609 IP6 (class 0xc0, hlim 254, next-header Fragment (44) payload length: 48) 2001:db8:4e::1 > 2001:db8:100:1f:0:c633:6421:f: frag (0x00003c95:0|40) IP (tos 0xc0, ttl 254, id 15509, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [FP.], cksum 0x3d9c (correct), seq 20, ack 2, win 32768, length 0
+13:40:01.363650 IP6 (flowlabel 0xe8caf, hlim 64, next-header IPIP (4) payload length: 40) 2001:db8:100:1f:0:c633:6421:f > 2001:db8:4e::1: IP (tos 0x0, ttl 62, id 0, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [.], cksum 0xbbae (correct), ack 21, win 502, length 0
+[rc=0]
+$ sudo tcpdump -nr /tmp/e2-napt.pcap 2>/dev/null | grep -v ARP
+13:39:55.260609 IP 198.51.100.33.2000 > 10.0.101.2.22: Flags [S], seq 3017519413, win 64240, options [mss 1460,sackOK,TS val 821646536 ecr 0,nop,wscale 7], length 0
+13:39:55.262293 IP 10.0.101.2.22 > 198.51.100.33.2000: Flags [S.], seq 3621196787, ack 3017519414, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
+13:39:55.262314 IP 198.51.100.33.2000 > 10.0.101.2.22: Flags [.], ack 1, win 502, length 0
+13:39:55.263685 IP 10.0.101.2.22 > 198.51.100.33.2000: Flags [P.], seq 1:20, ack 1, win 32768, length 19: SSH: SSH-2.0-Cisco-1.25
+13:39:55.263697 IP 198.51.100.33.2000 > 10.0.101.2.22: Flags [.], ack 20, win 502, length 0
+13:40:01.260827 IP 198.51.100.33.2000 > 10.0.101.2.22: Flags [F.], seq 1, ack 20, win 502, length 0
+13:40:01.262236 IP 10.0.101.2.22 > 198.51.100.33.2000: Flags [.], ack 2, win 32768, length 0
+13:40:01.363628 IP 10.0.101.2.22 > 198.51.100.33.2000: Flags [FP.], seq 20, ack 2, win 32768, length 0
+13:40:01.363644 IP 198.51.100.33.2000 > 10.0.101.2.22: Flags [.], ack 21, win 502, length 0
+[rc=0]
+saved poc/xr/expMAPE-e2-v4.pcap 200 721
+---- XLAT1–X1
+13:39:55.270252 IP (tos 0x0, ttl 62, id 32671, offset 0, flags [DF], proto TCP (6), length 60)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [S], cksum 0xc0ff (correct), seq 3017519413, win 64240, options [mss 1460,sackOK,TS val 821646536 ecr 0,nop,wscale 7], length 0
+13:39:55.270920 IP (tos 0x0, ttl 255, id 15506, offset 0, flags [none], proto TCP (6), length 56)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [S.], cksum 0x6bea (correct), seq 3621196787, ack 3017519414, win 65535, options [mss 1460,sackOK,nop,nop,wscale 2,eol], length 0
+13:39:55.271977 IP (tos 0x0, ttl 62, id 32672, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [.], cksum 0xbbc3 (correct), ack 1, win 502, length 0
+13:39:55.272531 IP (tos 0xc0, ttl 255, id 15507, offset 0, flags [none], proto TCP (6), length 59)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [P.], cksum 0xac64 (correct), seq 1:20, ack 1, win 32768, length 19: SSH: SSH-2.0-Cisco-1.25
+13:39:55.273285 IP (tos 0x0, ttl 62, id 32673, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [.], cksum 0xbbb0 (correct), ack 20, win 502, length 0
+13:40:01.270507 IP (tos 0x0, ttl 62, id 32674, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [F.], cksum 0xbbaf (correct), seq 1, ack 20, win 502, length 0
+13:40:01.271087 IP (tos 0xc0, ttl 255, id 15508, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [.], cksum 0x3da5 (correct), ack 2, win 32768, length 0
+13:40:01.372639 IP (tos 0xc0, ttl 255, id 15509, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [FP.], cksum 0x3d9c (correct), seq 20, ack 2, win 32768, length 0
+13:40:01.373604 IP (tos 0x0, ttl 62, id 0, offset 0, flags [DF], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [.], cksum 0xbbae (correct), ack 21, win 502, length 0

@@ -1,0 +1,52 @@
+
+######## 13:07:20 brchk: BR の送信元ポートの検査(Jool を通さず scapy で組んだ SYN: 2000= PSID 15 の範囲・5000= PSID 14・1000= 0〜1023)
+terminal length 0
+XLAT1#
+clear nat64 statistics
+XLAT1#
+show platform hardware qfp active statistics drop | include Nat64
+Nat64v6tov4                                     6                     480  
+XLAT1#
+{'config': {'maxpackets': 2000, 'maxtime': 600, 'bpfilter': 'tcp port 22', 'encap': 'ethernet', 'link_capture_key': 'aac88611-7875-4c20-ae45-e2ef1eeee4fe'}, 'starttime': '2026-12-05T13:07:23Z', 'packetscaptured': 0}
+{'config': {'maxpackets': 2000, 'maxtime': 600, 'bpfilter': '', 'encap': 'ethernet', 'link_capture_key': '8be234a3-b884-49a1-9249-ef4e821841c7'}, 'starttime': '2026-12-05T13:07:25Z', 'packetscaptured': 0}
+[put] poc/xr/mapt_craft.py -> /tmp/mapt_craft.py
+$ sudo ip netns exec xlat python3 /tmp/mapt_craft.py 2000 5000 1000 2>&1 | grep -v Warning
+WARNING: No route found for IPv6 destination ff02::1:ff00:1 (no default route?)
+sent 2001:db8:100:1f:0:c633:6421:f 2000 -> 2001:db8:46:0:a:65:200:0 22
+sent 2001:db8:100:1f:0:c633:6421:f 5000 -> 2001:db8:46:0:a:65:200:0 22
+sent 2001:db8:100:1f:0:c633:6421:f 1000 -> 2001:db8:46:0:a:65:200:0 22
+[rc=0]
+terminal length 0
+XLAT1#
+show nat64 statistics | include MAP-T|dropped|GigabitEthernet
+      MAP-T: 1
+      MAP-T: 1
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+         MAP-T: 0
+         MAP-T: 1
+      Packets dropped: 2
+   GigabitEthernet2 (IPv4 configured, IPv6 not configured):
+         MAP-T: 1
+         MAP-T: 0
+      Packets dropped: 0
+XLAT1#
+show platform hardware qfp active statistics drop | include Nat64
+Nat64v6tov4                                     8                     628  
+XLAT1#
+saved poc/xr/expMAPT-brchk-v6.pcap 200 1092
+saved poc/xr/expMAPT-brchk-v4.pcap 200 328
+---- brchk-v6
+13:07:28.845943 IP6 (hlim 64, next-header TCP (6) payload length: 20) 2001:db8:100:1f:0:c633:6421:f.2000 > 2001:db8:46:0:a:65:200:0.22: Flags [S], cksum 0xf29a (correct), seq 3000, win 8192, length 0
+13:07:28.852573 IP6 (hlim 64, next-header TCP (6) payload length: 20) 2001:db8:100:1f:0:c633:6421:f.5000 > 2001:db8:46:0:a:65:200:0.22: Flags [S], cksum 0xdb2a (correct), seq 6000, win 8192, length 0
+13:07:28.859073 IP6 (hlim 64, next-header TCP (6) payload length: 20) 2001:db8:100:1f:0:c633:6421:f.1000 > 2001:db8:46:0:a:65:200:0.22: Flags [S], cksum 0xfa6a (correct), seq 2000, win 8192, length 0
+13:07:28.862940 IP6 (hlim 64, next-header ICMPv6 (58) payload length: 68) 2001:db8:b::1 > 2001:db8:100:1f:0:c633:6421:f: [icmp6 sum ok] ICMP6, destination unreachable, unknown unreach code (5)
+13:07:28.863035 IP6 (hlim 64, next-header ICMPv6 (58) payload length: 68) 2001:db8:b::1 > 2001:db8:100:1f:0:c633:6421:f: [icmp6 sum ok] ICMP6, destination unreachable, unknown unreach code (5)
+---- brchk-v4
+13:07:28.846161 IP (tos 0x0, ttl 63, id 31, offset 0, flags [none], proto TCP (6), length 40)
+    198.51.100.33.2000 > 10.0.101.2.22: Flags [S], cksum 0xe2ed (correct), seq 3000, win 8192, length 0
+13:07:28.846553 IP (tos 0x0, ttl 255, id 27599, offset 0, flags [none], proto TCP (6), length 48)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [S.], cksum 0x7493 (correct), seq 2417481227, ack 3001, win 65535, options [mss 536,sackOK,eol], length 0
+13:07:30.846831 IP (tos 0x0, ttl 255, id 27599, offset 0, flags [none], proto TCP (6), length 48)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [S.], cksum 0x7493 (correct), seq 2417481227, ack 3001, win 65535, options [mss 536,sackOK,eol], length 0
+13:07:34.846964 IP (tos 0x0, ttl 255, id 27599, offset 0, flags [none], proto TCP (6), length 48)
+    10.0.101.2.22 > 198.51.100.33.2000: Flags [S.], cksum 0x7493 (correct), seq 2417481227, ack 3001, win 65535, options [mss 536,sackOK,eol], length 0

@@ -1,0 +1,149 @@
+
+######## 12:57:47 rt: 家の PC → X1:80 の往復(捕獲= 家・NAPT の後・IPv6 の区画・XLAT1–X1)
+terminal length 0
+XLAT1#
+clear nat64 statistics
+XLAT1#
+{'config': {'maxpackets': 2000, 'maxtime': 600, 'bpfilter': 'tcp port 80', 'encap': 'ethernet', 'link_capture_key': 'aac88611-7875-4c20-ae45-e2ef1eeee4fe'}, 'starttime': '2026-12-05T12:57:49Z', 'packetscaptured': 0}
+$ sudo setsid nohup ip netns exec home timeout 120 tcpdump -U -ni h0 -w /tmp/rt-home.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sudo setsid nohup ip netns exec napt timeout 120 tcpdump -U -ni to_global -w /tmp/rt-napt.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sudo setsid nohup ip netns exec xlat timeout 120 tcpdump -U -ni ens3 -w /tmp/rt-v6.pcap >/dev/null 2>&1 < /dev/null &
+[rc=0]
+$ sudo setsid nohup ip netns exec home timeout 25 nc -p 50000 10.0.101.2 80 >/dev/null 2>&1 < /dev/null &
+[rc=0]
+terminal length 0
+X1#
+show tcp brief all
+TCB       Local Address               Foreign Address             (state)
+75EA2074B7D8  10.1.10.35.22              10.1.10.3.50633             ESTAB
+75EA2050A4A8  ::.80                      *.*                         LISTEN
+75EA20508770  0.0.0.0.80                 *.*                         LISTEN
+------------  0.0.0.0.22                 *.*                         LISTEN
+------------  ::.22                      *.*                         LISTEN
+
+X1#
+$ sudo ip netns exec napt conntrack -L -p tcp 2>/dev/null
+[rc=0]
+$ sudo ip netns exec xlat jool_mapt -i CE stats display --all 2>&1 | grep -v " 0$" | head -40
+JSTAT_RECEIVED6: 13
+JSTAT_RECEIVED4: 1
+JSTAT_SUCCESS: 2
+JSTAT_UNKNOWN_ICMP6_TYPE: 10
+JSTAT_MAPT_POOL6: 2
+[rc=0]
+terminal length 0
+XLAT1#
+show nat64 statistics | include MAP-T|dropped|Stats|GigabitEthernet|translated
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      MAP-T: 1
+   Packets translated (IPv6 -> IPv4)
+      MAP-T: 1
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         MAP-T: 0
+      Packets translated (IPv6 -> IPv4)
+         MAP-T: 1
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 not configured):
+      Packets translated (IPv4 -> IPv6)
+         MAP-T: 1
+      Packets translated (IPv6 -> IPv4)
+         MAP-T: 0
+      Packets dropped: 0
+XLAT1#
+$ sudo ip netns exec home curl -sS -m 10 -o /dev/null -w 'HTTP %{http_code} from %{remote_ip}:%{remote_port} local %{local_ip}:%{local_port}\n' --local-port 50010 http://10.0.101.2/
+HTTP 000 from :0 local :0
+[stderr] curl: (7) Failed to connect to 10.0.101.2 port 80 after 1 ms: Couldn't connect to server
+[rc=7]
+terminal length 0
+XLAT1#
+show nat64 statistics | include MAP-T|dropped|Stats|GigabitEthernet|translated
+Global Stats:
+   Packets translated (IPv4 -> IPv6)
+      MAP-T: 1
+   Packets translated (IPv6 -> IPv4)
+      MAP-T: 1
+   GigabitEthernet1 (IPv4 not configured, IPv6 configured):
+      Packets translated (IPv4 -> IPv6)
+         MAP-T: 0
+      Packets translated (IPv6 -> IPv4)
+         MAP-T: 1
+      Packets dropped: 0
+   GigabitEthernet2 (IPv4 configured, IPv6 not configured):
+      Packets translated (IPv4 -> IPv6)
+         MAP-T: 1
+      Packets translated (IPv6 -> IPv4)
+         MAP-T: 0
+      Packets dropped: 0
+XLAT1#
+$ sudo pkill -INT tcpdump; sleep 1; true
+[rc=0]
+---- rt-home
+$ sudo tcpdump -nr /tmp/rt-home.pcap -vv 2>/dev/null | head -60
+12:57:53.705837 IP (tos 0x0, ttl 64, id 51445, offset 0, flags [DF], proto TCP (6), length 60)
+    192.168.0.10.50000 > 10.0.101.2.80: Flags [S], cksum 0x2fe3 (incorrect -> 0x103d), seq 2320282472, win 64240, options [mss 1460,sackOK,TS val 819124981 ecr 0,nop,wscale 7], length 0
+12:57:53.707890 IP (tos 0x0, ttl 252, id 52708, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.80 > 192.168.0.10.50000: Flags [R.], cksum 0x7ec5 (correct), seq 0, ack 2320282473, win 0, length 0
+12:57:53.981480 IP6 (hlim 255, next-header ICMPv6 (58) payload length: 16) fe80::548d:a9ff:fe99:e266 > ff02::2: [icmp6 sum ok] ICMP6, router solicitation, length 16
+	  source link-address option (1), length 8 (1): 56:8d:a9:99:e2:66
+	    0x0000:  568d a999 e266
+12:57:54.493488 IP6 (hlim 255, next-header ICMPv6 (58) payload length: 16) fe80::3ce0:30ff:fe96:1b80 > ff02::2: [icmp6 sum ok] ICMP6, router solicitation, length 16
+	  source link-address option (1), length 8 (1): 3e:e0:30:96:1b:80
+	    0x0000:  3ee0 3096 1b80
+12:58:01.712580 IP (tos 0x0, ttl 64, id 44451, offset 0, flags [DF], proto TCP (6), length 60)
+    192.168.0.10.50010 > 10.0.101.2.80: Flags [S], cksum 0x2fe3 (incorrect -> 0xb023), seq 1934232371, win 64240, options [mss 1460,sackOK,TS val 819132988 ecr 0,nop,wscale 7], length 0
+12:58:01.713710 IP (tos 0x0, ttl 252, id 57092, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.80 > 192.168.0.10.50010: Flags [R.], cksum 0x3df3 (correct), seq 0, ack 1934232372, win 0, length 0
+[rc=0]
+[get] poc/xr/expMAPT-rt-home.pcap
+---- rt-napt
+$ sudo tcpdump -nr /tmp/rt-napt.pcap -vv 2>/dev/null | head -60
+12:57:53.705863 ARP, Ethernet (len 6), IPv4 (len 4), Request who-has 10.0.0.1 tell 10.0.0.2, length 28
+12:57:53.705869 ARP, Ethernet (len 6), IPv4 (len 4), Reply 10.0.0.1 is-at 1e:92:ef:f1:34:47, length 28
+12:57:53.705870 IP (tos 0x0, ttl 63, id 51445, offset 0, flags [DF], proto TCP (6), length 60)
+    198.51.100.33.2047 > 10.0.101.2.80: Flags [S], cksum 0x9985 (incorrect -> 0x61ec), seq 2320282472, win 64240, options [mss 1460,sackOK,TS val 819124981 ecr 0,nop,wscale 7], length 0
+12:57:53.707879 IP (tos 0x0, ttl 253, id 52708, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.80 > 198.51.100.33.2047: Flags [R.], cksum 0xd074 (correct), seq 0, ack 2320282473, win 0, length 0
+12:57:55.005474 IP6 (hlim 255, next-header ICMPv6 (58) payload length: 16) fe80::8445:f1ff:fedb:13c5 > ff02::2: [icmp6 sum ok] ICMP6, router solicitation, length 16
+	  source link-address option (1), length 8 (1): 86:45:f1:db:13:c5
+	    0x0000:  8645 f1db 13c5
+12:57:59.101526 ARP, Ethernet (len 6), IPv4 (len 4), Request who-has 10.0.0.2 tell 10.0.0.1, length 28
+12:57:59.101553 ARP, Ethernet (len 6), IPv4 (len 4), Reply 10.0.0.2 is-at 86:45:f1:db:13:c5, length 28
+12:58:01.712597 IP (tos 0x0, ttl 63, id 44451, offset 0, flags [DF], proto TCP (6), length 60)
+    198.51.100.33.2019 > 10.0.101.2.80: Flags [S], cksum 0x9985 (incorrect -> 0x01f9), seq 1934232371, win 64240, options [mss 1460,sackOK,TS val 819132988 ecr 0,nop,wscale 7], length 0
+12:58:01.713701 IP (tos 0x0, ttl 253, id 57092, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.80 > 198.51.100.33.2019: Flags [R.], cksum 0x8fc8 (correct), seq 0, ack 1934232372, win 0, length 0
+[rc=0]
+[get] poc/xr/expMAPT-rt-napt.pcap
+---- rt-v6
+$ sudo tcpdump -nr /tmp/rt-v6.pcap -vv 2>/dev/null | head -60
+12:57:53.705881 IP6 (hlim 62, next-header TCP (6) payload length: 40) 2001:db8:100:1f:0:c633:6421:f.2047 > 2001:db8:46:0:a:65:200:0.80: Flags [S], cksum 0x7199 (correct), seq 2320282472, win 64240, options [mss 1460,sackOK,TS val 819124981 ecr 0,nop,wscale 7], length 0
+12:57:53.707860 IP6 (hlim 254, next-header Fragment (44) payload length: 28) 2001:db8:46:0:a:65:200:0 > 2001:db8:100:1f:0:c633:6421:f: frag (0x000070a9:0|20) 80 > 2047: Flags [R.], seq 0, ack 2320282473, win 0, length 0
+12:57:54.583974 IP6 (class 0xe0, hlim 255, next-header ICMPv6 (58) payload length: 32) fe80::5054:ff:fe41:40d2 > 2001:db8:b::30: [icmp6 sum ok] ICMP6, neighbor solicitation, length 32, who has 2001:db8:b::30
+	  source link-address option (1), length 8 (1): 52:54:00:41:40:d2
+	    0x0000:  5254 0041 40d2
+12:57:54.584002 IP6 (hlim 255, next-header ICMPv6 (58) payload length: 24) 2001:db8:b::30 > fe80::5054:ff:fe41:40d2: [icmp6 sum ok] ICMP6, neighbor advertisement, length 24, tgt is 2001:db8:b::30, Flags [router, solicited]
+12:57:59.614841 IP6 (hlim 255, next-header ICMPv6 (58) payload length: 32) fe80::5054:ff:fe12:fc8a > fe80::5054:ff:fe41:40d2: [icmp6 sum ok] ICMP6, neighbor solicitation, length 32, who has fe80::5054:ff:fe41:40d2
+	  source link-address option (1), length 8 (1): 52:54:00:12:fc:8a
+	    0x0000:  5254 0012 fc8a
+12:57:59.616830 IP6 (class 0xe0, hlim 255, next-header ICMPv6 (58) payload length: 24) fe80::5054:ff:fe41:40d2 > fe80::5054:ff:fe12:fc8a: [icmp6 sum ok] ICMP6, neighbor advertisement, length 24, tgt is fe80::5054:ff:fe41:40d2, Flags [router, solicited]
+12:58:01.712609 IP6 (hlim 62, next-header TCP (6) payload length: 40) 2001:db8:100:1f:0:c633:6421:f.2019 > 2001:db8:46:0:a:65:200:0.80: Flags [S], cksum 0x11a6 (correct), seq 1934232371, win 64240, options [mss 1460,sackOK,TS val 819132988 ecr 0,nop,wscale 7], length 0
+12:58:01.713689 IP6 (hlim 254, next-header Fragment (44) payload length: 28) 2001:db8:46:0:a:65:200:0 > 2001:db8:100:1f:0:c633:6421:f: frag (0x00004663:0|20) 80 > 2019: Flags [R.], seq 0, ack 1934232372, win 0, length 0
+12:58:04.641008 IP6 (class 0xe0, hlim 255, next-header ICMPv6 (58) payload length: 32) fe80::5054:ff:fe41:40d2 > fe80::5054:ff:fe12:fc8a: [icmp6 sum ok] ICMP6, neighbor solicitation, length 32, who has fe80::5054:ff:fe12:fc8a
+	  source link-address option (1), length 8 (1): 52:54:00:41:40:d2
+	    0x0000:  5254 0041 40d2
+12:58:04.641031 IP6 (hlim 255, next-header ICMPv6 (58) payload length: 24) fe80::5054:ff:fe12:fc8a > fe80::5054:ff:fe41:40d2: [icmp6 sum ok] ICMP6, neighbor advertisement, length 24, tgt is fe80::5054:ff:fe12:fc8a, Flags [router, solicited]
+[rc=0]
+[get] poc/xr/expMAPT-rt-v6.pcap
+saved poc/xr/expMAPT-rt-v4.pcap 200 356
+12:57:53.707811 IP (tos 0x0, ttl 61, id 1, offset 0, flags [none], proto TCP (6), length 60)
+    198.51.100.33.2047 > 10.0.101.2.80: Flags [S], cksum 0x61ec (correct), seq 2320282472, win 64240, options [mss 1460,sackOK,TS val 819124981 ecr 0,nop,wscale 7], length 0
+12:57:53.708517 IP (tos 0x0, ttl 255, id 28841, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.80 > 198.51.100.33.2047: Flags [R.], cksum 0xd074 (correct), seq 0, ack 2320282473, win 0, length 0
+12:58:01.714194 IP (tos 0x0, ttl 61, id 2, offset 0, flags [none], proto TCP (6), length 60)
+    198.51.100.33.2019 > 10.0.101.2.80: Flags [S], cksum 0x01f9 (correct), seq 1934232371, win 64240, options [mss 1460,sackOK,TS val 819132988 ecr 0,nop,wscale 7], length 0
+12:58:01.714684 IP (tos 0x0, ttl 255, id 18019, offset 0, flags [none], proto TCP (6), length 40)
+    10.0.101.2.80 > 198.51.100.33.2019: Flags [R.], cksum 0x8fc8 (correct), seq 0, ack 1934232372, win 0, length 0
