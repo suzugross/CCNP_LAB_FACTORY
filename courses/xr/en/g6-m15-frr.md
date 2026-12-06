@@ -194,9 +194,31 @@ its way upstream. PE1 reads P2's entry and has the label. On this board, `fast-r
 `record-route` line is configured.
 
 PE1 then does the same two things with other values: it puts P2's label on the packet instead of P1's, and pushes the
-label of tunnel-te104 on top. P1 is skipped, and so is its label. In the next output, `24000` under `Out Intf` is the label
-PE1 normally sends to P1, and `24004` under `FRR Intf` is P2's label. The numbers differ from section 2.4 because labels
-change whenever an LSP is signaled again.
+label of tunnel-te104 on top. The path of tunnel-te104 is PE1 → P3 → P4 → P2, so the packet leaves PE1 for **P3** first.
+
+:::topo
+nodes:
+  PE1: {at: [0, 0], label: "PE1 (PLR)"}
+  P1: {at: [2.6, 0], label: "P1 (× down)"}
+  P2: {at: [5.8, 0], label: "P2 (MP)"}
+  PE2: {at: [8.4, 0], label: "PE2"}
+  P3: {at: [2.6, 1.8], label: "P3"}
+  P4: {at: [5.8, 1.8], label: "P4"}
+links:
+  - {a: PE1, b: P1, style: dashed, label: "×"}
+  - {a: P1, b: P2, style: dashed, label: "×"}
+  - {a: P2, b: PE2, label: "IP"}
+  - {a: PE1, b: P3, label: "te104 | 24004"}
+  - {a: P3, b: P4, label: "te104 | 24004"}
+  - {a: P4, b: P2, label: "24004"}
+:::
+
+P3 swaps the top label. P4 is the hop before the end of the backup tunnel, so it removes the top label (PHP). P2 receives
+the label it allocated for this LSP, from the P4 side. P1 is skipped, and so is its label. In the figure, `te104` stands
+for the label P3 allocated for tunnel-te104.
+
+In the next output, `24000` under `Out Intf` is the label PE1 normally sends to P1, and `24004` under `FRR Intf` is P2's
+label. The numbers differ from section 2.4 because labels change whenever an LSP is signaled again.
 
 ```console
 RP/0/RP0/CPU0:PE1#show mpls traffic-eng fast-reroute database

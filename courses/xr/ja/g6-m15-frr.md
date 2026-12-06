@@ -192,8 +192,31 @@ Path を送り、使うラベルを知ります。
 エントリを読んで、ラベルを知ります。この盤面では、トンネルの `fast-reroute` だけで足り、`record-route` の行は入れていません。
 
 あとは PE1 が、値を変えて同じ 2 つのことをします。P1 のラベルの代わりに P2 のラベルを付け、その上に tunnel-te104 の
-ラベルをプッシュします。P1 は飛ばされ、そのラベルも飛ばされます。次の出力で、`Out Intf` の `24000` は PE1 がふだん
-P1 へ送るラベル、`FRR Intf` の `24004` は P2 のラベルです。LSP を張り直すとラベルが変わるので、番号は 2.4 節と違います。
+ラベルをプッシュします。tunnel-te104 の道は PE1 → P3 → P4 → P2 なので、パケットはまず **P3** へ出ます。
+
+:::topo
+nodes:
+  PE1: {at: [0, 0], label: "PE1 (PLR)"}
+  P1: {at: [2.6, 0], label: "P1 (× 故障)"}
+  P2: {at: [5.8, 0], label: "P2 (MP)"}
+  PE2: {at: [8.4, 0], label: "PE2"}
+  P3: {at: [2.6, 1.8], label: "P3"}
+  P4: {at: [5.8, 1.8], label: "P4"}
+links:
+  - {a: PE1, b: P1, style: dashed, label: "×"}
+  - {a: P1, b: P2, style: dashed, label: "×"}
+  - {a: P2, b: PE2, label: "IP"}
+  - {a: PE1, b: P3, label: "te104 | 24004"}
+  - {a: P3, b: P4, label: "te104 | 24004"}
+  - {a: P4, b: P2, label: "24004"}
+:::
+
+P3 は一番上のラベルをスワップします。P4 はバックアップ トンネルの終点の 1 つ手前なので、一番上のラベルを外します(PHP)。
+P2 には、自分がこの LSP に割り当てたラベルが、P4 の側から届きます。P1 は飛ばされ、そのラベルも飛ばされます。図の
+`te104` は、P3 が tunnel-te104 に割り当てたラベルです。
+
+次の出力で、`Out Intf` の `24000` は PE1 がふだん P1 へ送るラベル、`FRR Intf` の `24004` は P2 のラベルです。LSP を
+張り直すとラベルが変わるので、番号は 2.4 節と違います。
 
 ```console
 RP/0/RP0/CPU0:PE1#show mpls traffic-eng fast-reroute database
