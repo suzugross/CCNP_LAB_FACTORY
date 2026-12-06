@@ -316,6 +316,59 @@ port 1088  000001   0001       000000     A = 1   PSID = 1    j = 0
 
 Dividing twice and reading the middle bits are the same calculation. Either will do.
 
+#### The length of the EA bits depends on the rule
+
+The length of the EA bits is one item of the rule, and the provider chooses it. The EA bits hold the number of the address and the PSID,
+so those two set the length. The more addresses are shared, the longer the address part; the more homes split one address, the longer the PSID part.
+
+| Board | IPv4 | Homes per address | EA bits | Rule's IPv6 → home's prefix |
+|---|---|---|---|---|
+| This board (XRT-19) | /28 (16 addresses) | 16 | 4 + 4 = 8 (2 hex digits: 1f) | /56 → /64 |
+| This board with share ratio 1 (section 3.1) | /28 (16 addresses) | 1 | 4 + 0 = 4 (1 hex digit: 1) | /56 → /60 |
+| MAP-E in XRT-20 | /24 (256 addresses) | 256 | 8 + 8 = 16 (4 hex digits: c8 and 12) | /40 → /56 |
+
+With share ratio 1 the destination was 2001:db8:100:10:0:c633:6421:0. For the same 198.51.100.33 the PSID digit is gone, and the fourth
+group holds only the 1 of the address number. The 0 after it is the first /64 inside the /60.
+
+Within one rule the length does not change. Everyone is cut the same way, which is why the border relay can divide without a table. A
+different length means a different length of the home's prefix. Split one address of this board among 64 homes and the PSID is 6 bits,
+the EA bits 4 + 6 = 10, and 56 + 10 = /66. To hand homes a /64, the rule's IPv6 prefix has to be two bits shorter: /54.
+
+The RFC also allows a home's prefix longer than /64. In that case the front part of the interface identifier is overwritten by the prefix.
+
+What the home receives depends on how the EA bits compare with the bits after the rule's IPv4 prefix (4 for a /28).
+
+- **Fewer**: the home gets an IPv4 prefix (several addresses).
+- **The same**: the home gets one whole address and shares nothing. Share ratio 1 in the table above is this case.
+- **More**: the rest becomes the PSID and the address is shared. This board and XRT-20 are this case.
+- **0**: nothing is embedded. The address and the PSID are handed out separately, by the rule or by DHCPv6, for example.
+
+Reading one hexadecimal digit as one number only works when the bit counts are multiples of 4. Split one address among 8 homes, for
+example, and the PSID is 3 bits, which no longer lines up with the digits; then the cut has to be made in binary. All three rows of the table are multiples of 4.
+
+#### Ports per home: 4,032 and 240
+
+How many ports a home gets also depends on the rule. Two things decide it: the number of rows (the offset) and the number of homes that
+split a row (the PSID). The PSID is part of the EA bits, but the offset is not; it is a separate item of the rule.
+
+| | This board (XRT-19) | The v6プラス shape (XRT-20) |
+|---|---|---|
+| Offset | 6 bits: 64 rows of 1,024 ports | 4 bits: 16 rows of 4,096 ports |
+| Row 0, given to nobody | 0–1023 | 0–4095 |
+| PSID | 4 bits: each row among 16 homes | 8 bits: each row among 256 homes |
+| One block | 1,024 ÷ 16 = 64 ports | 4,096 ÷ 256 = 16 ports |
+| Ports per home | 63 rows × 64 = 4,032 | 15 rows × 16 = 240 |
+
+With v6プラス in Japan, the usable ports fall into 15 ranges spaced 4096 apart (section 1.3). Spaced 4096 apart because the offset is 4
+bits; 15 of them because rows 1 to 15 are used and row 0 is not. With 16 ports per range that makes 15 × 16 = 240, which means an
+8-bit PSID: one address split among 256 homes.
+
+The XRT-20 board has this shape. Home 1 has PSID 18, and its ports run from 4096 + 18 × 16 = 4384 to 4399 in row 1, from 8480 to 8495
+in row 2, and so on. The same arithmetic seen from the MAP-E side is in [section 2.2 of the MAP-E page](h9a-m16-mape.html#s2-2).
+
+256 homes × 240 = 61,440 = 65,536 − 4,096 (row 0), so again nothing is lent or borrowed. The ports are the numbers NAPT44 assigns to
+the connections from inside the home, so the whole home shares the 240. Sixteen times as many homes, and each gets about a seventeenth.
+
 #### A ping does not fit this arithmetic
 
 **An echo has no port.** A ping carries an identifier instead. RFC 7599 says that the border relay should use the identifier of an ICMP query as a
@@ -657,6 +710,11 @@ The Fragment Header: RFC 7599 refers to RFC 6145, in which a translator should i
 says it must not for packets that are not fragmented. Measured on the unit's board with NAT64 traffic, the Catalyst 8000V 17.15.1a adds it by default to
 unfragmented packets whose IPv4 packet had DF unset, and `nat64 settings fragmentation header disable` removes it (NAT64 page, section 3.2).
 The answers of X1 in section 2.1 had DF unset and carried one, and Jool accepted them. MAP-T with that setting was not tried.
+Length of the EA bits and ports per home in section 2.2: the destination with share ratio 1 is from the same record as section 3.1. The 240 ports per
+home of v6プラス were not confirmed in the provider's own documents (it is the number found in public explanatory articles). The 15 ranges spaced 4096
+apart come from the display example in Yamaha's document, but in that example each of the 15 ranges is 2 ports wide, and it is written with an example
+address (203.0.113.1). The CE of XRT-20 (Catalyst 8000V) showed `Contiguous-ports 16` with offset 4 and share ratio 256, and the source port of
+home 1 was 4384 (PSID 18). The length of the EA bits and its four cases are in RFC 7597 section 5.2, and prefixes longer than /64 in section 6.
 Sources: RFC 7597 (MAP-E; the algorithm, the interface identifier and the examples in appendices A and B), RFC 7599 (MAP-T; translation,
 DMR, ICMP, CE and BR behavior), RFC 6333 (DS-Lite; sections 4.2, 5.3, 5.7, 6.3, 6.5, 6.6, 8.4, 11 and appendices B.1.2 and B.2.2), RFC 7598 (DHCPv6
 options for MAP), RFC 6052 (embedded addresses), RFC 7915 and RFC 6145 (stateless translation), RFC 4443 (ICMPv6, code 5). Cisco IOS XE 17.x IP Addressing: NAT Configuration Guide, "Mapping of Address and Port Using Translation"
