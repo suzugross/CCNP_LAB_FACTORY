@@ -1,38 +1,37 @@
 # 確認は poc/xr/gen_grading_xrt19.py で組んだ(中身を直したら組み直す)。道具= topologies/mig_probe.py。
-problem: _E2E-XRT19L
+problem: XRT-21
 total_points: 100
 checks:
-- name: M16-5 PE1 prefers another path to the routes of X2 that cannot be checked
+- name: M17-2 PE1 prefers another path to the routes of X2 that cannot be checked
   node: PE1
   exec: local
-  command: .venv/bin/python topologies/mig_probe.py _E2E-XRT19L run --step 'show:PE1:show bgp ipv4 unicast 10.99.0.0/16'
+  command: .venv/bin/python topologies/mig_probe.py XRT-21 run --step 'show:PE1:show bgp ipv4 unicast 10.99.0.0/16'
   raw:
   - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ 10\.99\.0\.0/16\n(?:(?!== )[\s\S])*?10\.0\.101\.2 from 10\.0\.101\.2[\s\S]*?localpref 100, valid, external, best'
   - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ 10\.99\.0\.0/16\n(?:(?!== )[\s\S])*?10\.0\.102\.2 from 10\.0\.102\.2[\s\S]*?localpref 80,'
   points: 20
-- name: M16-5 PE1 drops the invalid routes from X2 and keeps the other routes of X2
+- name: M17-2 PE1 drops the invalid routes from X2 and keeps the other routes of X2
   node: PE1
   exec: local
-  command: .venv/bin/python topologies/mig_probe.py _E2E-XRT19L run --step 'show:PE1:show bgp ipv4 unicast neighbors 10.0.102.2 routes'
+  command: .venv/bin/python topologies/mig_probe.py XRT-21 run --step 'show:PE1:show bgp ipv4 unicast neighbors 10.0.102.2 routes'
   raw:
   - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ neighbors\ 10\.0\.102\.2\ routes\n(?:(?!== )[\s\S])*?192\.0\.2\.0/24\s'
   - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ neighbors\ 10\.0\.102\.2\ routes\n(?:(?!== )[\s\S])*?10\.99\.0\.0/16\s'
   - not_regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ neighbors\ 10\.0\.102\.2\ routes\n(?:(?!== )[\s\S])*?203\.0\.113\.128/25'
   - not_regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ neighbors\ 10\.0\.102\.2\ routes\n(?:(?!== )[\s\S])*?192\.0\.2\.192/26'
   points: 27
-- name: M16-5 The invalid routes that came through X1 are still in the table
+- name: M17-2 The invalid routes that came through X1 are still in the table
   node: PE1
   exec: local
-  command: .venv/bin/python topologies/mig_probe.py _E2E-XRT19L run --step 'show:PE1:show bgp ipv4 unicast 203.0.113.128/25' --step 'show:PE1:show bgp ipv4 unicast 192.0.2.192/26'
+  command: .venv/bin/python topologies/mig_probe.py XRT-21 run --step 'show:PE1:show bgp ipv4 unicast 203.0.113.128/25' --step 'show:PE1:show bgp ipv4 unicast 192.0.2.192/26'
   raw:
   - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ 203\.0\.113\.128/25\n(?:(?!== )[\s\S])*?10\.0\.101\.2 from 10\.0\.101\.2[\s\S]*?Origin-AS validity: invalid'
   - regex: '== SHOW PE1: show\ bgp\ ipv4\ unicast\ 192\.0\.2\.192/26\n(?:(?!== )[\s\S])*?10\.0\.101\.2 from 10\.0\.101\.2[\s\S]*?Origin-AS validity: invalid'
   points: 20
-- name: M16-5 CGN1 and XLAT1 show the result of the check for the routes of PE1
+- name: M17-2 CGN1 and XLAT1 show the result of the check for the routes of PE1
   node: PE1
   exec: local
-  command: .venv/bin/python topologies/mig_probe.py _E2E-XRT19L run --step 'show:CGN1:show ip bgp' --step 'show:CGN1:show ip bgp 10.99.0.0/16' --step 'show:XLAT1:show ip bgp' --step 'show:XLAT1:show ip
-    bgp 192.0.2.0/24'
+  command: .venv/bin/python topologies/mig_probe.py XRT-21 run --step 'show:CGN1:show ip bgp' --step 'show:CGN1:show ip bgp 10.99.0.0/16' --step 'show:XLAT1:show ip bgp' --step 'show:XLAT1:show ip bgp 192.0.2.0/24'
   raw:
   - regex: '== SHOW CGN1: show\ ip\ bgp\n(?:(?!== )[\s\S])*?\nV\*>i\s+192\.0\.2\.0\s'
   - regex: '== SHOW CGN1: show\ ip\ bgp\n(?:(?!== )[\s\S])*?\nN\*>i\s+10\.99\.0\.0/16\s'

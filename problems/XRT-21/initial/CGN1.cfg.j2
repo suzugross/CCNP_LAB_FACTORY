@@ -1,0 +1,39 @@
+! XRT-21 CGN1(Catalyst 8000V 17.15)= XRT-19 の CGN1 と同じ設定の写し。このラボでは PE1 の iBGP の相手(課題 M17-2 で PE1 の検査の結果を受け取る)。
+! 加入者の区画 A(GigabitEthernet1)は XRT-19 の盤面のもので、このラボでは何もつながない。NAT は XRT-19(M16-1)で扱う。
+ipv6 unicast-routing
+!
+interface Loopback0
+ ip address 10.255.0.2 255.255.255.255
+ ipv6 address 2001:db8:ff::2/128
+!
+interface {{ links[0] }}
+ description SUBSCRIBERS A (SW1)
+ ip address 100.64.0.1 255.255.255.0
+ no shutdown
+!
+interface {{ links[1] }}
+ description CORE to PE1
+ ip address 10.0.12.2 255.255.255.0
+ ipv6 address 2001:db8:12::2/64
+ ip router isis CORE
+ ipv6 router isis CORE
+ isis network point-to-point
+ no shutdown
+!
+router isis CORE
+ net 49.0001.0100.0000.0002.00
+ is-type level-2-only
+ metric-style wide
+ passive-interface Loopback0
+!
+router bgp 65000
+ bgp router-id 10.255.0.2
+ bgp log-neighbor-changes
+ no bgp default ipv4-unicast
+ neighbor 10.255.0.1 remote-as 65000
+ neighbor 10.255.0.1 description PE1
+ neighbor 10.255.0.1 update-source Loopback0
+ address-family ipv4
+  neighbor 10.255.0.1 activate
+ exit-address-family
+!

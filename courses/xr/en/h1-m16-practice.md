@@ -6,9 +6,9 @@ once a task passes, a reference solution for each task. No command examples are 
 
 ## Ground rules
 
-- You configure **CGN1** and **XLAT1** (Catalyst 8000V, IOS XE) and **PE1** (IOS XRd).
-- The other devices are customer equipment, upstream networks (X1 and X2) and the server SRV. Do not change them, and do not change
-  anything that a task does not ask for. In particular, do not change the RPKI data, the DNS zone or any service on SRV.
+- You configure **CGN1** and **XLAT1** (Catalyst 8000V, IOS XE).
+- The other devices are the border router PE1, customer equipment, upstream networks (X1 and X2) and the server SRV. Do not change
+  them, and do not change anything that a task does not ask for. In particular, do not change the DNS zone or any service on SRV.
 - The tasks do not give example commands. Each task describes the behavior that is required.
 - The **Tasks** tab has a **Check** button for each task. It reads the current state of the devices and, for some tasks, runs a test.
   Leave configuration mode before you press it. The tests are as follows.
@@ -40,14 +40,14 @@ once a task passes, a reference solution for each task. No command examples are 
 |---|---|---|---|
 | CGN1 | Service provider. Exit of access segment A (NAT44) | Catalyst 8000V 17.15 | 10.255.0.2/32, 2001:db8:ff::2/128 |
 | XLAT1 | Service provider. Exit of access segment B (NAT64, MAP-T) | Catalyst 8000V 17.15 | 10.255.0.3/32, 2001:db8:ff::3/128 |
-| PE1 | Service provider. Upstream border and origin validation | IOS XRd 26.1.1 | 10.255.0.1/32, 2001:db8:ff::1/128 |
+| PE1 | Service provider. Upstream border | IOS XRd 26.1.1 | 10.255.0.1/32, 2001:db8:ff::1/128 |
 | CPE1, CPE2 | Subscriber routers on access segment A. CPE1 translates the home network to its own WAN address (the first stage of NAT444) | IOS XE 17.15 | — |
 | H1 | Home terminal behind CPE1 | IOS XE 17.15 | — |
 | V6H | IPv6-only terminal. It resolves names with the DNS64 service on SRV | IOS XE 17.15 | — |
 | CE6 | Stands in for a MAP customer edge. It only counts the packets that the border relay delivers | IOS XE 17.15 | — |
 | X1 | Upstream, AS 65010. Server addresses 203.0.113.1 and 203.0.113.129, and 2001:db8:f00::1 and 2001:db8:f00:8000::1 | IOS XE 17.15 | — |
 | X2 | Upstream, AS 65020. It also advertises routes that do not belong to it | IOS XE 17.15 | — |
-| SRV | RPKI cache (RTR on TCP 8282), DNS64 and the zone lab.example | Ubuntu 24.04 | — |
+| SRV | DNS64 and the zone lab.example | Ubuntu 24.04 | — |
 
 - The service provider is **AS 65000**. PE1, CGN1 and XLAT1 run the IS-IS instance `CORE` (level 2, IPv4 and IPv6, single topology) and
   iBGP between loopbacks (IPv4 address family). CGN1 and XLAT1 each have one iBGP session, with PE1, and PE1 sets the next hop of the
@@ -56,14 +56,11 @@ once a task passes, a reference solution for each task. No command examples are 
 - X1 advertises 203.0.113.0/24. X2 advertises 192.0.2.0/24, 192.0.2.128/25, 192.0.2.192/26, 203.0.113.128/25 and 10.99.0.0/16. Through
   the link between them, X1 and X2 also pass each other's routes to PE1. In IPv6, X1 advertises 2001:db8:f00::/48 and X2 advertises
   2001:db8:f00:8000::/49.
-- The RPKI cache on SRV holds these authorizations (VRPs): 203.0.113.0/24 for AS 65010 with maximum length 24, 192.0.2.0/24 for
-  AS 65020 with maximum length 25, 198.51.100.0/24 for AS 65000 with maximum length 24, and 2001:db8:f00::/48 for AS 65010 with
-  maximum length 48.
 - The DNS64 service on SRV uses the prefix **2001:db8:64::/96**. The zone lab.example has `www` (203.0.113.1, IPv4 only).
 - XLAT1 already advertises 198.51.100.32/27 and 198.51.100.96/27 in iBGP and has routes to 2001:db8:100::/56 and 2001:db8:200::/57
   through CE6. They are for MAP.
 
-## M16 — IPv6 transition and origin validation
+## M16 — IPv6 transition
 
 ### Task M16-1
 <p class="tolab"><a href="/_learn?id=XRT-19&amp;step=m16t1">Open in the lab workspace</a> — Read: <a href="h0-m16-cgn.html#s2-1">2.1 Two stages, packet by packet</a> · <a href="h0-m16-cgn.html#s2-2">2.2 What the CGN mode changes: nothing about the destination is kept</a> · <a href="h0-m16-cgn.html#s3-1">3.1 Configuration on CGN1</a></p>

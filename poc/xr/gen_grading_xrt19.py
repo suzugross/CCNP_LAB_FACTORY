@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""XRT-19 の確認(grading.m16t<n>.yml と最終の grading.yml)を組む。確認の中身は CHECKS に 1 か所で持つ。
+"""XRT-19 と XRT-21 の確認(grading.<課題>.yml と最終の grading.yml)を組む。確認の中身は CHECKS に 1 か所で持つ。
 usage: python3 poc/xr/gen_grading_xrt19.py [問題 ID](リポの根で。既定 XRT-19。複製 _E2E-XRT19L にも出せる)。配点= (課題ごとの確認, 最終の確認)。
+2026-12-06 BL-301 で単元 M16 を割った: XRT-19= M16-1〜M16-3(移行)・XRT-21= 元の M16-4〜M16-6 を M17-1〜M17-3 として(オリジン検証)。
+CHECKS の鍵は元の XRT-19 の課題 ID のまま(m16t4〜6 は XRT-21 の m17t1〜3 へ PLAN で写す)。最終の配点は合計 100 に割り振り直す。
 CE6 の形は problem.yml で決まる: node_image_families の CE6 が ubuntu なら Linux の CE(BL-299・`sudo mapce …` で見る)、無ければ IOL の数えるだけの役。
 正規表現の文言は実機の記録から採った(poc/xr/expXRT19-*.log・design §34)。道具= topologies/mig_probe.py。"""
 import re
@@ -170,11 +172,16 @@ CHECKS = {
  ],
 }
 
-TITLES = {"m16t1": "M16-1", "m16t2": "M16-2", "m16t3": "M16-3", "m16t4": "M16-4", "m16t5": "M16-5", "m16t6": "M16-6"}
+# 問題ごとの課題= {出す課題 ID: (CHECKS の鍵, 表示の番号)}
+PLAN = {
+ "transition": {"m16t1": ("m16t1", "M16-1"), "m16t2": ("m16t2", "M16-2"), "m16t3": ("m16t3", "M16-3")},
+ "rov": {"m17t1": ("m16t4", "M17-1"), "m17t2": ("m16t5", "M17-2"), "m17t3": ("m16t6", "M17-3")},
+}
+STEPS = PLAN["rov" if PID.replace("-", "").startswith("XRT21") else "transition"]
 
 
-def check(step, name, pts, cmd, rx, nrx):
-    c = {"name": f"{TITLES[step]} {name}", "node": "PE1", "exec": "local", "command": cmd, "raw": []}
+def check(title, name, pts, cmd, rx, nrx):
+    c = {"name": f"{title} {name}", "node": "PE1", "exec": "local", "command": cmd, "raw": []}
     c["raw"] += [{"regex": r} for r in rx]
     c["raw"] += [{"not_regex": r} for r in nrx]
     c["points"] = pts
@@ -197,13 +204,16 @@ def scaled(points, total=100):
     return out
 
 
-final = []
-for step, rows in CHECKS.items():
+final, fpts = [], []
+for step, (key, title) in STEPS.items():
+    rows = CHECKS[key]
     per = scaled([p[1] for _, p, *_ in rows])
-    cs = [check(step, n, pt, cmd, rx, nrx) for (n, pts, cmd, rx, nrx), pt in zip(rows, per)]
+    cs = [check(title, n, pt, cmd, rx, nrx) for (n, pts, cmd, rx, nrx), pt in zip(rows, per)]
     dump(f"{P}/grading.{step}.yml", cs, 100)
     for n, pts, cmd, rx, nrx in rows:
-        final.append(check(step, n, pts[1], cmd, rx, nrx))
-tot = sum(c["points"] for c in final)
-dump(f"{P}/grading.yml", final, tot)
-print("final total", tot, "checks", len(final), {k: sum(p[1] for _, p, *_ in v) for k, v in CHECKS.items()})
+        final.append(check(title, n, pts[1], cmd, rx, nrx))
+        fpts.append(pts[1])
+for c, pt in zip(final, scaled(fpts)):
+    c["points"] = pt
+dump(f"{P}/grading.yml", final, 100)
+print(PID, "steps", list(STEPS), "final checks", len(final), {s: sum(p[1] for _, p, *_ in CHECKS[k]) for s, (k, _) in STEPS.items()})

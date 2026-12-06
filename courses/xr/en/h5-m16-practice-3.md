@@ -4,7 +4,7 @@ These are the tasks of lab **XRT-19**, shown here so that you can read them away
 Do them in the lab workspace: the **Tasks** tab there has a Check button, staged hints and,
 once a task passes, a reference solution for each task. No command examples are given on purpose.
 
-## M16 — IPv6 transition and origin validation
+## M16 — IPv6 transition
 
 ### Task M16-3
 <p class="tolab"><a href="/_learn?id=XRT-19&amp;step=m16t3">Open in the lab workspace</a> — Read: <a href="h4-m16-map-t.html#s2-1">2.1 Out and back, with nothing to look up</a> · <a href="h4-m16-map-t.html#s2-2">2.2 The arithmetic</a> · <a href="h4-m16-map-t.html#s3-1">3.1 The border relay</a></p>

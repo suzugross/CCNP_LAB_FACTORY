@@ -1,12 +1,12 @@
-# M16 — Who may originate this route: RPKI, origin validation and BGPsec
+# M17 — Who may originate this route: RPKI, origin validation and BGPsec
 
 BGP passes on what it is told. This page is about a question that it does not ask: may the AS that originated this route
 announce this prefix? It covers RPKI, the data that answers the question, how IOS XR and IOS XE use the answer (origin
 validation), and BGPsec, which covers the rest of the path.
 
-It is 1.5.e of the blueprint (BGPsec), together with the RPKI that BGPsec rests on. Tasks M16-4, M16-5 and M16-6 of the lab
-use sections 2 and 3. The other pages of the unit are [Running out of addresses](h0-m16-cgn.html),
-[From an IPv6-only side to IPv4](h2-m16-nat64.html) and [Sharing addresses](h4-m16-map-t.html).
+It is 1.5.e of the blueprint (BGPsec), together with the RPKI that BGPsec rests on. Tasks M17-1, M17-2 and M17-3 of the lab
+use sections 2 and 3. The board is the core and the upstreams of the M16 board; CGN1 and XLAT1 appear here as iBGP
+neighbors of PE1.
 
 ## 1. What it is good for
 
@@ -56,7 +56,7 @@ RP/0/RP0/CPU0:PE1#show bgp ipv4 unicast
 
 The address 203.0.113.129 is inside both 203.0.113.0/24 and 203.0.113.128/25. The longest match wins, so PE1 sends its packets
 to X2 (10.0.102.2), which holds no such server: X2's own route for the /25 points to Null0. Five pings
-from PE1 to 203.0.113.129 all fail, 0 percent (the output is in the [appendix](h8-m16-appendix.html)). Every router did what its
+from PE1 to 203.0.113.129 all fail, 0 percent (the output is in the [appendix](i2-m17-appendix.html#s2)). Every router did what its
 table said.
 
 The damage does not stop at PE1. PE1 passes the /25 to its iBGP neighbors, and CGN1 installs it next to the /24.
@@ -776,10 +776,10 @@ The default of IOS XR is the one that RFC 6811 asks for: a state alone excludes 
 without being told. A network with both kinds of router has two opinions about the same route until somebody configures
 them to agree.
 
-Do Tasks M16-4, M16-5 and M16-6 in lab **XRT-19**. Tasks M16-4 and M16-5 start from a PE1 that has no origin validation for IPv4;
-Task M16-6 is about IPv6.
+Do Tasks M17-1, M17-2 and M17-3 in lab **XRT-21**. Tasks M17-1 and M17-2 start from a PE1 that has no origin validation for IPv4;
+Task M17-3 is about IPv6.
 
-<p class="tolab"><a href="/_learn?id=XRT-19">Open lab XRT-19 in the workspace</a> — <a href="h7-m16-practice-4.html">Tasks M16-4, M16-5, M16-6</a></p>
+<p class="tolab"><a href="/_learn?id=XRT-21">Open lab XRT-21 in the workspace</a> — <a href="i1-m17-practice.html">Tasks M17-1, M17-2, M17-3</a></p>
 
 :::note
 The output on this page was taken on IOS XRd 26.1.1 (PE1), Catalyst 8000V 17.15.1a (CGN1, XLAT1) and IOS XE 17.15, IOL (X1, X2), with

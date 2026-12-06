@@ -1,0 +1,140 @@
+!! XRT-21 PE1(XRd 26.1.1)= SP の境界(XRT-19 の PE1 と同じ設定の写し)。初めは IGP・BGP だけ(起点検証は課題 M17-1〜M17-2)。
+!! M17-3 の仕込み= 前任者の IPv6 のオリジン検証(IPv6 の AF に allow invalid が残る・rpki route の静的な認可が /48 max 64 AS65020)。IPv4 の検証は何も無い。
+interface Loopback0
+ ipv4 address 10.255.0.1 255.255.255.255
+ ipv6 address 2001:db8:ff::1/128
+!
+interface {{ links[3] }}
+ description CORE to CGN1
+ ipv4 address 10.0.12.1 255.255.255.0
+ ipv6 address 2001:db8:12::1/64
+ no shutdown
+!
+interface {{ links[4] }}
+ description CORE to XLAT1
+ ipv4 address 10.0.13.1 255.255.255.0
+ ipv6 address 2001:db8:13::1/64
+ no shutdown
+!
+interface {{ links[5] }}
+ description eBGP to X1 (AS 65010)
+ ipv4 address 10.0.101.1 255.255.255.0
+ ipv6 address 2001:db8:101::1/64
+ no shutdown
+!
+interface {{ links[6] }}
+ description eBGP to X2 (AS 65020)
+ ipv4 address 10.0.102.1 255.255.255.0
+ ipv6 address 2001:db8:102::1/64
+ no shutdown
+!
+interface {{ links[7] }}
+ description to SRV (RPKI cache, DNS64)
+ ipv4 address 10.0.50.1 255.255.255.0
+ ipv6 address 2001:db8:50::1/64
+ no shutdown
+!
+route-policy PASS
+  pass
+end-policy
+!
+router isis CORE
+ is-type level-2-only
+ net 49.0001.0100.0000.0001.00
+ log adjacency changes
+ address-family ipv4 unicast
+  metric-style wide
+ !
+ address-family ipv6 unicast
+  metric-style wide
+  single-topology
+ !
+ interface Loopback0
+  passive
+  address-family ipv4 unicast
+  !
+  address-family ipv6 unicast
+  !
+ !
+ interface {{ links[3] }}
+  point-to-point
+  address-family ipv4 unicast
+  !
+  address-family ipv6 unicast
+  !
+ !
+ interface {{ links[4] }}
+  point-to-point
+  address-family ipv4 unicast
+  !
+  address-family ipv6 unicast
+  !
+ !
+ interface {{ links[7] }}
+  passive
+  address-family ipv4 unicast
+  !
+  address-family ipv6 unicast
+  !
+ !
+!
+router bgp 65000
+ bgp router-id 10.255.0.1
+ rpki route 2001:db8:f00::/48 max 64 origin 65020
+ address-family ipv4 unicast
+  aggregate-address 198.51.100.0/24 summary-only
+ !
+ address-family ipv6 unicast
+  bgp origin-as validation enable
+  bgp bestpath origin-as use validity
+  bgp bestpath origin-as allow invalid
+ !
+ neighbor 10.255.0.2
+  remote-as 65000
+  description CGN1
+  update-source Loopback0
+  address-family ipv4 unicast
+   next-hop-self
+  !
+ !
+ neighbor 10.255.0.3
+  remote-as 65000
+  description XLAT1
+  update-source Loopback0
+  address-family ipv4 unicast
+   next-hop-self
+  !
+ !
+ neighbor 10.0.101.2
+  remote-as 65010
+  description X1
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 10.0.102.2
+  remote-as 65020
+  description X2
+  address-family ipv4 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 2001:db8:101::2
+  remote-as 65010
+  description X1 (IPv6)
+  address-family ipv6 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+ neighbor 2001:db8:102::2
+  remote-as 65020
+  description X2 (IPv6)
+  address-family ipv6 unicast
+   route-policy PASS in
+   route-policy PASS out
+  !
+ !
+!

@@ -1,13 +1,11 @@
 # M16 — Summary: the parts and how they fit
 
-This unit told two stories on one board: how to get by with too few addresses, and how to find out who may announce a
-route. They use the same devices and otherwise have little to say to each other. This page puts the parts of both back
-into one picture.
+This unit was about getting by with too few IPv4 addresses. This page puts the parts back into one picture.
 
 ## 1. The picture
 
-The circled numbers follow the order of the pages. ① to ⑤ are the first story; ⑥ to ⑨ are the second, in the order of
-events. A number next to a device's name is something that happens inside that device.
+The circled numbers follow the order of the pages. A number next to a device's name is something that happens inside
+that device.
 
 :::topo
 nodes:
@@ -20,30 +18,28 @@ nodes:
   CE6: {at: [1.6, 3.5], kind: host, label: "CE6"}
   SW2: {at: [3.1, 3], label: "SW2"}
   XLAT1: {at: [4.7, 3], label: "XLAT1 (④ ⑤)"}
-  PE1: {at: [7.2, 1.75], label: "PE1 (⑦ ⑧)"}
+  PE1: {at: [7.2, 1.75], label: "PE1"}
   X1: {at: [9.8, 0.5], label: "X1 (AS 65010)"}
   X2: {at: [9.8, 3], label: "X2 (AS 65020)"}
-  SRV: {at: [7.2, 3.9], kind: host, label: "SRV (③ ⑥)"}
+  SRV: {at: [7.2, 3.9], kind: host, label: "SRV (③)"}
 links:
   - {a: H1, b: CPE1}
   - {a: CPE1, b: SW1}
   - {a: CPE2, b: SW1}
   - {a: SW1, b: CGN1}
-  - {a: CGN1, b: PE1, label: "② IPv4\n⑨ iBGP: state"}
+  - {a: CGN1, b: PE1, label: "② IPv4"}
   - {a: V6H, b: SW2}
   - {a: CE6, b: SW2}
   - {a: SW2, b: XLAT1, label: "④ ⑤ IPv6"}
-  - {a: XLAT1, b: PE1, label: "④ ⑤ IPv4\n⑨ iBGP: state"}
-  - {a: PE1, b: X1, label: "203.0.113.0/24\n⑧ chosen"}
-  - {a: PE1, b: X2, label: "⑦ 203.0.113.128/25\ninvalid"}
+  - {a: XLAT1, b: PE1, label: "④ ⑤ IPv4"}
+  - {a: PE1, b: X1}
+  - {a: PE1, b: X2}
   - {a: X1, b: X2}
-  - {a: PE1, b: SRV, label: "③ DNS64\n⑥ VRPs"}
+  - {a: PE1, b: SRV, label: "③ DNS64"}
 frames:
   - {label: "ACCESS A (IPv4)", nodes: [CPE1, CPE2, SW1]}
   - {label: "ACCESS B (IPv6 only)", nodes: [V6H, CE6, SW2]}
 :::
-
-Too few addresses:
 
 - ① CPE1 puts its home behind its own address, 100.64.0.11, in the shared address space. This is the first NAT44.
 - ② CGN1 puts the subscribers behind public addresses. This is the second one. H1 and CPE2 reach X1 as 198.51.100.1.
@@ -54,14 +50,7 @@ Too few addresses:
 - ⑤ XLAT1, now as the border relay of MAP-T, gets an IPv4 packet for 198.51.100.33, port 2000. It computes
   2001:db8:100:1f:0:c633:6421:f from the address and the port, and keeps no entry.
 
-Who may announce a route:
-
-- ⑥ SRV, the RPKI cache, hands PE1 four VRPs over RTR.
-- ⑦ PE1 compares X2's 203.0.113.128/25 with them. A VRP covers it, none matches it: the state is invalid.
-- ⑧ With `use validity`, the /25 has no best path. Packets for 203.0.113.129 follow 203.0.113.0/24, to X1.
-- ⑨ PE1 tells CGN1 and XLAT1 the result in iBGP. Neither of them has a session with the cache.
-
-## 2. Four questions
+## 2. Two questions
 
 **Who remembers what?** NAT444 keeps an entry on CGN1 for each inside address and port in use, and another on CPE1 for
 its own home. NAT64 keeps its entries on XLAT1, and DS-Lite keeps them on the AFTR. In MAP the center keeps none: the
@@ -73,20 +62,9 @@ reach X1 as 198.51.100.1, and differ only in the port. Tracing a complaint back 
 port and the time, and a record: entries expire, so CGN1's table says nothing about last month. In MAP, the rule and
 the record of prefixes tell whose port it was, with no log of flows.
 
-**A route is invalid. What does a router do?** On IOS XR, nothing by itself: PE1 computes the state, shows it, and
-does not use it. `bgp bestpath origin-as use validity` leaves the route out of the selection, and a route policy can
-drop it as it arrives. IOS XE leaves it out without being told. Knowing something and doing something about it are two
-lines of configuration.
-
-**What has the check proved?** That the origin AS and the length agree with what the holder said. It says nothing
-about the ASes in between, so a forged path that ends in the right AS is valid. BGPsec covers the path with one
-signature per AS, and ASPA is being standardized for its shape. And a route that nobody spoke for is not-found, not
-invalid, and is used.
-
 ## 3. How the parts connect
 
-Each row says what a part takes in and what it gives out. The links go to the section that explains the part. First,
-the addresses.
+Each row says what a part takes in and what it gives out. The links go to the section that explains the part.
 
 | Part | Where | Takes | Produces |
 |---|---|---|---|
@@ -100,18 +78,6 @@ the addresses.
 | [MAP-T, border relay](h4-m16-map-t.html#s2-1) | XLAT1 | The destination address and port of an IPv4 packet | The IPv6 address of the customer edge |
 | [MAP-E](h4-m16-map-t.html#s2-3) | Border relay and customer edge | The same rules | The IPv4 packet inside an IPv6 packet |
 | [DS-Lite](h4-m16-map-t.html#s2-4) | B4 and AFTR | IPv4 in an IPv6 tunnel | One NAT44, on the AFTR, whose table also holds the tunnel's IPv6 address |
-
-Then, the routes.
-
-| Part | Where | Takes | Produces |
-|---|---|---|---|
-| [ROA, validator, VRP](h6-m16-rpki.html#s2-1) | Address holder to the cache | What the holder signed | A list of prefix, maximum length and origin AS |
-| [RTR](h6-m16-rpki.html#s2-1) | Cache to router | The VRPs | PE1's own copy of them |
-| [Origin validation (ROV)](h6-m16-rpki.html#s2-2) | PE1 | A route received over eBGP and the VRPs | valid, invalid or not-found |
-| [Best path](h6-m16-rpki.html#s3-1) | PE1 | The states | No best path for an invalid route |
-| [Route policy](h6-m16-rpki.html#s3-2) | PE1, per neighbor | The state as a condition | Invalid routes dropped on receipt |
-| [iBGP signalling](h6-m16-rpki.html#s3-3) | PE1 to CGN1 and XLAT1 | The state | An extended community and letters on routers without a cache |
-| [BGPsec](h6-m16-rpki.html#s4-2) | Each AS on a path | The path so far and the next AS | One signature per AS |
 
 ## 4. Easy to mix up
 
@@ -131,22 +97,10 @@ Then, the routes.
   nowhere in the display.
 - **MAP-T, MAP-E and DS-Lite.** MAP-T translates, MAP-E encapsulates, and both put the NAT in the customer edge.
   DS-Lite also encapsulates, but the NAT is at the AFTR, with a table.
-- **Two kinds of `valid`.** The word on the `Origin IGP` line of a BGP route means that the path may be used. The
-  origin check is on the line `Origin-AS validity`, or in the letters V, I and N.
-- **not-found and invalid.** No VRP covers a not-found route, and it is used. An invalid one is covered, by a VRP that
-  it does not match. The holder's own route can be invalid too: 192.0.2.192/26 comes from the right AS and is longer
-  than the maximum length.
-- **`ESTAB` and a check.** A cache that is up proves that the VRPs arrive. In IOS XR the states need `bgp origin-as
-  validation enable` in each address family, and the best path needs another line.
-- **A cache that is gone.** The session drops at once and the VRPs stay for a while. On PE1, with a purge time of 60
-  seconds, a route was still invalid at 40 seconds and not-found at 75, and not-found routes are used.
-- **A state that came by iBGP.** It is the sender's word, and is taken as it stands: PE1 computes none of its own for
-  CGN1's 198.51.100.0/28, and shows the one that CGN1 sent. A letter is not proof of a check either: CGN1 shows `V`
-  for that route without a cache.
 
 ## 5. Where each part is configured
 
-The configuration examples are on the earlier pages. These tables only say which device, and where.
+The configuration examples are on the earlier pages. This table only says which device, and where.
 
 | Part | Device | Where |
 |---|---|---|
@@ -162,20 +116,9 @@ The configuration examples are on the earlier pages. These tables only say which
 | Advertising a pool | CGN1, XLAT1 | `ip route <pool> <mask> Null0` and `network … mask …` under `router bgp` → `address-family ipv4`. For MAP-T a covering prefix, shorter than the rule's |
 | Sending the translated packets on | XLAT1 | `ipv6 route <domain prefix> <customer side>` |
 
-| Part | IOS XR (PE1) | IOS XE |
-|---|---|---|
-| Cache | `router bgp` → `rpki server <address>` → `transport tcp port <port>`, `refresh-time <seconds>` | `router bgp` → `bgp rpki server tcp <address> port <port> refresh <seconds>` |
-| States | `address-family …` → `bgp origin-as validation enable`, per address family | Starts with the cache |
-| Best path | `address-family …` → `bgp bestpath origin-as use validity` | Nothing to add. `bgp bestpath prefix-validate allow-invalid` makes invalid routes selectable |
-| Dropping on receipt | `route-policy` with `if validation-state is invalid then drop`, attached under `neighbor` → `address-family` | A route map, `match rpki` (from the documents; not used on this board) |
-| iBGP signalling | `router bgp` → `bgp origin-as validation signal ibgp` (here directly under it; documented under an address family too) | `neighbor … send-community extended`, then `neighbor … announce rpki state`, in the address family. The order counts |
-
-On IOS XE, the NATs of this board are global lines plus a line on each interface. On IOS XR, the origin check is a
-block for the cache under the process and two lines under each address family. BGPsec has no row: under `router bgp`,
-IOS XRd and IOS XE (IOL) refuse `bgpsec` and `bgp bgpsec`, and no description of it was found in the Cisco documents
-searched.
+On IOS XE, the NATs of this board are global lines plus a line on each interface.
 
 :::note
-The outputs and measurements are sourced on each page. The route map `match rpki` comes from the documents. What was
-tried and what was only read is listed in the [Appendix](h8-m16-appendix.html).
+The outputs and measurements are sourced on each page. What was tried and what was only read is listed in the
+[Appendix](h8-m16-appendix.html).
 :::

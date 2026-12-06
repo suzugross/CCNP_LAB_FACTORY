@@ -1,0 +1,50 @@
+! XRT-21 X1(XRT-19 の X1 と同じ設定の写し)(IOL 17.15)= 上流 AS 65010。Lo1/Lo2= インターネット側のサーバ(203.0.113.1・203.0.113.129)・Lo11/Lo12= IPv6 のサーバ。
+no ip domain lookup
+ipv6 unicast-routing
+!
+interface Loopback1
+ ip address 203.0.113.1 255.255.255.128
+!
+interface Loopback2
+ ip address 203.0.113.129 255.255.255.128
+!
+interface Loopback11
+ ipv6 address 2001:db8:f00::1/64
+!
+interface Loopback12
+ ipv6 address 2001:db8:f00:8000::1/64
+!
+interface {{ links[0] }}
+ description eBGP to PE1 (AS 65000)
+ ip address 10.0.101.2 255.255.255.0
+ ipv6 address 2001:db8:101::2/64
+ no shutdown
+!
+interface {{ links[1] }}
+ description eBGP to X2 (AS 65020)
+ ip address 10.0.112.1 255.255.255.0
+ no shutdown
+!
+ip route 203.0.113.0 255.255.255.0 Null0
+ip route 10.0.0.0 255.0.0.0 10.0.101.1
+ipv6 route 2001:db8:f00::/48 Null0
+!
+router bgp 65010
+ bgp router-id 10.255.1.1
+ bgp log-neighbor-changes
+ neighbor 10.0.101.1 remote-as 65000
+ neighbor 10.0.112.2 remote-as 65020
+ neighbor 2001:db8:101::1 remote-as 65000
+ address-family ipv4
+  network 203.0.113.0 mask 255.255.255.0
+  neighbor 10.0.101.1 activate
+  neighbor 10.0.112.2 activate
+ exit-address-family
+ address-family ipv6
+  network 2001:db8:f00::/48
+  neighbor 2001:db8:101::1 activate
+ exit-address-family
+!
+line vty 0 4
+ transport input telnet ssh
+!

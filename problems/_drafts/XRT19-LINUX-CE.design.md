@@ -50,6 +50,10 @@ PoC の結果= [XR-TRACK.design.md §34.10](XR-TRACK.design.md)(Ubuntu 24.04＋J
 
 ## 5. 差し替えの手順(ユーザが XRT-19 を解き終えた後)
 
+★2026-12-06 BL-301 で単元を割り、XRT-19 は課題 M16-1〜3 だけになった(M16-4〜6 は XRT-21 へ)。複製 `_E2E-XRT19L` の task.md・task.en.md・learn.yml・
+problem.yml・grading も同じ形に直してある(gen_grading_xrt19.py は XRT-19 系なら M16-1〜3 だけを組む)。下の手順はそのまま使える。
+`grading.mfinal.yml`(E2E 用)には M16-4〜6 の確認が残っているが、写さないので触っていない。
+
 E2E は通過済み(2026-12-05): 模範解で課題ごと 100・最終 104/104(M16-3 は 2 回続けて 100)・誤答(共有比 16)で M16-3 は 25・やり直し(reset)で M16-3 は 0 に戻り CE6 は無傷。
 記録= `poc/xr/expXRT19v3-*`(blank・verbatim-m16t*・cp-m16t*・cp-mfinal・wrong-m16t3・solved・page・afterreset・ck-*.pcap)。複製の盤面は撤収済み。
 

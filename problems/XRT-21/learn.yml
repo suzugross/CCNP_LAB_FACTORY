@@ -1,0 +1,343 @@
+# XRT-21 の学習モード(ワークスペースの Tasks タブ)。lab_console.py --learn XRT-21 が読む。
+# 中身は XRT-19 の課題 M16-4〜M16-6 の写し(2026-12-06 BL-301 で単元 M16 を割り、BGP のオリジン検証を単元 M17・このラボへ移した)。
+# 番号だけ M17-1〜M17-3 に付け替え、「壊していないか」の H1 からの ping は PE1 からの ping に替えた(H1 は XRT-19 の盤面にだけある)。
+# hints は上から 1 段ずつ開く(キーワード → 参照先 → コマンド)。solution は 確認の通過後 か ヒント全開後 に出る。
+# verify= 確かめ方の例(BL-266)。いつでも開け、記録しない。結果を観る手順までで、落とし穴の名前や直し方は書かない。
+# 出力の例は XRT-19 の実機の記録(poc/xr/expXRT19-solved.log)から逐語で抜いたもの(盤面のこの部分は XRT-19 と同じ設定)。
+# 模範解の「On PE1:」などの見出し= 機器ごとの塊(poc/xr/verbatim.py が見出しの機器へ同じ塊を送る)。
+reading: xr
+steps:
+  - id: m17t1
+    title: { en: "M17-1  Validate the origin of routes (XR)", ja: "M17-1  経路のオリジンを検査する(XR)" }
+    check: m17t1
+    read: [i0-m17-rpki#s2-1, i0-m17-rpki#s2-2, i0-m17-rpki#s3-1]
+    hints:
+      - en: "On IOS XR, connecting to an RPKI cache is not the same as checking, and checking is not the same as acting on the result. Each of these three has its own configuration. The task needs two of them to be effective: the states have to be computed for IPv4, and the best path has to take them into account."
+        ja: "IOS XR では、RPKI キャッシュに接続することと、検査することと、その結果に基づいて動作することは、別々です。この 3 つには、それぞれ独立した設定があります。課題で必要なのは、IPv4 で状態が付くことと、最良経路の選択がその状態を考慮することの 2 つです。"
+      - en: "`show bgp rpki server summary`, `show bgp rpki table ipv4`, `show bgp origin-as validity`, `show bgp ipv4 unicast 203.0.113.128/25` (the last line of each path). Guides: BGP Configuration Guide for Cisco 8000 Series Routers, IOS XR, 'Implementing BGP Prefix Origin Validation'; BGP command reference, `bgp origin-as validation`, `bgp bestpath origin-as`."
+        ja: "`show bgp rpki server summary`、`show bgp rpki table ipv4`、`show bgp origin-as validity`、`show bgp ipv4 unicast 203.0.113.128/25`(各パスの最後の行)。ガイド: BGP Configuration Guide for Cisco 8000 Series Routers, IOS XR の「Implementing BGP Prefix Origin Validation」。BGP コマンド リファレンスの `bgp origin-as validation` と `bgp bestpath origin-as`。"
+      - en: "Under `router bgp 65000`: `rpki server 10.0.50.10` with `transport tcp port 8282`, `refresh-time` and `purge-time`. Under `address-family ipv4 unicast`: `bgp origin-as validation enable` and `bgp bestpath origin-as use validity`. Nothing needs to be dropped on receipt."
+        ja: "`router bgp 65000` の下に `rpki server 10.0.50.10`(`transport tcp port 8282`・`refresh-time`・`purge-time`)。`address-family ipv4 unicast` の下に `bgp origin-as validation enable` と `bgp bestpath origin-as use validity`。受信時に廃棄するものはありません。"
+    verify:
+      en: |
+        **1. Is it in?** (PE1)
+
+        - `show bgp rpki server summary`: the cache is `ESTAB`, with 3 IPv4 and 1 IPv6 authorizations. `show bgp rpki table ipv4` lists them. `show bgp rpki server 10.0.50.10` shows a refresh time of 60 seconds and a purge time of 300 seconds. Example (excerpt):
+
+        ```
+        Hostname/Address	Transport	State		Time		ROAs (IPv4/IPv6)
+        10.0.50.10		TCP:8282	ESTAB		00:09:11	3/1
+        ```
+
+        **2. Send and count** (PE1)
+
+        - `show bgp origin-as validity`: the first letter of each line is the state. 192.0.2.0/24 and 203.0.113.0/24 are `V`, 10.99.0.0/16 is `N`, 192.0.2.192/26 and 203.0.113.128/25 are `I`. `>` marks the selected routes, and the invalid ones have none. Example (excerpt):
+
+        ```
+        I*  192.0.2.192/26     10.0.101.2                             0 65010 65020 i
+        V*> 203.0.113.0/24     10.0.101.2               0             0 65010 i
+        I*  203.0.113.128/25   10.0.101.2                             0 65010 65020 i
+        ```
+
+        **3. Look where it arrives** (PE1, X1)
+
+        - `show bgp ipv4 unicast 203.0.113.128/25`: `no best path`, and the path is still listed with `Origin-AS validity: invalid`. `ping 203.0.113.129 count 5` on PE1: `Success rate is 100 percent`. The packet followed 203.0.113.0/24 to X1.
+
+        **4. Did anything else break?** (PE1, CGN1)
+
+        - `show bgp ipv4 unicast 10.99.0.0/16`: there is a best path although the state is `not-found`. `ping 203.0.113.1` from PE1 still works.
+      ja: |
+        **1. 入ったか**(PE1)
+
+        - `show bgp rpki server summary`。キャッシュが `ESTAB` で、IPv4 が 3、IPv6 が 1 の認可です。`show bgp rpki table ipv4` で一覧が見えます。`show bgp rpki server 10.0.50.10` に、refresh time 60 秒と purge time 300 秒が表示されます。例(抜粋):
+
+        ```
+        Hostname/Address	Transport	State		Time		ROAs (IPv4/IPv6)
+        10.0.50.10		TCP:8282	ESTAB		00:09:11	3/1
+        ```
+
+        **2. 流して数える**(PE1)
+
+        - `show bgp origin-as validity`。各行の先頭の文字が状態です。192.0.2.0/24 と 203.0.113.0/24 は `V`、10.99.0.0/16 は `N`、192.0.2.192/26 と 203.0.113.128/25 は `I` です。`>` は選択された経路の印で、Invalid なものには付きません。例(抜粋):
+
+        ```
+        I*  192.0.2.192/26     10.0.101.2                             0 65010 65020 i
+        V*> 203.0.113.0/24     10.0.101.2               0             0 65010 i
+        I*  203.0.113.128/25   10.0.101.2                             0 65010 65020 i
+        ```
+
+        **3. 届いた先**(PE1、X1)
+
+        - `show bgp ipv4 unicast 203.0.113.128/25`。`no best path` と表示され、パスは `Origin-AS validity: invalid` のまま残っています。PE1 で `ping 203.0.113.129 count 5`。`Success rate is 100 percent`。パケットは 203.0.113.0/24 に沿って X1 へ向かいました。
+
+        **4. 壊していないか**(PE1、CGN1)
+
+        - `show bgp ipv4 unicast 10.99.0.0/16`。状態が `not-found` でも最良経路があります。PE1 から `ping 203.0.113.1` は引き続き通ります。
+    solution:
+      en: |
+        On PE1:
+        configure
+        router bgp 65000
+         rpki server 10.0.50.10
+          transport tcp port 8282
+          refresh-time 60
+          purge-time 300
+         !
+         address-family ipv4 unicast
+          bgp origin-as validation enable
+          bgp bestpath origin-as use validity
+         !
+        commit
+        end
+        Connecting to the cache fills the RPKI table. `bgp origin-as validation enable` compares each route with it and sets a state
+        (valid, invalid or not-found), but the best path does not look at it yet. `bgp bestpath origin-as use validity` drops the invalid
+        routes from the selection, and the hijacked 203.0.113.128/25 no longer carries traffic. The invalid paths stay in the table, so the
+        state can be inspected.
+      ja: |
+        On PE1:
+        configure
+        router bgp 65000
+         rpki server 10.0.50.10
+          transport tcp port 8282
+          refresh-time 60
+          purge-time 300
+         !
+         address-family ipv4 unicast
+          bgp origin-as validation enable
+          bgp bestpath origin-as use validity
+         !
+        commit
+        end
+        キャッシュへの接続で RPKI テーブルが埋まります。`bgp origin-as validation enable` は、各経路をこのテーブルと照合して状態
+        (Valid、Invalid、NotFound)を付けますが、最良経路の選択はまだ状態を見ません。`bgp bestpath origin-as use validity` が、Invalid な経路を
+        選択から外します。乗っ取られた 203.0.113.128/25 は、もうトラフィックを運びません。Invalid なパスはテーブルに残るので、状態を確認できます。
+
+  - id: m17t2
+    title: { en: "M17-2  Drop on receipt and tell the others", ja: "M17-2  受信時に廃棄し、他へ伝える" }
+    check: m17t2
+    read: [i0-m17-rpki#s3-2, i0-m17-rpki#s3-3]
+    hints:
+      - en: "The state is available to a route policy as a match condition, so it can be used per neighbor. For the routers without a cache, the state can be carried in iBGP. Both ends have to be told: XR sends it, and IOS XE needs to be asked to believe it."
+        ja: "状態は、ルート ポリシーの一致条件として使えるので、ネイバーごとに使い分けられます。キャッシュを持たないルータへは、iBGP で状態を運べます。両端に設定が要ります。XR 側は送り、IOS XE 側は受け取った状態を使うよう指示します。"
+      - en: "XR: `show rpl route-policy`, `show bgp ipv4 unicast neighbors 10.0.102.2 routes`, and, on CGN1 and XLAT1, `show ip bgp` (the RPKI validation codes) and `show ip bgp 192.0.2.0/24` (the extended community `0x4300`). Guide: BGP Configuration Guide, IOS XE, 'BGP Origin AS Validation', the section on signaling over iBGP."
+        ja: "XR では `show rpl route-policy`、`show bgp ipv4 unicast neighbors 10.0.102.2 routes`。CGN1 と XLAT1 では `show ip bgp`(RPKI 検証コード)と `show ip bgp 192.0.2.0/24`(拡張コミュニティ `0x4300`)。ガイド: BGP Configuration Guide, IOS XE の「BGP Origin AS Validation」の iBGP での伝達の節。"
+      - en: "XR: a route policy with `if validation-state is invalid then drop` and `elseif validation-state is not-found then set local-preference 80`, attached to the neighbor 10.0.102.2 in its IPv4 address family, and `bgp origin-as validation signal ibgp` under `router bgp 65000`. IOS XE, under the IPv4 address family on CGN1 and on XLAT1: `neighbor 10.255.0.1 send-community extended`, then `neighbor 10.255.0.1 announce rpki state`."
+        ja: "XR: `if validation-state is invalid then drop` と `elseif validation-state is not-found then set local-preference 80` を含むルート ポリシーを、ネイバー 10.0.102.2 の IPv4 アドレス ファミリに適用し、`router bgp 65000` の下に `bgp origin-as validation signal ibgp`。IOS XE: CGN1 と XLAT1 の IPv4 アドレス ファミリの下に `neighbor 10.255.0.1 send-community extended`、その後に `neighbor 10.255.0.1 announce rpki state`。"
+    verify:
+      en: |
+        **1. Is it in?** (PE1)
+
+        - `show running-config route-policy X2-IN` and `show running-config router bgp`: the policy drops what is invalid and lowers the preference of what is not found, it is on the neighbor 10.0.102.2, and the state is signaled over iBGP.
+
+        **2. Send and count** (PE1)
+
+        - `show bgp ipv4 unicast neighbors 10.0.102.2 routes`: the two invalid routes of X2 are gone, the valid and the not-found ones are still there, and 10.99.0.0/16 has local preference 80 and no `>`. Example (excerpt):
+
+        ```
+        *  10.99.0.0/16       10.0.102.2               0     80      0 65020 i
+        *> 192.0.2.0/24       10.0.102.2               0             0 65020 i
+        *> 192.0.2.128/25     10.0.102.2               0             0 65020 i
+        *  203.0.113.0/24     10.0.102.2                             0 65020 65010 i
+        ```
+
+        - `show bgp ipv4 unicast 203.0.113.128/25`: the path that came through X1 (10.0.101.2) is still in the table, with `Origin-AS validity: invalid`.
+
+        **3. Look where it arrives** (CGN1, XLAT1)
+
+        - `show ip bgp` on each: the first column of the routes from PE1 is now a letter. `show ip bgp 192.0.2.0/24` shows the extended community `0x4300:0:0` and `RPKI State valid`. Example (excerpt):
+
+        ```
+             Network          Next Hop            Metric LocPrf Weight Path
+        N*>i  10.99.0.0/16     10.255.0.1                    100      0 65010 65020 i
+        V*>i  192.0.2.0        10.255.0.1               0    100      0 65020 i
+        V*>i  203.0.113.0      10.255.0.1               0    100      0 65010 i
+        ```
+
+        **4. Did anything else break?** (PE1, CGN1)
+
+        - `show bgp ipv4 unicast summary` on PE1: the sessions with CGN1 and XLAT1 are up. PE1 still reaches 203.0.113.1.
+      ja: |
+        **1. 入ったか**(PE1)
+
+        - `show running-config route-policy X2-IN` と `show running-config router bgp`。ポリシーは Invalid なものを捨て、NotFound なものの優先度を下げ、ネイバー 10.0.102.2 に付き、状態は iBGP で伝えられています。
+
+        **2. 流して数える**(PE1)
+
+        - `show bgp ipv4 unicast neighbors 10.0.102.2 routes`。X2 の Invalid な 2 つの経路が消え、Valid と NotFound の経路は残っています。10.99.0.0/16 はローカル プリファレンスが 80 で、`>` が付いていません。例(抜粋):
+
+        ```
+        *  10.99.0.0/16       10.0.102.2               0     80      0 65020 i
+        *> 192.0.2.0/24       10.0.102.2               0             0 65020 i
+        *> 192.0.2.128/25     10.0.102.2               0             0 65020 i
+        *  203.0.113.0/24     10.0.102.2                             0 65020 65010 i
+        ```
+
+        - `show bgp ipv4 unicast 203.0.113.128/25`。X1 経由(10.0.101.2)で来たパスは、`Origin-AS validity: invalid` のままテーブルに残っています。
+
+        **3. 届いた先**(CGN1、XLAT1)
+
+        - それぞれで `show ip bgp`。PE1 からの経路の先頭の列が文字になります。`show ip bgp 192.0.2.0/24` に、拡張コミュニティ `0x4300:0:0` と `RPKI State valid` が見えます。例(抜粋):
+
+        ```
+             Network          Next Hop            Metric LocPrf Weight Path
+        N*>i  10.99.0.0/16     10.255.0.1                    100      0 65010 65020 i
+        V*>i  192.0.2.0        10.255.0.1               0    100      0 65020 i
+        V*>i  203.0.113.0      10.255.0.1               0    100      0 65010 i
+        ```
+
+        **4. 壊していないか**(PE1、CGN1)
+
+        - PE1 で `show bgp ipv4 unicast summary`。CGN1 と XLAT1 とのセッションは up です。PE1 は引き続き 203.0.113.1 に届きます。
+    solution:
+      en: |
+        On PE1:
+        configure
+        route-policy X2-IN
+          if validation-state is invalid then
+            drop
+          elseif validation-state is not-found then
+            set local-preference 80
+          endif
+          pass
+        end-policy
+        router bgp 65000
+         bgp origin-as validation signal ibgp
+         neighbor 10.0.102.2
+          address-family ipv4 unicast
+           route-policy X2-IN in
+          !
+         !
+        commit
+        end
+        On CGN1 and XLAT1:
+        configure terminal
+        router bgp 65000
+         address-family ipv4
+          neighbor 10.255.0.1 send-community extended
+          neighbor 10.255.0.1 announce rpki state
+         exit-address-family
+        end
+        The policy is only on the session with X2, so nothing else changes. The lower local preference makes PE1 use the path through X1 for
+        10.99.0.0/16. `signal ibgp` makes PE1 send the state of each route to CGN1 and
+        XLAT1 in an extended community (RFC 8097). IOS XE uses a received state only when it is asked to, with `announce rpki state`.
+      ja: |
+        On PE1:
+        configure
+        route-policy X2-IN
+          if validation-state is invalid then
+            drop
+          elseif validation-state is not-found then
+            set local-preference 80
+          endif
+          pass
+        end-policy
+        router bgp 65000
+         bgp origin-as validation signal ibgp
+         neighbor 10.0.102.2
+          address-family ipv4 unicast
+           route-policy X2-IN in
+          !
+         !
+        commit
+        end
+        On CGN1 and XLAT1:
+        configure terminal
+        router bgp 65000
+         address-family ipv4
+          neighbor 10.255.0.1 send-community extended
+          neighbor 10.255.0.1 announce rpki state
+         exit-address-family
+        end
+        ポリシーは X2 とのセッションだけに付けるので、ほかは変わりません。ローカル プリファレンスが下がるので、PE1 は 10.99.0.0/16 に X1 経由の
+        パスを使います。`signal ibgp` で、PE1 は各経路の状態を拡張コミュニティ(RFC 8097)で
+        CGN1 と XLAT1 へ送ります。IOS XE は、`announce rpki state` で指示されたときだけ、受け取った状態を使います。
+
+  - id: m17t3
+    title: { en: "M17-3  The IPv6 trial of your predecessor", ja: "M17-3  前任者の IPv6 の試行" }
+    check: m17t3
+    read: [i0-m17-rpki#s3-1, i0-m17-rpki#s3-4]
+    hints:
+      - en: "A check that works for IPv4 can behave differently for IPv6, because the settings are per address family. And the result of the check depends on every source of authorizations the router has, not only on the cache."
+        ja: "IPv4 で効いている検査が、IPv6 では違う動きをすることがあります。設定はアドレス ファミリごとだからです。また、検査の結果は、キャッシュだけでなく、ルータが持つ認可の情報すべてに左右されます。"
+      - en: "`show bgp ipv6 unicast 2001:db8:f00:8000::/49` (what does the last line of each path say, and why), `show bgp rpki table ipv6` (look at the column that tells where each entry came from), and `show running-config router bgp`."
+        ja: "`show bgp ipv6 unicast 2001:db8:f00:8000::/49`(各パスの最後の行は何と言っているか、なぜか)、`show bgp rpki table ipv6`(各エントリの出どころを示す列を見る)、`show running-config router bgp`。"
+      - en: "`no bgp bestpath origin-as allow invalid` under `address-family ipv6 unicast`, and `no rpki route 2001:db8:f00::/48 max 64 origin 65020` under `router bgp 65000`. Keep the other two lines of the IPv6 address family."
+        ja: "`address-family ipv6 unicast` の下に `no bgp bestpath origin-as allow invalid`、`router bgp 65000` の下に `no rpki route 2001:db8:f00::/48 max 64 origin 65020`。IPv6 アドレス ファミリの残りの 2 行は残します。"
+    verify:
+      en: |
+        **1. Is it in?** (PE1)
+
+        - `show running-config router bgp`: under `address-family ipv6 unicast` the origin check is enabled and used for the best path, and nothing else is there. There is no `rpki route` line any more.
+
+        **2. Send and count** (PE1)
+
+        - `show bgp rpki table ipv6`: one entry, from the cache (10.0.50.10). An entry whose Server is `0.0.0.0` came from the router itself.
+        - `ping 2001:db8:f00:8000::1 count 5`: `Success rate is 100 percent`.
+
+        **3. Look where it arrives** (PE1)
+
+        - `show bgp ipv6 unicast 2001:db8:f00:8000::/49`: `no best path`, and the path through X2 is still there with `Origin-AS validity: invalid`. `show bgp ipv6 unicast 2001:db8:f00::/48`: the path through X1 is selected and `valid`.
+
+        ```
+        Paths: (1 available, no best path)
+          65020
+            2001:db8:102::2 from 2001:db8:102::2 (10.255.2.2)
+              Origin IGP, metric 0, localpref 100, valid, external
+              Origin-AS validity: invalid
+        ```
+
+        **4. Did anything else break?** (PE1)
+
+        - `show bgp origin-as validity` still shows `I` for 203.0.113.128/25, and `ping 203.0.113.129 count 5` works.
+      ja: |
+        **1. 入ったか**(PE1)
+
+        - `show running-config router bgp`。`address-family ipv6 unicast` の下にオリジン検証の有効化と、最良経路での使用の 2 行だけがあり、`rpki route` の行はもうありません。
+
+        **2. 流して数える**(PE1)
+
+        - `show bgp rpki table ipv6`。キャッシュ(10.0.50.10)からのエントリが 1 つです。Server が `0.0.0.0` のエントリは、ルータ自身が持つものです。
+        - `ping 2001:db8:f00:8000::1 count 5`。`Success rate is 100 percent`。
+
+        **3. 届いた先**(PE1)
+
+        - `show bgp ipv6 unicast 2001:db8:f00:8000::/49`。`no best path` と表示され、X2 経由のパスは `Origin-AS validity: invalid` のまま残っています。`show bgp ipv6 unicast 2001:db8:f00::/48` では、X1 経由のパスが選ばれて `valid` です。
+
+        ```
+        Paths: (1 available, no best path)
+          65020
+            2001:db8:102::2 from 2001:db8:102::2 (10.255.2.2)
+              Origin IGP, metric 0, localpref 100, valid, external
+              Origin-AS validity: invalid
+        ```
+
+        **4. 壊していないか**(PE1)
+
+        - `show bgp origin-as validity` は、引き続き 203.0.113.128/25 に `I` を表示します。`ping 203.0.113.129 count 5` も通ります。
+    solution:
+      en: |
+        On PE1:
+        configure
+        router bgp 65000
+         no rpki route 2001:db8:f00::/48 max 64 origin 65020
+         address-family ipv6 unicast
+          no bgp bestpath origin-as allow invalid
+         !
+        commit
+        end
+        Two things were left. `allow invalid` in the IPv6 address family let an invalid path be selected when nothing else covers the same
+        prefix. And a static authorization on the router itself covered 2001:db8:f00::/48 up to length 64 for AS 65020, so the /49 of X2 was
+        valid: a route is valid if any authorization matches it, whether it comes from the cache or from the router's own configuration.
+      ja: |
+        On PE1:
+        configure
+        router bgp 65000
+         no rpki route 2001:db8:f00::/48 max 64 origin 65020
+         address-family ipv6 unicast
+          no bgp bestpath origin-as allow invalid
+         !
+        commit
+        end
+        残っていたことは 2 つです。IPv6 アドレス ファミリの `allow invalid` が、同じプレフィックスにほかのパスが無いとき、Invalid のパスを選ばせて
+        いました。また、ルータ自身の静的な認可が 2001:db8:f00::/48 を長さ 64 まで AS 65020 に許していたので、X2 の /49 は Valid でした。
+        一致する認可が 1 つでもあれば、それがキャッシュからのものでもルータ自身の設定でも、経路は Valid になります。

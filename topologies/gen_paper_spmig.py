@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IPv6 への移行と BGP のオリジン検証(BL-296・単元 U-M16 の紙面)— gen_paper_mcq.py の shape=spmig 素材。
+"""IPv6 への移行と BGP のオリジン検証(BL-296・単元 U-M16 と U-M17 の紙面。2026-12-06 BL-301 で ROV の kind は U-M17 へ)— gen_paper_mcq.py の shape=spmig 素材。
 
 SPCOR 2.7(IPv6 への移行)と 1.5.e(BGPsec・土台の RPKI と ROV)の論点を、計算・実機出力の読解・方式の選択で問う。
 CML には触れない(KB ファミリ)。設計= problems/_drafts/SP-PAPER.design.md §5。単元の裏どり= XR-TRACK.design.md §34。

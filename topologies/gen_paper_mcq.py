@@ -65,7 +65,7 @@ import gen_paper_stp as gst  # noqa: E402  (stp=STP 選択問・単元 U-A3 の 
 import gen_paper_fhrp as gfh  # noqa: E402  (fhrp=FHRP の経路全記入・単元 U-A6・BL-228)
 import gen_paper_spvpn as gsp  # noqa: E402  (spvpn=MPLS のサービスとラベル・単元 U-M9/U-M11・BL-261)
 import gen_paper_spcore as gspc  # noqa: E402  (spcore=SP コアの MPLS と SR・単元 U-M8/U-M10・BL-257)
-import gen_paper_spmig as gspm  # noqa: E402  (spmig=IPv6 への移行と BGP のオリジン検証・単元 U-M16・BL-296)
+import gen_paper_spmig as gspm  # noqa: E402  (spmig=IPv6 への移行と BGP のオリジン検証・単元 U-M16/U-M17・BL-296)
 # ★svc 型ファミリ(事実ベース＋小さな真偽関数・紙面専用)の共通レジストリ(2026-09-18・BL-176 計画)。
 #   shape 名 → module。新ファミリはここに 1 行足すだけで pick/forms/render/lint/obfuscate/
 #   瞬発力枠(--shape speed)/思考系枠(mixed の kbthink)の全経路に乗る。module の規約は

@@ -1,15 +1,14 @@
-# XR Track 19 — IPv6 transition and origin validation
+# XR Track 19 — IPv6 transition
 
-This lab is the practice part of the XR track unit **M16 IPv6 transition and BGP origin validation**. The unit pages are "Running out
-of addresses: NAT444 and CGN" (task M16-1), "From an IPv6-only side to IPv4: NAT64 and DNS64" (task M16-2), "Sharing addresses: MAP-T,
-MAP-E and DS-Lite" (task M16-3) and "Who may originate this route: RPKI, origin validation and BGPsec" (tasks M16-4, M16-5 and M16-6).
-Read each page, then work through the tasks here in order.
+This lab is the practice part of the XR track unit **M16 IPv6 transition**. The unit pages are "Running out of addresses: NAT444 and
+CGN" (task M16-1), "From an IPv6-only side to IPv4: NAT64 and DNS64" (task M16-2) and "Sharing addresses: MAP-T, MAP-E and DS-Lite"
+(task M16-3). Read each page, then work through the tasks here in order.
 
 ## Ground rules
 
-- You configure **CGN1** and **XLAT1** (Catalyst 8000V, IOS XE) and **PE1** (IOS XRd).
-- The other devices are customer equipment, upstream networks (X1 and X2) and the server SRV. Do not change them, and do not change
-  anything that a task does not ask for. In particular, do not change the RPKI data, the DNS zone or any service on SRV.
+- You configure **CGN1** and **XLAT1** (Catalyst 8000V, IOS XE).
+- The other devices are the border router PE1, customer equipment, upstream networks (X1 and X2) and the server SRV. Do not change
+  them, and do not change anything that a task does not ask for. In particular, do not change the DNS zone or any service on SRV.
 - The tasks do not give example commands. Each task describes the behavior that is required.
 - The **Tasks** tab has a **Check** button for each task. It reads the current state of the devices and, for some tasks, runs a test.
   Leave configuration mode before you press it. The tests are as follows.
@@ -41,14 +40,14 @@ Read each page, then work through the tasks here in order.
 |---|---|---|---|
 | CGN1 | Service provider. Exit of access segment A (NAT44) | Catalyst 8000V 17.15 | 10.255.0.2/32, 2001:db8:ff::2/128 |
 | XLAT1 | Service provider. Exit of access segment B (NAT64, MAP-T) | Catalyst 8000V 17.15 | 10.255.0.3/32, 2001:db8:ff::3/128 |
-| PE1 | Service provider. Upstream border and origin validation | IOS XRd 26.1.1 | 10.255.0.1/32, 2001:db8:ff::1/128 |
+| PE1 | Service provider. Upstream border | IOS XRd 26.1.1 | 10.255.0.1/32, 2001:db8:ff::1/128 |
 | CPE1, CPE2 | Subscriber routers on access segment A. CPE1 translates the home network to its own WAN address (the first stage of NAT444) | IOS XE 17.15 | — |
 | H1 | Home terminal behind CPE1 | IOS XE 17.15 | — |
 | V6H | IPv6-only terminal. It resolves names with the DNS64 service on SRV | IOS XE 17.15 | — |
 | CE6 | Stands in for a MAP customer edge. It only counts the packets that the border relay delivers | IOS XE 17.15 | — |
 | X1 | Upstream, AS 65010. Server addresses 203.0.113.1 and 203.0.113.129, and 2001:db8:f00::1 and 2001:db8:f00:8000::1 | IOS XE 17.15 | — |
 | X2 | Upstream, AS 65020. It also advertises routes that do not belong to it | IOS XE 17.15 | — |
-| SRV | RPKI cache (RTR on TCP 8282), DNS64 and the zone lab.example | Ubuntu 24.04 | — |
+| SRV | DNS64 and the zone lab.example | Ubuntu 24.04 | — |
 
 - The service provider is **AS 65000**. PE1, CGN1 and XLAT1 run the IS-IS instance `CORE` (level 2, IPv4 and IPv6, single topology) and
   iBGP between loopbacks (IPv4 address family). CGN1 and XLAT1 each have one iBGP session, with PE1, and PE1 sets the next hop of the
@@ -57,14 +56,11 @@ Read each page, then work through the tasks here in order.
 - X1 advertises 203.0.113.0/24. X2 advertises 192.0.2.0/24, 192.0.2.128/25, 192.0.2.192/26, 203.0.113.128/25 and 10.99.0.0/16. Through
   the link between them, X1 and X2 also pass each other's routes to PE1. In IPv6, X1 advertises 2001:db8:f00::/48 and X2 advertises
   2001:db8:f00:8000::/49.
-- The RPKI cache on SRV holds these authorizations (VRPs): 203.0.113.0/24 for AS 65010 with maximum length 24, 192.0.2.0/24 for
-  AS 65020 with maximum length 25, 198.51.100.0/24 for AS 65000 with maximum length 24, and 2001:db8:f00::/48 for AS 65010 with
-  maximum length 48.
 - The DNS64 service on SRV uses the prefix **2001:db8:64::/96**. The zone lab.example has `www` (203.0.113.1, IPv4 only).
 - XLAT1 already advertises 198.51.100.32/27 and 198.51.100.96/27 in iBGP and has routes to 2001:db8:100::/56 and 2001:db8:200::/57
   through CE6. They are for MAP.
 
-## M16 — IPv6 transition and origin validation
+## M16 — IPv6 transition
 
 ### Task M16-1
 
@@ -98,31 +94,3 @@ Make XLAT1 the border relay (BR) of a MAP-T domain, so that IPv4 packets for 198
 - The IPv6 prefix that XLAT1 uses for destinations outside the domain is 2001:db8:4646::/64.
 - A TCP connection from X1 to port 5510 of 198.51.100.101 must arrive at the MAP address of this customer edge.
 - Connections to the ports of other customer edges must not arrive at that address. They must leave for the other end-user prefixes.
-
-### Task M16-4
-
-Make PE1 check the origin of IPv4 routes.
-
-- PE1 must use the RPKI cache on SRV (10.0.50.10, TCP port 8282). It must ask the cache for changes every **60** seconds, and must go on
-  using the data for **300** seconds if the cache is lost.
-- PE1 must not select any IPv4 route whose origin is invalid. The invalid routes must stay in the BGP table of PE1.
-- Routes whose origin cannot be checked must continue to be used.
-- After this, PE1 must reach 203.0.113.129 even though X2 advertises 203.0.113.128/25.
-
-### Task M16-5
-
-- PE1 must discard the IPv4 routes with invalid origin that it receives **from X2** when it receives them. Routes received from other
-  neighbors must not be discarded.
-- For the IPv4 routes from X2 whose origin cannot be checked, PE1 must prefer another path to the same destination when there is one.
-  Use local preference **80**.
-- CGN1 and XLAT1 do not connect to the RPKI cache. They must learn the result of the check that PE1 made, over iBGP, and show it in their
-  own BGP tables.
-
-### Task M16-6
-
-Your predecessor on PE1 tried to add origin validation for IPv6. IPv4 is being checked, but traffic to 2001:db8:f00:8000::1 (X1) is still
-carried to X2, which advertises 2001:db8:f00:8000::/49.
-
-- PE1 must reach 2001:db8:f00:8000::1.
-- The route that carries the traffic to X2 must stay in the BGP table of PE1. It must not be selected.
-- The checks for IPv4 and every route that is not involved must not change.
