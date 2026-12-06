@@ -95,6 +95,9 @@ A = 0 would be the ports 0 to 4095, which nobody gets. A = 1 to 15 gives 15 rang
 
 The neighbor's ports start right after yours. 240 ports are enough for a household until something opens connections by the hundred.
 
+The [MAP Calculator](/_tools/map-calc/?preset=xrt20&lang=en) opens with the rule of this board. Change the PSID or the offset to see
+where your ports move.
+
 ### 2.3 One connection out and back
 
 H1 fetches a page from SRV. The values are those of one connection on the board.

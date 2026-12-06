@@ -210,7 +210,7 @@ details{margin-top:2rem;font-size:.85rem;color:#666}
 summary{cursor:pointer}
 .foot{margin-top:1.5rem;font-size:.8rem}
 /* 教材の区画(BL-247): 棚ごとの見出しと、本ごとの 1 行 */
-#materials,#games{margin-bottom:2.2rem;padding-bottom:1.4rem;border-bottom:1px solid #d5d5d5}
+#materials,#games,#tools{margin-bottom:2.2rem;padding-bottom:1.4rem;border-bottom:1px solid #d5d5d5}
 h2{font-size:.82rem;font-weight:600;color:#666;letter-spacing:.03em;margin:1rem 0 .3rem}
 ul.books{list-style:none;margin:0;padding:0}
 ul.books li{padding:.35rem .5rem;border-top:1px solid #e3e3e3}
@@ -368,6 +368,29 @@ def _games(repo):
     return '<section id="games"><header><h1>Games</h1></header><ul class="books">' + "".join(rows) + '</ul></section>'
 
 
+def _tools(repo):
+    """計算ツールの区画(BL-302)。一覧は tools/tools.yml、中身は tools/<name>/index.html(配信は /_tools/<name>/)。
+    一覧が読めない・ページが無いツールは出さない(ホーム全体は落とさない)。"""
+    try:
+        import yaml
+        with open(os.path.join(repo, "tools", "tools.yml"), encoding="utf-8") as fh:
+            items = yaml.safe_load(fh) or []
+    except Exception:                      # noqa: BLE001 — 一覧の不具合でポータルを止めない
+        return ""
+    rows = []
+    for t in items:
+        name = str((t or {}).get("name", ""))
+        if not re.match(r"^[a-z0-9-]{1,40}$", name) or not os.path.isfile(os.path.join(repo, "tools", name, "index.html")):
+            continue
+        rows.append(f'<li><a class="bk" href="/_tools/{name}/">{_esc(t.get("title", name))}</a>'
+                    + (f'<span class="alt">{_esc(t["alt"])}</span>' if t.get("alt") else "")
+                    + '<span class="tag">EN·JA</span>'
+                    + (f'<div class="sub">{_esc(t["sub"])}</div>' if t.get("sub") else "") + "</li>")
+    if not rows:
+        return ""
+    return '<section id="tools"><header><h1>Tools</h1></header><ul class="books">' + "".join(rows) + '</ul></section>'
+
+
 def _rows(ps):
     """日が変わる行に区切り線(「採点済を隠す」時は JS が見えている先頭行へ付け直す)。"""
     out, last = [], None
@@ -399,7 +422,7 @@ def build_home(packs_root, repo=REPO):
 
     css = CSS.replace("@@PAPER@@", gen_pack.render_html.PAPER)      # 紙の色は問題ページと同じ値
     out = [f"<title>Study Portal</title><style>{css}</style>",
-           '<main>' + _materials(repo) + _games(repo) + '<section id="packs"><header><h1>Question Packs</h1>'
+           '<main>' + _materials(repo) + _games(repo) + _tools(repo) + '<section id="packs"><header><h1>Question Packs</h1>'
            '<label><input type="checkbox" id="hide"> Hide graded</label></header>',
            "<table>"] + _rows(daily) + ["</table>"]
     for label, ps in (("Abandoned", abandoned), ("dry-run", drys), ("Tests", tests)):

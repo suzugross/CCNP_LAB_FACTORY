@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MAP Calculator</title>
+<!--
+  MAP 計算機(BL-302)。計算ツールの 1 本目。配信は pack_server.py の /_tools/map-calc/(ファイルを毎回読むので、置けば即時に反映)。
+  ルール(BMR)の値から、1 軒のポートの数・家のプレフィックス・アドレスとポートの対応を計算する。計算はすべてこのページの中。
+  ★文字は最小限にし、理由は色をそろえた式と図で見せる(2026-12-06 ユーザ指示「文字はできるだけ少なく。UI で語って」)。
+    色の約束: 段(A)= 橙・自分の区画(PSID)= 青・区画の幅(j)= 緑・アドレスの番号= 紫・段 0 = 灰・IPv4 = 青緑。
+    −/+ の下の小さな数は、押したときの 1 軒のポート。
+  教材へのリンク(📖)は読み物 M16 の MAP-T・MAP-E の 2.2 節。押すと、いまの言語を ccnp-lang に書いて同じ言語で開く。
+
+  URL 引数: ?preset=xrt19|xrt19r1|xrt20|rfc(初期値)・?lang=ja|en・?selftest=1(計算の試験。結果はページ末の pre 要素 #selftest)
+  試験: python3 topologies/tool_selftest.py map-calc
+
+  計算の決まり(出典):
+    RFC 7597 §5.1  ポート = A × 2^(16−a) + PSID × 2^m + j。a > 0 なら A > 0(段 0 を配らない)。1 軒のポート = 2^(16−k) − 2^m
+    RFC 7597 §5.2  EA ビット(o)= IPv4 の末尾(p = 32 − r)+ PSID(k = o − p)。o + r < 32 なら IPv4 プレフィックス、= 32 なら 1 アドレス丸ごと
+    RFC 7597 §6    インターフェイス ID = 0(16)・IPv4(32)・PSID(16、右詰め)。家のプレフィックスが /64 より長ければ前を上書き
+    RFC 7599 §5.1  DMR は既定 /64・96 以下。RFC 6052 §2.2 の形で埋め込む(64〜71 ビット目の u は 0)
+  試験の値: RFC 7597 付録 A の例 1・2・4、付録 B.2 の例 1・2、RFC 6052 §2.4 の表、
+           XRT-19(MAP-T・共有比 16 と 1)と XRT-20(MAP-E)の機器の表示とパケットの記録(Catalyst 8000V 17.15)。
+  設計= problems/_drafts/TOOLS.design.md
+-->
+<style>
+:root{
+  --paper:#eef0f3; --card:#fff; --ink:#15171a; --sub:#5f6670; --line:#d6d9de; --link:#0645ad;
+  --pri:#1f63c6; --ok:#2a7d3a; --ng:#c62828; --warn:#a15c00;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--paper);color:var(--ink)}
+body{font-family:"Segoe UI","Yu Gothic UI",Meiryo,"Hiragino Kaku Gothic ProN","Noto Sans CJK JP",system-ui,sans-serif;
+  font-size:.9375rem;line-height:1.5;-webkit-text-size-adjust:100%}
+/* 画素の細かい広い画面だけ大きくする(ポータルのホーム・ゲームと同じ条件と曲線) */
+@media (min-width:1000px) and (min-resolution:2dppx), (min-width:1000px) and (-webkit-min-device-pixel-ratio:2){
+  html{font-size:clamp(100%, calc(4vw - 24px), 150%)}
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.m,input,.ch,.hero,.ad,.fx,.bits{font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+header.bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:.5rem;padding:.55rem 16px;
+  background:var(--card);border-bottom:1px solid var(--line)}
+header.bar .home{font-size:.85rem;text-decoration:none;white-space:nowrap;color:var(--link)}
+header.bar .ttl{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.bar button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:.2rem .6rem;font-size:.85rem}
+main{max-width:44rem;margin:0 auto;padding:12px 16px 60px}
+.presets{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .7rem;font-size:.82rem}
+.presets button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:.12rem .65rem}
+.presets button.on{border-color:var(--pri);color:var(--pri);font-weight:600}
+.reads{display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin:-.3rem 0 .7rem;font-size:.8rem}
+.reads a{color:var(--link);text-decoration:none}
+section.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.7rem .9rem .8rem;margin:0 0 .8rem}
+section.card h2{font-size:.95rem;margin:0 0 .5rem;color:var(--sub);font-weight:600}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:.4rem .7rem}
+@media (max-width:30rem){ .fields{grid-template-columns:1fr} .fields.br{grid-template-columns:2fr 1fr} .fields.dm{grid-template-columns:3fr 2fr} }
+.fields label{display:block;font-size:.75rem;color:var(--sub)}
+input{display:block;width:100%;margin-top:.1rem;border:1px solid var(--line);border-radius:6px;padding:.3rem .5rem;font-size:.9rem;background:#fff;color:var(--ink)}
+input.bad{border-color:var(--ng);background:#fff5f5}
+input:disabled{opacity:.4}
+.err{color:var(--ng);font-size:.82rem;margin:.3rem 0 0}
+.warn{color:var(--warn);font-size:.82rem;margin:.3rem 0 0}
+.err:empty,.warn:empty{display:none}
+
+/* つまみ: −/+ の下に、押したときの 1 軒のポート */
+.knobs{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:.3rem .7rem;margin:.7rem 0 .2rem}
+.kn .kl{font-size:.75rem;color:var(--sub)}
+.kn .kc{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.kn .kc button{border:0;background:#f3f4f6;width:1.8rem;height:1.9rem;font-size:1.05rem;line-height:1}
+.kn .kc button:disabled{opacity:.3;cursor:default}
+.kn .kc b{min-width:2.3rem;text-align:center;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.kn .kp{display:flex;justify-content:space-between;font-size:.68rem;min-height:1rem;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.kn .kp .up{color:var(--ok)} .kn .kp .dn{color:var(--ng)} .kn .kp .eq{color:var(--sub)}
+
+/* 色の約束 */
+.cA{background:#ffe1b8;color:#4a2a00}
+.cP{background:#cfe2ff;color:#0b2a5c}
+.cJ{background:#d6f0d2;color:#16401a}
+.cV{background:#e6dcff;color:#331b6b}
+.cI{background:#d2f0ee;color:#0f3d3a}
+.c0{background:#d9dde2;color:#2c3036}
+.cR{background:#eceef1;color:#2c3036}
+.cU{background:#ffd9d6;color:#5c1410}
+.cH{background:#fff1c9;color:#4a3500}
+
+/* 式: 値の札(下に小さな名前)と演算子 */
+.eq{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.25rem;margin:.25rem 0}
+.ch{display:inline-flex;flex-direction:column;align-items:center;border-radius:6px;padding:.1rem .45rem;line-height:1.25;font-size:.92rem;font-weight:600}
+.ch small{font-family:"Segoe UI","Yu Gothic UI","Hiragino Kaku Gothic ProN","Noto Sans CJK JP",system-ui,sans-serif;font-size:.62rem;font-weight:400;opacity:.8}
+.op{color:var(--sub);padding:.1rem .1rem 0;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.ea{display:inline-flex;border-radius:6px;overflow:hidden;font-size:.92rem;font-weight:600}
+.ea span{padding:.1rem .4rem;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.herorow{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem}
+.hero{font-size:2.3rem;font-weight:800;line-height:1.1}
+
+/* ポートの 16 ビット */
+.pbar{display:grid;grid-template-columns:repeat(16,1fr);gap:1px;max-width:26rem;margin:.6rem 0 .2rem}
+.pbar .gl{font-size:.7rem;text-align:center;white-space:nowrap;overflow:hidden;border-radius:4px 4px 0 0}
+.pbar .gv{font-size:.85rem;font-weight:700;text-align:center;border-radius:0 0 4px 4px;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.pbar .bt{height:1.5rem;display:flex;align-items:center;justify-content:center;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:.85rem}
+
+/* 段と区画の図 */
+.rows svg{display:block;width:100%;max-width:28rem;height:auto;margin:.5rem 0 .1rem}
+.rows .rw{fill:#e9ecef}
+.rows .r0{fill:#9aa1a9}
+.rows .blk{fill:#1f63c6}
+.rows .jb{fill:#2a7d3a}
+.rows .sep{stroke:#fff;stroke-width:.6}
+.rows .la{font-size:12px;fill:#a15c00;font-weight:700;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.rows .lb{font-size:12px;fill:#5f6670;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.rows .lw{font-size:11px;fill:#fff;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.rows .lr{font-size:11px;fill:#0b2a5c;font-weight:700;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.rows .lj{font-size:11px;fill:#2a7d3a;font-weight:700;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+
+/* 家から・パケットから */
+.flow{display:flex;gap:.3rem;align-items:stretch;margin:.5rem 0}
+.stk{display:flex;flex-direction:column;align-items:center;border-radius:8px;padding:.25rem .6rem;min-width:4.5rem}
+.stk .bits{font-size:1rem;font-weight:700;letter-spacing:.05em}
+.stk .ar{font-size:.8rem;opacity:.6;line-height:1}
+.stk .v{font-weight:700;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:.95rem}
+.stk small{font-size:.62rem;opacity:.8}
+.fx{font-size:.85rem;margin:.5rem 0 .25rem;display:flex;flex-wrap:wrap;align-items:center;gap:.2rem}
+.fx .ch{font-size:.82rem}
+.rg{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center}
+.rg span{font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:.8rem;border-radius:5px;padding:.05rem .4rem}
+.rg .n{color:var(--sub);background:none}
+.ad{font-size:1rem;font-weight:700;margin:.6rem 0 0;overflow-wrap:anywhere}
+.ad span{border-radius:3px;padding:0 .08rem}
+.ad .c{color:var(--sub);padding:0}
+.adc{font-size:.8rem;color:var(--sub);font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace;overflow-wrap:anywhere}
+.arrow{color:var(--sub);font-size:.9rem;margin:.1rem 0}
+.pfx{font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace;font-weight:700;overflow-wrap:anywhere}
+.hk{display:flex;gap:1rem;flex-wrap:wrap;margin:.5rem 0 0}
+.badge{display:inline-block;border-radius:5px;padding:.05rem .45rem;font-size:.8rem}
+.go{border:1px solid var(--line);background:#fff;border-radius:6px;padding:.1rem .6rem;font-size:.8rem;margin-top:.5rem}
+.bytes{display:grid;grid-template-columns:repeat(8,minmax(0,2.3rem));gap:2px;margin:.5rem 0}
+.bytes div{text-align:center;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:.8rem;padding:.1rem 0;border-radius:3px}
+.bytes small{display:block;font-size:.58rem;opacity:.7}
+
+details{margin:.6rem 0 0}
+details summary{cursor:pointer;font-size:.82rem;color:var(--pri)}
+.gridwrap{overflow-x:auto;margin:.4rem 0 0}
+table.grid{border-collapse:collapse;font-size:.7rem;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+table.grid th,table.grid td{border:1px solid #fff;padding:.12rem .28rem;text-align:right;white-space:nowrap}
+table.grid th{background:#f3f4f6;color:var(--sub);font-weight:600}
+table.grid td.na{background:#f7f8f9}
+table.grid td.cur{outline:2px solid #15171a;outline-offset:-2px;font-weight:700}
+table.grid td.can{cursor:pointer}
+.h0{background:#fffbea;color:#4a3500}.h1{background:#fff3c4;color:#4a3500}.h2{background:#ffe8a3;color:#4a3500}.h3{background:#ffd982;color:#4a3500}
+.h4{background:#ffc75e;color:#3d2a00}.h5{background:#ffb03b;color:#3d2400}.h6{background:#f59a1b;color:#2e1a00}
+pre.cfg{background:#f6f7f9;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;font-size:.78rem;overflow-x:auto;margin:.35rem 0}
+.src{font-size:.72rem;color:var(--sub);text-align:center;margin:.8rem 0 0}
+[hidden]{display:none !important}
+</style>
+</head>
+<body>
+<header class="bar"><a class="home" href="/" id="b-home"></a><span class="ttl" id="ttl"></span><button id="b-lang"></button></header>
+<main>
+  <div class="presets" id="presets"></div>
+  <nav class="reads"><a data-read href="/_read/xr/h4-m16-map-t.html#s2-2">📖 M16 MAP-T 2.2</a><a data-read href="/_read/xr/h9a-m16-mape.html#s2-2">📖 M16 MAP-E 2.2</a></nav>
+
+  <section class="card" id="c-rule">
+    <div class="fields">
+      <label>IPv6<input id="i-v6" spellcheck="false" autocomplete="off"></label>
+      <label>IPv4<input id="i-v4" spellcheck="false" autocomplete="off" inputmode="decimal"></label>
+    </div>
+    <div class="knobs">
+      <div class="kn"><div class="kl" data-t="k"></div><div class="kc"><button id="k-dn" aria-label="−">−</button><b id="k-v"></b><button id="k-up" aria-label="+">+</button></div><div class="kp"><span id="k-pm"></span><span id="k-pp"></span></div></div>
+      <div class="kn"><div class="kl" data-t="a"></div><div class="kc"><button id="a-dn" aria-label="−">−</button><b id="a-v"></b><button id="a-up" aria-label="+">+</button></div><div class="kp"><span id="a-pm"></span><span id="a-pp"></span></div></div>
+      <div class="kn"><div class="kl" data-t="o"></div><div class="kc"><button id="o-dn" aria-label="−">−</button><b id="o-v"></b><button id="o-up" aria-label="+">+</button></div><div class="kp"><span id="o-pm"></span><span id="o-pp"></span></div></div>
+    </div>
+    <div class="err" id="rule-err"></div>
+    <div class="warn" id="rule-warn"></div>
+    <div id="rule-out"></div>
+  </section>
+
+  <section class="card" id="c-ports">
+    <h2 data-t="h_ports"></h2>
+    <div id="ports-out"></div>
+  </section>
+
+  <section class="card" id="c-ce">
+    <h2 data-t="h_ce"></h2>
+    <input id="i-ce" spellcheck="false" autocomplete="off">
+    <div class="hk">
+      <div class="kn"><div class="kl" id="idx-l"></div><div class="kc"><button id="x-dn" aria-label="−">−</button><b id="x-v"></b><button id="x-up" aria-label="+">+</button></div></div>
+      <div class="kn" id="psid-knob"><div class="kl">PSID</div><div class="kc"><button id="p-dn" aria-label="−">−</button><b id="p-v"></b><button id="p-up" aria-label="+">+</button></div></div>
+    </div>
+    <div id="ce-out"></div>
+  </section>
+
+  <section class="card" id="c-br">
+    <h2 data-t="h_br"></h2>
+    <div class="fields br">
+      <label><span data-t="f_brA"></span><input id="i-brA" spellcheck="false" autocomplete="off" inputmode="decimal"></label>
+      <label><span data-t="f_brP"></span><input id="i-brP" spellcheck="false" autocomplete="off" inputmode="numeric"></label>
+    </div>
+    <div id="br-out"></div>
+  </section>
+
+  <section class="card" id="c-dmr">
+    <h2>DMR (MAP-T)</h2>
+    <div class="fields dm">
+      <label>DMR<input id="i-dmr" spellcheck="false" autocomplete="off"></label>
+      <label><span data-t="f_out"></span><input id="i-out" spellcheck="false" autocomplete="off" inputmode="decimal"></label>
+    </div>
+    <div id="dmr-out"></div>
+  </section>
+
+  <div class="src">RFC 7597 · RFC 7599 · RFC 6052</div>
+</main>
+<pre id="selftest" hidden></pre>
+<script>
+'use strict';
+/* ============================================================ 計算(画面に依らない部分。試験はここを叩く) */
+var B = BigInt, MASK128 = (1n << 128n) - 1n;
+function mask(bits){ return (1n << B(bits)) - 1n; }
+function P2(x){ return Math.pow(2, x); }
+
+function parse6(str){
+  str = String(str).trim().toLowerCase();
+  var len = null, sl = str.indexOf('/');
+  if(sl >= 0){ var l = str.slice(sl + 1); if(!/^\d{1,3}$/.test(l)) return null; len = +l; if(len > 128) return null; str = str.slice(0, sl); }
+  if(!/^[0-9a-f:]+$/.test(str)) return null;
+  var dbl = str.split('::');
+  if(dbl.length > 2) return null;
+  var head = dbl[0] ? dbl[0].split(':') : [], tail = (dbl.length === 2 && dbl[1]) ? dbl[1].split(':') : [];
+  var groups;
+  if(dbl.length === 1){ if(head.length !== 8) return null; groups = head; }
+  else { if(head.length + tail.length > 7) return null; groups = head.concat(Array(8 - head.length - tail.length).fill('0'), tail); }
+  var v = 0n;
+  for(var i = 0; i < 8; i++){ if(!/^[0-9a-f]{1,4}$/.test(groups[i])) return null; v = (v << 16n) | B(parseInt(groups[i], 16)); }
+  return {v: v, len: len};
+}
+function format6(v){
+  var g = [];
+  for(var i = 7; i >= 0; i--) g.push(Number((v >> B(i * 16)) & 0xffffn));
+  var bs = -1, bl = 0;
+  for(var s = 0; s < 8;){
+    if(g[s] === 0){ var e = s; while(e < 8 && g[e] === 0) e++; if(e - s > bl){ bs = s; bl = e - s; } s = e; } else s++;
+  }
+  var hx = g.map(function(x){ return x.toString(16); });
+  if(bl < 2) return hx.join(':');
+  return hx.slice(0, bs).join(':') + '::' + hx.slice(bs + bl).join(':');
+}
+function parse4(str){
+  str = String(str).trim();
+  var len = null, sl = str.indexOf('/');
+  if(sl >= 0){ var l = str.slice(sl + 1); if(!/^\d{1,2}$/.test(l)) return null; len = +l; if(len > 32) return null; str = str.slice(0, sl); }
+  var p = str.split('.');
+  if(p.length !== 4) return null;
+  var v = 0;
+  for(var i = 0; i < 4; i++){ if(!/^\d{1,3}$/.test(p[i]) || +p[i] > 255) return null; v = v * 256 + (+p[i]); }
+  return {v: v, len: len};
+}
+function format4(v){ return [Math.floor(v / 16777216) % 256, Math.floor(v / 65536) % 256, Math.floor(v / 256) % 256, v % 256].join('.'); }
+function bin(n, bits){ if(bits <= 0) return ''; var s = n.toString(2); while(s.length < bits) s = '0' + s; return s; }
+function hexd(n, bits){ var d = Math.max(1, Math.ceil(bits / 4)); var s = n.toString(16); while(s.length < d) s = '0' + s; return s; }
+function fmt(n){ return Number(n).toLocaleString('en-US'); }
+
+/* ルール(BMR)。st = {v6, v4, o, a}。戻り値の err は直せない入力、warn は直して計算したもの */
+function mkRule(st){
+  var err = [], warn = [];
+  var x6 = parse6(st.v6), x4 = parse4(st.v4);
+  if(!x6 || x6.len === null) err.push(['v6']);
+  if(!x4 || x4.len === null) err.push(['v4']);
+  if(err.length) return {err: err, warn: warn};
+  var n = x6.len, r = x4.len, o = st.o, a = st.a, p = 32 - r;
+  var v6 = n ? ((x6.v >> B(128 - n)) << B(128 - n)) : 0n;
+  var v4 = r ? Math.floor(x4.v / P2(32 - r)) * P2(32 - r) : 0;
+  if(v6 !== x6.v) warn.push(['host6', format6(v6) + '/' + n]);
+  if(v4 !== x4.v) warn.push(['host4', format4(v4) + '/' + r]);
+  if(o < 0 || o > 48) err.push(['o']);
+  if(n + o > 128) err.push(['no', n, o]);
+  var shared = o > p, full = o === p, pd = o < p;
+  var k = shared ? o - p : 0, m = 16 - a - k;
+  if(a < 0 || a > 16) err.push(['a']);
+  if(shared && m < 0) err.push(['ak', a, k]);
+  if(err.length) return {err: err, warn: warn};
+  var R = {n: n, r: r, o: o, a: a, p: p, k: k, m: m, v6: v6, v4: v4, shared: shared, full: full, pd: pd,
+           L: n + o, houses: P2(o), addrs: P2(p), per: P2(k), err: [], warn: warn};
+  R.W = P2(16 - a);                                     // 1 段の幅
+  R.M = shared ? P2(m) : 0;                             // 1 区画の幅
+  R.nRanges = shared ? (a > 0 ? P2(a) - 1 : 1) : 0;     // 1 軒の範囲の数
+  R.ports = shared ? R.nRanges * R.M : 65536;           // 1 軒のポート(共有しなければ全部)
+  if(R.L > 64) warn.push(['gt64', R.L]);
+  return R;
+}
+/* 1 軒のポートの範囲(先頭から limit 個まで) */
+function ranges(R, psid, limit){
+  var out = [], A0 = R.a > 0 ? 1 : 0, nA = P2(R.a);
+  for(var A = A0; A < nA && out.length < limit; A++){ var s = A * R.W + psid * R.M; out.push([s, s + R.M - 1]); }
+  return out;
+}
+/* MAP アドレス(RFC 7597 §6) */
+function mapAddr(pv, plen, v4iid, psid){
+  var iid = (B(v4iid) << 16n) | B(psid);
+  if(plen <= 64) return pv | iid;
+  var low = mask(128 - plen);
+  return (pv & (MASK128 ^ low)) | (iid & low);
+}
+function eaOf(R, idx, psid){ return R.shared ? idx * R.per + psid : idx; }
+function cePrefix(R, ea){ return R.v6 | (R.o ? (B(ea) << B(128 - R.L)) : 0n); }
+function ceV4(R, idx){ return R.pd ? R.v4 + idx * P2(R.p - R.o) : R.v4 + idx; }
+/* 家から: 家のプレフィックス → アドレスとポート */
+function fromCE(R, str){
+  var x = parse6(str);
+  if(!x || x.len === null) return {err: 'ce_parse'};
+  var plen = x.len;
+  if(plen < R.L) return {err: 'ce_short'};
+  var pv = (x.v >> B(128 - plen)) << B(128 - plen);
+  if(R.n && (pv >> B(128 - R.n)) !== (R.v6 >> B(128 - R.n))) return {err: 'ce_out'};
+  var ea = R.o ? Number((pv >> B(128 - R.L)) & mask(R.o)) : 0;
+  var idx = R.shared ? Math.floor(ea / R.per) : ea, psid = R.shared ? ea % R.per : 0;
+  var v4 = ceV4(R, idx);
+  return {plen: plen, pv: pv, ea: ea, idx: idx, psid: psid, v4: v4, addr: mapAddr(pv, plen, v4, psid)};
+}
+/* パケットから: 宛先のアドレスとポート → 家 */
+function fromBR(R, aStr, pStr){
+  var x = parse4(aStr);
+  if(!x || x.len !== null) return {err: 'br_addr'};
+  if(Math.floor(x.v / P2(R.p)) !== Math.floor(R.v4 / P2(R.p))) return {err: 'br_out'};
+  var suf = x.v % P2(R.p), out = {ip: x.v, suf: suf};
+  if(R.shared){
+    if(!/^\d{1,5}$/.test(String(pStr).trim()) || +pStr > 65535) return {err: 'br_port'};
+    var port = +pStr, A = Math.floor(port / R.W), rem = port % R.W;
+    out.port = port; out.A = A; out.rem = rem; out.psid = Math.floor(rem / R.M); out.j = rem % R.M;
+    out.excluded = R.a > 0 && A === 0;
+    out.idx = suf; out.ea = suf * R.per + out.psid; out.v4iid = x.v;
+  } else if(R.full){
+    out.psid = 0; out.idx = suf; out.ea = suf; out.v4iid = x.v;
+  } else {
+    out.psid = 0; out.idx = Math.floor(suf / P2(R.p - R.o)); out.ea = out.idx; out.v4iid = ceV4(R, out.idx);
+  }
+  out.pv = cePrefix(R, out.ea);
+  out.addr = mapAddr(out.pv, R.L, out.v4iid, out.psid);
+  return out;
+}
+/* DMR: 外の IPv4 アドレスを RFC 6052 の形で埋め込む */
+var DMR_LENS = [32, 40, 48, 56, 64, 96];
+function embed6052(pfx, L, v4){
+  var out = L ? ((pfx >> B(128 - L)) << B(128 - L)) : 0n, pos = L;
+  for(var i = 31; i >= 0; i--){
+    if(pos >= 64 && pos < 72) pos = 72;
+    if(Math.floor(v4 / P2(i)) % 2) out |= 1n << B(127 - pos);
+    pos++;
+  }
+  return out;
+}
+/* IOS XE の表示の 3 つの数(XRT-19・XRT-20 の記録と同じ形) */
+function xeShow(R){ return {share: R.per, contig: P2(R.m), start: R.W, sb: R.k, cb: R.m, ob: R.a}; }
+
+
+/* ============================================================ 言葉(最小限) */
+var T = {
+ja: {
+  other: 'English', portal: '← ポータル', title: 'MAP 計算機',
+  presets: {xrt19: 'XRT-19 MAP-T', xrt19r1: 'XRT-19 共有比 1', xrt20: 'XRT-20 MAP-E', rfc: 'RFC 7597'},
+  k: '共有比', a: 'オフセット', o: 'EA ビット',
+  h_ports: '1 軒のポート',
+  row0: '段 0', ratio: '共有比', rows: '段', width: '幅', all: '全部', noshare: '共有なし',
+  addr: 'アドレス', homes: '家', home: '家', rule: 'ルール', no: '番号', excl: '配らない',
+  h_ce: '家 → アドレスとポート', h_br: 'パケット → 家', f_brA: '宛先', f_brP: 'ポート', f_out: '外の IPv4',
+  row0_none: '段 0: 誰のものでもない', go: '↑ この家', grid: 'a × 共有比', all_ranges: '全部',
+  pm: '− を押すと', pp: '+ を押すと',
+  e: {v6: 'IPv6 プレフィックスの形', v4: 'IPv4 プレフィックスの形', o: 'EA は 0〜48', a: 'オフセットは 0〜16',
+      no: function(n, o){ return '/' + n + ' + EA ' + o + ' > 128'; }, ak: function(a, k){ return a + ' + ' + k + ' > 16'; },
+      ce_parse: '形が違う', ce_short: function(R){ return '/' + R.L + ' 以上'; }, ce_out: 'ルールの外',
+      br_addr: '形が違う', br_out: 'ルールの外', br_port: '0〜65535',
+      pfx: '形が違う', len: '/32 /40 /48 /56 /64 /96', out: '形が違う'},
+  w: {host: function(s){ return '→ ' + s; }, gt64: function(L){ return '/' + L + ' > 64: インターフェイス ID の前を上書き'; }}
+},
+en: {
+  other: '日本語', portal: '← Portal', title: 'MAP Calculator',
+  presets: {xrt19: 'XRT-19 MAP-T', xrt19r1: 'XRT-19 ratio 1', xrt20: 'XRT-20 MAP-E', rfc: 'RFC 7597'},
+  k: 'Ratio', a: 'Offset', o: 'EA bits',
+  h_ports: 'Ports per home',
+  row0: 'row 0', ratio: 'ratio', rows: 'rows', width: 'width', all: 'All', noshare: 'no sharing',
+  addr: 'addresses', homes: 'homes', home: 'home', rule: 'rule', no: 'No.', excl: 'unused',
+  h_ce: 'Home → address and ports', h_br: 'Packet → home', f_brA: 'Destination', f_brP: 'Port', f_out: 'Outside IPv4',
+  row0_none: 'row 0: nobody\'s', go: '↑ This home', grid: 'a × ratio', all_ranges: 'All',
+  pm: 'after −', pp: 'after +',
+  e: {v6: 'IPv6 prefix format', v4: 'IPv4 prefix format', o: 'EA is 0–48', a: 'Offset is 0–16',
+      no: function(n, o){ return '/' + n + ' + EA ' + o + ' > 128'; }, ak: function(a, k){ return a + ' + ' + k + ' > 16'; },
+      ce_parse: 'Check the format', ce_short: function(R){ return '/' + R.L + ' or longer'; }, ce_out: 'Outside the rule',
+      br_addr: 'Check the format', br_out: 'Outside the rule', br_port: '0–65535',
+      pfx: 'Check the format', len: '/32 /40 /48 /56 /64 /96', out: 'Check the format'},
+  w: {host: function(s){ return '→ ' + s; }, gt64: function(L){ return '/' + L + ' > 64: overwrites the front of the interface ID'; }}
+}};
+
+/* ============================================================ 画面 */
+var Q = new URLSearchParams(location.search);
+function store(k, v){ try{ if(v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } }
+var LANG = Q.get('lang') || store('mapcalc.lang') || store('ccnp-lang') || ((navigator.language || '').toLowerCase().indexOf('ja') === 0 ? 'ja' : 'en');
+if(LANG !== 'ja' && LANG !== 'en') LANG = 'ja';
+function t(k){ return T[LANG][k]; }
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+function ch(cls, v, sub){ return '<span class="ch ' + cls + '">' + esc(v) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>'; }
+function op(s){ return '<span class="op">' + esc(s) + '</span>'; }
+function eq(parts){ return '<div class="eq">' + parts.join('') + '</div>'; }
+
+var PRESETS = {
+  xrt19:   {v6: '2001:db8:100::/56', v4: '198.51.100.32/28', o: 8, a: 6, dmr: '2001:db8:46::/64', ce: '2001:db8:100:1f::/64', brA: '198.51.100.33', brP: '2000', out: '10.0.101.2'},
+  xrt19r1: {v6: '2001:db8:100::/56', v4: '198.51.100.32/28', o: 4, a: 6, dmr: '2001:db8:46::/64', ce: '2001:db8:100:10::/60', brA: '198.51.100.33', brP: '2000', out: '10.0.101.2'},
+  xrt20:   {v6: '2001:db8:4000::/40', v4: '198.51.100.0/24', o: 16, a: 4, dmr: '', ce: '2001:db8:40c8:1200::/56', brA: '198.51.100.200', brP: '4384', out: ''},
+  rfc:     {v6: '2001:db8::/40', v4: '192.0.2.0/24', o: 16, a: 6, dmr: '', ce: '2001:db8:12:3400::/56', brA: '192.0.2.18', brP: '1232', out: ''}
+};
+var S = {}, R = null, CUR = {idx: 0, psid: 0}, PRESET = null, gridOpen = false, xeOpen = false, rgOpen = false;
+
+function loadPreset(name){
+  var p = PRESETS[name] || PRESETS.xrt19;
+  PRESET = PRESETS[name] ? name : 'xrt19';
+  S = {v6: p.v6, v4: p.v4, o: p.o, a: p.a};
+  $('i-v6').value = p.v6; $('i-v4').value = p.v4; $('i-ce').value = p.ce;
+  $('i-brA').value = p.brA; $('i-brP').value = p.brP; $('i-dmr').value = p.dmr; $('i-out').value = p.out;
+  R = mkRule(S);
+  if(!R.err.length){ var c = fromCE(R, p.ce); if(!c.err){ CUR.idx = c.idx; CUR.psid = c.psid; } }
+  render();
+}
+/* ルールを変えたら、選んでいた家(番号と PSID)を新しいルールの範囲に収めてプレフィックスを書き直す */
+function ruleChanged(){
+  PRESET = null;
+  R = mkRule(S);
+  if(!R.err.length){
+    var maxIdx = R.pd ? R.houses - 1 : R.addrs - 1;
+    CUR.idx = Math.min(CUR.idx, maxIdx); CUR.psid = R.shared ? Math.min(CUR.psid, R.per - 1) : 0;
+    $('i-ce').value = format6(cePrefix(R, eaOf(R, CUR.idx, CUR.psid))) + '/' + R.L;
+  }
+  render();
+}
+/* つまみ 1 段ぶん動かした後のルール(動かせなければ null) */
+function variant(kind){
+  if(R.err.length) return null;
+  var st = {v6: S.v6, v4: S.v4, o: S.o, a: S.a};
+  if(kind === 'kup') st.o = Math.max(S.o, R.p) + 1;
+  else if(kind === 'kdn'){ if(!R.shared) return null; st.o = S.o - 1; }
+  else if(kind === 'aup') st.a = S.a + 1;
+  else if(kind === 'adn') st.a = S.a - 1;
+  else if(kind === 'oup') st.o = S.o + 1;
+  else if(kind === 'odn') st.o = S.o - 1;
+  var R2 = mkRule(st);
+  return R2.err.length ? null : {st: st, R: R2};
+}
+function portsOf(r){ return r.shared ? r.ports : 65536; }
+
+function render(){
+  document.documentElement.lang = LANG;
+  document.title = t('title');
+  $('ttl').textContent = t('title'); $('b-lang').textContent = t('other'); $('b-home').textContent = t('portal');
+  document.querySelectorAll('[data-t]').forEach(function(el){ el.textContent = t(el.getAttribute('data-t')); });
+  var ph = '';
+  Object.keys(PRESETS).forEach(function(k){ ph += '<button data-p="' + k + '"' + (PRESET === k ? ' class="on"' : '') + '>' + esc(t('presets')[k]) + '</button>'; });
+  $('presets').innerHTML = ph;
+  R = mkRule(S);
+  renderRule(); renderPorts(); renderCE(); renderBR(); renderDMR();
+}
+
+function renderRule(){
+  var e = [], w = [], E = t('e');
+  $('i-v6').classList.toggle('bad', R.err.some(function(x){ return x[0] === 'v6'; }));
+  $('i-v4').classList.toggle('bad', R.err.some(function(x){ return x[0] === 'v4'; }));
+  R.err.forEach(function(x){ var f = E[x[0]]; e.push(typeof f === 'function' ? f(x[1], x[2]) : f); });
+  R.warn.forEach(function(x){ w.push(x[0] === 'gt64' ? t('w').gt64(x[1]) : t('w').host(x[1])); });
+  $('rule-err').innerHTML = e.map(esc).join('<br>');
+  $('rule-warn').innerHTML = w.map(esc).join('<br>');
+  var ok = !R.err.length;
+  $('k-v').textContent = ok ? (R.shared ? fmt(R.per) : '1') : '–';
+  $('a-v').textContent = S.a;
+  $('o-v').textContent = S.o;
+  var cur = ok ? portsOf(R) : 0;
+  [['k', 'kdn', 'kup'], ['a', 'adn', 'aup'], ['o', 'odn', 'oup']].forEach(function(z){
+    [[z[1], '-dn', '-pm', 'pm'], [z[2], '-up', '-pp', 'pp']].forEach(function(y){
+      var v = ok ? variant(y[0]) : null, el = $(z[0] + y[2]);
+      $(z[0] + y[1]).disabled = !v;
+      if(!v){ el.textContent = ''; el.className = ''; return; }
+      var n = portsOf(v.R);
+      el.textContent = v.R.shared ? fmt(n) : t('all');
+      el.className = n > cur ? 'up' : n < cur ? 'dn' : 'eq';
+      el.title = t(y[3]);
+    });
+  });
+  var o = $('rule-out');
+  if(!ok){ o.innerHTML = ''; return; }
+  var ea = R.shared ? '<span class="ea">' + (R.p ? '<span class="cV">' + R.p + '</span>' : '') + '<span class="cP">' + R.k + '</span></span>'
+                    : (R.o ? '<span class="ea"><span class="cV">' + R.o + '</span></span>' : '<span class="ea"><span class="cR">0</span></span>');
+  var h = eq([ch('cR', '/' + R.n, t('rule')), op('+'), '<span class="ch" style="padding:0">' + ea + '<small>EA</small></span>', op('='), ch('cH', '/' + R.L, t('home'))]);
+  if(R.pd) h += eq([ch('cH', fmt(R.houses), t('homes')), op('×'), ch('cV', 'IPv4 /' + (R.r + R.o), '')]);
+  else h += eq([ch('cV', fmt(R.addrs), t('addr')), op('×'), ch('cP', fmt(R.per), t('ratio')), op('='), ch('cH', fmt(R.houses), t('homes'))]);
+  o.innerHTML = h;
+}
+
+function portBar(R, b){
+  var h = '', bits = b ? bin(b.port, 16) : null;
+  if(R.a) h += '<div class="gl cA" style="grid-column:span ' + R.a + '">A ' + R.a + '</div>';
+  if(R.k) h += '<div class="gl cP" style="grid-column:span ' + R.k + '">PSID ' + R.k + '</div>';
+  if(R.m) h += '<div class="gl cJ" style="grid-column:span ' + R.m + '">j ' + R.m + '</div>';
+  for(var i = 0; i < 16; i++) h += '<div class="bt ' + (i < R.a ? 'cA' : i < R.a + R.k ? 'cP' : 'cJ') + '">' + (bits ? bits[i] : '') + '</div>';
+  if(b){
+    if(R.a) h += '<div class="gv cA" style="grid-column:span ' + R.a + '">' + b.A + '</div>';
+    if(R.k) h += '<div class="gv cP" style="grid-column:span ' + R.k + '">' + b.psid + '</div>';
+    if(R.m) h += '<div class="gv cJ" style="grid-column:span ' + R.m + '">' + b.j + '</div>';
+  }
+  return '<div class="pbar">' + h + '</div>';
+}
+
+function rowsSvg(R, psid){
+  var nA = P2(R.a), list = [];
+  if(nA <= 16){ for(var i = 0; i < nA; i++) list.push(i); }
+  else list = [0, 1, 2, 3, -1, nA - 2, nA - 1];
+  var rh = nA <= 4 ? 24 : 16, gap = 2, x0 = 50, w = 400 - x0 - 2, y = 18, out = '', front = '', first = R.a > 0 ? 1 : 0;
+  var bw = Math.max(w / R.per, 1.5), bx = x0 + psid / R.per * w, cx = bx + bw / 2;
+  var anc = cx > 400 - 24 ? 'end' : cx < x0 + 24 ? 'start' : 'middle', tx = anc === 'end' ? bx + bw : anc === 'start' ? bx : cx;
+  front += '<rect class="jb" x="' + bx.toFixed(2) + '" y="13" width="' + bw.toFixed(2) + '" height="3"/>' +
+           '<text class="lj" x="' + tx.toFixed(2) + '" y="10" text-anchor="' + anc + '">' + fmt(R.M) + '</text>';
+  list.forEach(function(A){
+    if(A < 0){ out += '<text class="lb" x="' + (x0 + w / 2) + '" y="' + (y + rh - 4) + '" text-anchor="middle">⋮</text>'; y += rh + gap; return; }
+    var excl = R.a > 0 && A === 0;
+    out += '<rect class="' + (excl ? 'r0' : 'rw') + '" x="' + x0 + '" y="' + y + '" width="' + w + '" height="' + rh + '"/>';
+    if(excl) front += '<text class="lw" x="' + (x0 + 6) + '" y="' + (y + rh / 2 + 4) + '">0–' + (R.W - 1) + ' ' + esc(t('excl')) + '</text>';
+    else out += '<rect class="blk" x="' + bx.toFixed(2) + '" y="' + y + '" width="' + bw.toFixed(2) + '" height="' + rh + '"/>';
+    if(A === first){
+      var s0 = A * R.W + psid * R.M, right = bx - x0 > w / 2;
+      front += '<text class="lr" x="' + (right ? bx - 4 : bx + bw + 4).toFixed(2) + '" y="' + (y + rh / 2 + 4) + '" text-anchor="' + (right ? 'end' : 'start') + '">' + s0 + '–' + (s0 + R.M - 1) + '</text>';
+    }
+    out += '<text class="la" x="' + (x0 - 4) + '" y="' + (y + rh / 2 + 4) + '" text-anchor="end">' + A + '</text>';
+    y += rh + gap;
+  });
+  var sep = '';
+  if(R.per > 1 && R.per <= 64) for(var b = 1; b < R.per; b++){ var x = (x0 + b / R.per * w).toFixed(2); sep += '<line class="sep" x1="' + x + '" y1="18" x2="' + x + '" y2="' + (y - gap) + '"/>'; }
+  return '<svg viewBox="0 0 400 ' + y + '" role="img">' + out + sep + front + '</svg>';
+}
+
+function renderPorts(){
+  var o = $('ports-out');
+  if(R.err.length){ o.innerHTML = ''; return; }
+  var h = '';
+  if(R.shared){
+    var psid = Math.min(CUR.psid, R.per - 1);
+    var e1 = R.a > 0 ? [op('('), ch('', '65,536', ''), op('−'), ch('c0', fmt(R.W), t('row0')), op(')'), op('÷'), ch('cP', fmt(R.per), t('ratio'))]
+                     : [ch('', '65,536', ''), op('÷'), ch('cP', fmt(R.per), t('ratio'))];
+    var e2 = [op('='), ch('cA', fmt(R.nRanges), t('rows')), op('×'), ch('cJ', fmt(R.M), t('width'))];
+    h += '<div class="herorow"><div class="hero">' + fmt(R.ports) + '</div><div>' + eq(e1) + eq(e2) + '</div></div>';
+    h += '<div class="rows">' + rowsSvg(R, psid) + '</div>';
+    h += portBar(R);
+  } else {
+    h += '<div class="herorow"><div class="hero">' + esc(t('all')) + '</div>' + eq([R.pd ? ch('cV', 'IPv4 /' + (R.r + R.o), '') : ch('cR', t('noshare'), '')]) + '</div>';
+  }
+  h += gridTable() + xeBlock();
+  o.innerHTML = h;
+}
+function gridTable(){
+  var h = '<details id="grid-d"' + (gridOpen ? ' open' : '') + '><summary>' + esc(t('grid')) + '</summary><div class="gridwrap"><table class="grid"><tr><th>a</th>';
+  for(var k = 0; k <= 10; k++) h += '<th>' + fmt(P2(k)) + '</th>';
+  h += '</tr>';
+  for(var a = 0; a <= 8; a++){
+    h += '<tr><th>' + a + '</th>';
+    for(var k2 = 0; k2 <= 10; k2++){
+      var m = 16 - a - k2, cur = R.shared ? (a === R.a && k2 === R.k) : (k2 === 0 && a === S.a);
+      if(m < 0){ h += '<td class="na"></td>'; continue; }
+      var n = k2 === 0 ? 65536 : (a > 0 ? (P2(a) - 1) * P2(m) : P2(m)), lv = Math.min(6, Math.floor(Math.log2(n) / 16 * 7));
+      h += '<td class="can h' + lv + (cur ? ' cur' : '') + '" data-ga="' + a + '" data-gk="' + k2 + '">' + (k2 === 0 ? esc(t('all')) : fmt(n)) + '</td>';
+    }
+    h += '</tr>';
+  }
+  return h + '</table></div></details>';
+}
+function xeBlock(){
+  if(R.pd || R.a === 0) return '';
+  var s = xeShow(R);
+  var cfg = 'basic-mapping-rule\n ipv6-prefix ' + format6(R.v6) + '/' + R.n + '\n ipv4-prefix ' + format4(R.v4) + '/' + R.r + '\n port-parameters share-ratio ' + s.share + (R.a !== 6 ? ' port-offset-bits ' + R.a : '');
+  var show = 'Share-ratio ' + s.share + '   Contiguous-ports ' + s.contig + '   Start-port ' + s.start + '\nShare-ratio-bits ' + s.sb + '   Contiguous-ports-bits ' + s.cb + '   Port-offset-bits ' + s.ob;
+  return '<details id="xe-d"' + (xeOpen ? ' open' : '') + '><summary>IOS XE</summary><pre class="cfg">' + esc(cfg) + '</pre><pre class="cfg">' + esc(show) + '</pre></details>';
+}
+
+/* MAP アドレスを区切りごとに色分け(/64 まで: プレフィックス・0・IPv4・PSID) */
+function addrHtml(addr, L){
+  var g = [];
+  for(var i = 7; i >= 0; i--) g.push(Number((addr >> B(i * 16)) & 0xffffn).toString(16));
+  var canon = format6(addr), plain = g.join(':');
+  if(L > 64) return '<div class="ad">' + esc(canon) + '</div>';
+  var cls = ['', '', '', '', 'cR', 'cI', 'cI', 'cP'];
+  return '<div class="ad">' + g.map(function(x, j){ return '<span class="' + cls[j] + '">' + x + '</span>'; }).join('<span class="c">:</span>') + '</div>' +
+         (canon !== plain ? '<div class="adc">= ' + esc(canon) + '</div>' : '');
+}
+/* EA ビット → アドレス(紫)と PSID(青) */
+function eaFlow(R, idx, psid, ea, v4txt){
+  var h = '<div class="flow">';
+  if(R.shared){
+    if(R.p) h += '<div class="stk cV"><div class="bits">' + bin(idx, R.p) + '</div><div class="ar">↓</div><div class="v">' + esc(v4txt) + '</div><small>' + esc(t('no')) + ' ' + fmt(idx) + '</small></div>';
+    else h += '<div class="stk cR"><div class="bits">–</div><div class="ar">↓</div><div class="v">' + esc(v4txt) + '</div></div>';
+    h += '<div class="stk cP"><div class="bits">' + bin(psid, R.k) + '</div><div class="ar">↓</div><div class="v">PSID ' + fmt(psid) + '</div><small>0x' + psid.toString(16) + '</small></div>';
+  } else if(R.o){
+    h += '<div class="stk cV"><div class="bits">' + bin(ea, R.o) + '</div><div class="ar">↓</div><div class="v">' + esc(v4txt) + '</div><small>' + esc(t('no')) + ' ' + fmt(idx) + '</small></div>';
+  } else h += '<div class="stk cV"><div class="bits">–</div><div class="ar">↓</div><div class="v">' + esc(v4txt) + '</div></div>';
+  return h + '</div>';
+}
+function rangeChips(R, psid){
+  var all = ranges(R, psid, R.nRanges), f = function(r){ return '<span class="cP">' + r[0] + '–' + r[1] + '</span>'; };
+  var h = all.length <= 6 ? all.map(f).join('') : all.slice(0, 3).map(f).join('') + '<span class="n">…</span>' + all.slice(-2).map(f).join('');
+  h = '<div class="rg">' + h + '<span class="n">× ' + fmt(all.length) + '</span></div>';
+  if(all.length > 6) h += '<details id="rg-d"' + (rgOpen ? ' open' : '') + '><summary>' + esc(t('all_ranges')) + '</summary><div class="rg">' + all.slice(0, 2048).map(f).join('') + (all.length > 2048 ? '<span class="n">…</span>' : '') + '</div></details>';
+  return h;
+}
+
+function renderCE(){
+  var o = $('ce-out'), inp = $('i-ce');
+  inp.classList.remove('bad');
+  $('idx-l').textContent = t('no');
+  if(R.err.length){ o.innerHTML = ''; $('x-v').textContent = '–'; $('p-v').textContent = '–'; return; }
+  var c = fromCE(R, inp.value);
+  if(c.err){
+    inp.classList.add('bad');
+    var f = t('e')[c.err]; o.innerHTML = '<div class="err">' + esc(typeof f === 'function' ? f(R) : f) + '</div>';
+  } else {
+    CUR.idx = c.idx; CUR.psid = c.psid;
+    var v4txt = R.pd ? format4(c.v4) + '/' + (R.r + R.o) : format4(c.v4);
+    var h = eaFlow(R, c.idx, c.psid, c.ea, v4txt);
+    if(R.shared){
+      h += '<div class="fx">' + ch('cA', 'A', '') + op('× ' + fmt(R.W) + ' +') + ch('cP', fmt(c.psid), '') + op('× ' + fmt(R.M) + ' +') + ch('cJ', '0–' + fmt(R.M - 1), '') + '</div>';
+      h += rangeChips(R, c.psid);
+    }
+    h += addrHtml(c.addr, c.plen);
+    o.innerHTML = h;
+  }
+  $('x-v').textContent = fmt(CUR.idx); $('p-v').textContent = R.shared ? fmt(CUR.psid) : '–';
+  var maxIdx = R.pd ? R.houses - 1 : R.addrs - 1;
+  $('x-dn').disabled = CUR.idx <= 0; $('x-up').disabled = CUR.idx >= maxIdx;
+  $('psid-knob').hidden = !R.shared;
+  $('p-dn').disabled = !R.shared || CUR.psid <= 0; $('p-up').disabled = !R.shared || CUR.psid >= R.per - 1;
+}
+function stepHouse(dIdx, dPsid){
+  var maxIdx = R.pd ? R.houses - 1 : R.addrs - 1;
+  CUR.idx = Math.max(0, Math.min(maxIdx, CUR.idx + dIdx));
+  if(R.shared) CUR.psid = Math.max(0, Math.min(R.per - 1, CUR.psid + dPsid));
+  $('i-ce').value = format6(cePrefix(R, eaOf(R, CUR.idx, CUR.psid))) + '/' + R.L;
+  PRESET = null;
+  renderCE(); renderPorts();
+}
+
+function renderBR(){
+  var o = $('br-out');
+  $('i-brA').classList.remove('bad'); $('i-brP').classList.remove('bad');
+  $('i-brP').disabled = !R.err.length && !R.shared;
+  if(R.err.length){ o.innerHTML = ''; return; }
+  var b = fromBR(R, $('i-brA').value, $('i-brP').value);
+  if(b.err){ $(b.err === 'br_port' ? 'i-brP' : 'i-brA').classList.add('bad'); o.innerHTML = '<div class="err">' + esc(t('e')[b.err]) + '</div>'; return; }
+  var h = '';
+  if(R.shared){
+    h += portBar(R, b);
+    h += '<div class="fx">' + ch('', String(b.port), '') + op('=') + ch('cA', fmt(b.A), '') + op('× ' + fmt(R.W) + ' +') + ch('cP', fmt(b.psid), '') + op('× ' + fmt(R.M) + ' +') + ch('cJ', fmt(b.j), '') + '</div>';
+    if(b.excluded) h += '<span class="badge cU">' + esc(t('row0_none')) + '</span>';
+  }
+  var v4txt = R.pd ? format4(b.v4iid) + '/' + (R.r + R.o) : format4(b.ip);
+  h += eaFlow(R, b.idx, b.psid, b.ea, v4txt).replace(/<div class="ar">↓<\/div>/g, '<div class="ar">↑</div>');
+  h += '<div class="arrow">↓</div><div class="pfx">' + esc(format6(b.pv) + '/' + R.L) + '</div>';
+  h += addrHtml(b.addr, R.L);
+  h += '<button class="go" id="br-go">' + esc(t('go')) + '</button>';
+  o.innerHTML = h;
+}
+
+function renderDMR(){
+  var o = $('dmr-out'), di = $('i-dmr'), oi = $('i-out');
+  di.classList.remove('bad'); oi.classList.remove('bad');
+  oi.disabled = !di.value.trim();
+  if(!di.value.trim()){ o.innerHTML = ''; return; }
+  var x = parse6(di.value), y = parse4(oi.value), e = t('e');
+  if(!x || x.len === null){ di.classList.add('bad'); o.innerHTML = '<div class="err">' + esc(e.pfx) + '</div>'; return; }
+  if(DMR_LENS.indexOf(x.len) < 0){ di.classList.add('bad'); o.innerHTML = '<div class="err">' + esc(e.len) + '</div>'; return; }
+  if(!y || y.len !== null){ oi.classList.add('bad'); o.innerHTML = '<div class="err">' + esc(e.out) + '</div>'; return; }
+  var a = embed6052(x.v, x.len, y.v), L = x.len, pos = L, vpos = {}, cells = '';
+  for(var i = 0; i < 32; i++){ if(pos >= 64 && pos < 72) pos = 72; vpos[Math.floor(pos / 8)] = 1; pos++; }
+  for(var n = 0; n < 16; n++){
+    var v = Number((a >> B(120 - n * 8)) & 0xffn), cls, lab;
+    if(n * 8 < L){ cls = 'cR'; lab = 'DMR'; } else if(n === 8 && L < 96){ cls = 'cU'; lab = 'u'; } else if(vpos[n]){ cls = 'cI'; lab = 'IPv4'; } else { cls = ''; lab = '0'; }
+    cells += '<div class="' + cls + '">' + hexd(v, 8) + '<small>' + lab + '</small></div>';
+  }
+  o.innerHTML = '<div class="bytes">' + cells + '</div><div class="ad">' + esc(format6(a)) + '</div>';
+}
+
+/* ---------------------------------------------------------------- 操作 */
+var KN = {'k-up': 'kup', 'k-dn': 'kdn', 'a-up': 'aup', 'a-dn': 'adn', 'o-up': 'oup', 'o-dn': 'odn'};
+document.addEventListener('click', function(ev){
+  var el = ev.target.closest('button, td.can');
+  if(!el) return;
+  if(el.dataset.p){ loadPreset(el.dataset.p); return; }
+  if(el.dataset.ga !== undefined){
+    var x4 = parse4(S.v4);
+    if(!R.err.length && x4){ S.a = +el.dataset.ga; S.o = R.p + (+el.dataset.gk); ruleChanged(); }
+    return;
+  }
+  if(KN[el.id]){ var v = variant(KN[el.id]); if(v){ S = v.st; ruleChanged(); } return; }
+  switch(el.id){
+    case 'b-lang': LANG = LANG === 'ja' ? 'en' : 'ja'; store('mapcalc.lang', LANG); render(); break;
+    case 'x-up': stepHouse(1, 0); break;
+    case 'x-dn': stepHouse(-1, 0); break;
+    case 'p-up': stepHouse(0, 1); break;
+    case 'p-dn': stepHouse(0, -1); break;
+    case 'br-go':
+      var b = fromBR(R, $('i-brA').value, $('i-brP').value);
+      if(!b.err){ $('i-ce').value = format6(b.pv) + '/' + R.L; PRESET = null; renderCE(); renderPorts(); $('c-ce').scrollIntoView({behavior: 'smooth'}); }
+      break;
+  }
+});
+document.addEventListener('toggle', function(ev){
+  if(ev.target.id === 'grid-d') gridOpen = ev.target.open;
+  if(ev.target.id === 'xe-d') xeOpen = ev.target.open;
+  if(ev.target.id === 'rg-d') rgOpen = ev.target.open;
+}, true);
+/* ルールの欄: 共有比(k)を保って EA ビット長を合わせる(IOS XE の share-ratio と同じ考え方) */
+function onRuleText(){
+  var before = mkRule(S), keepK = !before.err.length && before.shared ? before.k : null;
+  S.v6 = $('i-v6').value; S.v4 = $('i-v4').value;
+  var x4 = parse4(S.v4);
+  if(keepK !== null && x4 && x4.len !== null) S.o = (32 - x4.len) + keepK;
+  ruleChanged();
+}
+/* 教材へ: 読み物は localStorage の ccnp-lang で言語を決める(同じ配信元)。いまの言語で開く */
+document.querySelectorAll('a[data-read]').forEach(function(a){ a.addEventListener('click', function(){ store('ccnp-lang', LANG); }); });
+$('i-v6').addEventListener('input', onRuleText);
+$('i-v4').addEventListener('input', onRuleText);
+$('i-ce').addEventListener('input', function(){ PRESET = null; renderCE(); renderPorts(); });
+$('i-brA').addEventListener('input', renderBR);
+$('i-brP').addEventListener('input', renderBR);
+$('i-dmr').addEventListener('input', renderDMR);
+$('i-out').addEventListener('input', renderDMR);
+
+function selftest(){
+  var ok = 0, ng = 0, log = [];
+  function eq(name, got, want){ if(String(got) === String(want)){ ok++; log.push('ok  ' + name); } else { ng++; log.push('NG  ' + name + '  got=' + got + '  want=' + want); } }
+  function rr(r){ return r[0] + '-' + r[1]; }
+  var Rx, c, b, rg;
+  // RFC 7597 付録 A 例 1(BMR)と例 2・3(BR)
+  Rx = mkRule({v6: '2001:db8::/40', v4: '192.0.2.0/24', o: 16, a: 6});
+  eq('rfc1 k', Rx.k, 8); eq('rfc1 m', Rx.m, 2); eq('rfc1 ports', Rx.ports, 252); eq('rfc1 ranges', Rx.nRanges, 63);
+  c = fromCE(Rx, '2001:db8:0012:3400::/56');
+  eq('rfc1 v4', format4(c.v4), '192.0.2.18'); eq('rfc1 psid', c.psid, 0x34);
+  rg = ranges(Rx, c.psid, 1e6);
+  eq('rfc1 r0', rr(rg[0]), '1232-1235'); eq('rfc1 r1', rr(rg[1]), '2256-2259'); eq('rfc1 r-2', rr(rg[rg.length - 2]), '63696-63699'); eq('rfc1 r-1', rr(rg[rg.length - 1]), '64720-64723');
+  eq('rfc1 addr', format6(c.addr), '2001:db8:12:3400:0:c000:212:34');
+  b = fromBR(Rx, '192.0.2.18', '1232');
+  eq('rfc2 psid', b.psid, 0x34); eq('rfc2 addr', format6(b.addr), '2001:db8:12:3400:0:c000:212:34');
+  // 例 4(EA 0・共有なし)
+  Rx = mkRule({v6: '2001:db8:0012:3400::/56', v4: '192.0.2.18/32', o: 0, a: 6});
+  eq('rfc4 full', Rx.full, true); c = fromCE(Rx, '2001:db8:0012:3400::/56');
+  eq('rfc4 v4', format4(c.v4), '192.0.2.18'); eq('rfc4 addr', format6(c.addr), '2001:db8:12:3400:0:c000:212:0');
+  // 付録 B.2 例 1・2
+  Rx = mkRule({v6: '2001:db8::/40', v4: '192.0.2.0/24', o: 16, a: 6});
+  rg = ranges(Rx, 0, 1e6); eq('b2-1 n', rg.length, 63); eq('b2-1 r0', rr(rg[0]), '1024-1027'); eq('b2-1 r1', rr(rg[1]), '2048-2051'); eq('b2-1 r-2', rr(rg[61]), '63488-63491'); eq('b2-1 r-1', rr(rg[62]), '64512-64515');
+  Rx = mkRule({v6: '2001:db8::/40', v4: '192.0.2.0/24', o: 14, a: 0});
+  rg = ranges(Rx, 0, 1e6); eq('b2-2 k', Rx.k, 6); eq('b2-2 n', rg.length, 1); eq('b2-2 r0', rr(rg[0]), '0-1023');
+  // RFC 7597 §5.1: 1 軒のポート = 2^(16-k) - 2^m(a > 0)
+  for(var a = 1; a <= 10; a++) for(var k = 1; k + a <= 16; k++){ var Ry = mkRule({v6: '2001:db8::/40', v4: '192.0.2.0/24', o: 8 + k, a: a}); if(Ry.ports !== P2(16 - k) - P2(Ry.m)){ ng++; log.push('NG  formula a=' + a + ' k=' + k); } }
+  ok++; log.push('ok  formula 2^(16-k)-2^m');
+  // XRT-19(MAP-T・共有比 16): 2.1 節の行きと戻り・3 本のパケット・表示
+  Rx = mkRule({v6: '2001:db8:100::/56', v4: '198.51.100.32/28', o: 8, a: 6});
+  eq('x19 ports', Rx.ports, 4032); eq('x19 L', Rx.L, 64);
+  [['2000', '2001:db8:100:1f:0:c633:6421:f', 1, 15, 16], ['5000', '2001:db8:100:1e:0:c633:6421:e', 4, 14, 8], ['1088', '2001:db8:100:11:0:c633:6421:1', 1, 1, 0]].forEach(function(v){
+    b = fromBR(Rx, '198.51.100.33', v[0]);
+    eq('x19 ' + v[0] + ' addr', format6(b.addr), v[1]); eq('x19 ' + v[0] + ' A', b.A, v[2]); eq('x19 ' + v[0] + ' psid', b.psid, v[3]); eq('x19 ' + v[0] + ' j', b.j, v[4]);
+  });
+  c = fromCE(Rx, '2001:db8:100:1f::/64');
+  rg = ranges(Rx, c.psid, 1e6); eq('x19 r0', rr(rg[0]), '1984-2047'); eq('x19 r1', rr(rg[1]), '3008-3071'); eq('x19 r-1', rr(rg[62]), '65472-65535');
+  var xs = xeShow(Rx); eq('x19 show', [xs.share, xs.contig, xs.start, xs.sb, xs.cb, xs.ob].join(' '), '16 64 1024 4 6 6');
+  eq('x19 dmr', format6(embed6052(parse6('2001:db8:46::/64').v, 64, parse4('10.0.101.2').v)), '2001:db8:46:0:a:65:200:0');
+  // XRT-19 で共有比 1
+  Rx = mkRule({v6: '2001:db8:100::/56', v4: '198.51.100.32/28', o: 4, a: 6});
+  eq('x19r1 full', Rx.full, true); eq('x19r1 L', Rx.L, 60);
+  b = fromBR(Rx, '198.51.100.33', '2000'); eq('x19r1 addr', format6(b.addr), '2001:db8:100:10:0:c633:6421:0');
+  xs = xeShow(Rx); eq('x19r1 show', [xs.share, xs.contig, xs.start, xs.sb, xs.cb, xs.ob].join(' '), '1 1024 1024 0 10 6');
+  // XRT-20(MAP-E・オフセット 4、共有比 256)
+  Rx = mkRule({v6: '2001:db8:4000::/40', v4: '198.51.100.0/24', o: 16, a: 4});
+  eq('x20 ports', Rx.ports, 240); eq('x20 ranges', Rx.nRanges, 15);
+  c = fromCE(Rx, '2001:db8:40c8:1200::/56');
+  eq('x20 v4', format4(c.v4), '198.51.100.200'); eq('x20 psid', c.psid, 18); eq('x20 addr', format6(c.addr), '2001:db8:40c8:1200:0:c633:64c8:12');
+  rg = ranges(Rx, 18, 1e6); eq('x20 r0', rr(rg[0]), '4384-4399'); eq('x20 r1', rr(rg[1]), '8480-8495'); eq('x20 r-1', rr(rg[14]), '61728-61743');
+  rg = ranges(Rx, 19, 1e6); eq('x20 h2 r0', rr(rg[0]), '4400-4415'); eq('x20 h2 r-1', rr(rg[14]), '61744-61759');
+  xs = xeShow(Rx); eq('x20 show', [xs.share, xs.contig, xs.start, xs.sb, xs.cb, xs.ob].join(' '), '256 16 4096 8 4 4');
+  b = fromBR(Rx, '198.51.100.200', '4384'); eq('x20 br', format6(b.addr), '2001:db8:40c8:1200:0:c633:64c8:12');
+  // RFC 6052 §2.4 の表(192.0.2.33)
+  [['2001:db8::/32', '2001:db8:c000:221::'], ['2001:db8:100::/40', '2001:db8:1c0:2:21::'], ['2001:db8:122::/48', '2001:db8:122:c000:2:2100::'],
+   ['2001:db8:122:300::/56', '2001:db8:122:3c0:0:221::'], ['2001:db8:122:344::/64', '2001:db8:122:344:c0:2:2100::'], ['2001:db8:122:344::/96', '2001:db8:122:344::c000:221']].forEach(function(v){
+    var x = parse6(v[0]), got = embed6052(x.v, x.len, parse4('192.0.2.33').v);
+    eq('6052 /' + x.len, got === parse6(v[1]).v ? v[1] : format6(got), v[1]);
+  });
+  // 共有しない形(IPv4 プレフィックスを配る)
+  Rx = mkRule({v6: '2001:db8::/40', v4: '192.0.2.0/24', o: 6, a: 6});
+  eq('pd', Rx.pd, true); c = fromCE(Rx, '2001:db8:c::/46'); eq('pd v4', format4(c.v4), '192.0.2.12'); eq('pd addr', format6(c.addr), '2001:db8:c::c000:20c:0');
+  b = fromBR(Rx, '192.0.2.13', '80'); eq('pd br', format6(b.pv) + '/' + Rx.L, '2001:db8:c::/46');
+  // 誤り
+  eq('err ak', mkRule({v6: '2001:db8::/40', v4: '192.0.2.0/24', o: 20, a: 6}).err[0][0], 'ak');
+  eq('err ce_out', fromCE(mkRule({v6: '2001:db8:100::/56', v4: '198.51.100.32/28', o: 8, a: 6}), '2001:db8:200:1f::/64').err, 'ce_out');
+  eq('err br_out', fromBR(mkRule({v6: '2001:db8:100::/56', v4: '198.51.100.32/28', o: 8, a: 6}), '198.51.100.48', '2000').err, 'br_out');
+  eq('fmt6', format6(parse6('2001:0db8:0000:0000:0001:0000:0000:0001').v), '2001:db8::1:0:0:1');
+  // 画面: 例を全部、両方の言葉で描いて落ちないこと。つまみ・表・家の上下を端まで動かして落ちないこと
+  try{
+    ['ja', 'en'].forEach(function(lg){
+      LANG = lg;
+      Object.keys(PRESETS).forEach(function(p){ loadPreset(p); });
+      loadPreset('xrt19');
+      ['k-up', 'k-dn', 'o-dn', 'a-up', 'a-dn', 'o-up'].forEach(function(id){ for(var i = 0; i < 50; i++){ if($(id).disabled) break; $(id).click(); } });
+      loadPreset('xrt20'); $('p-up').click(); $('x-up').click(); $('br-go').click();
+      document.querySelectorAll('td.can').forEach(function(td, i){ if(i % 7 === 0) td.click(); });
+    });
+    loadPreset('xrt19');
+    eq('ui preview k+', $('k-pp').textContent, '2,016'); eq('ui preview k-', $('k-pm').textContent, '8,064');
+    eq('ui preview a+', $('a-pp').textContent, '4,064'); eq('ui preview a-', $('a-pm').textContent, '3,968');
+    eq('ui hero', document.querySelector('.hero').textContent, '4,032');
+    $('k-up').click(); eq('ui k-up', document.querySelector('.hero').textContent, '2,016'); eq('ui k-up ce', $('i-ce').value, '2001:db8:100:17:8000::/65');
+    ok++; log.push('ok  ui');
+  }catch(e){ ng++; log.push('NG  ui ' + e); }
+  LANG = 'ja'; loadPreset('xrt19');
+  log.push('OK ' + ok + ' NG ' + ng);
+  var pre = $('selftest'); pre.hidden = false; pre.textContent = log.join('\n');
+}
+
+loadPreset(Q.get('preset') || 'xrt19');
+if(Q.get('selftest')) selftest();
+</script>
+</body>
+</html>

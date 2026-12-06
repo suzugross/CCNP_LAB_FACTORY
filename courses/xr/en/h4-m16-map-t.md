@@ -369,6 +369,10 @@ in row 2, and so on. The same arithmetic seen from the MAP-E side is in [section
 256 homes × 240 = 61,440 = 65,536 − 4,096 (row 0), so again nothing is lent or borrowed. The ports are the numbers NAPT44 assigns to
 the connections from inside the home, so the whole home shares the 240. Sixteen times as many homes, and each gets about a seventeenth.
 
+To see how the number and the ranges of ports move when you change the sharing ratio and the offset, try the
+[MAP Calculator](/_tools/map-calc/?preset=xrt19&lang=en). Enter the values of a rule, and it lays out the divisions of this section
+in the same order, with the bits each answer comes from.
+
 #### A ping does not fit this arithmetic
 
 **An echo has no port.** A ping carries an identifier instead. RFC 7599 says that the border relay should use the identifier of an ICMP query as a

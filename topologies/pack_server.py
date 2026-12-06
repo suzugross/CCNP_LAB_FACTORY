@@ -21,6 +21,8 @@
   GET|POST /_api/route_path/<名前>         … ルーティング経路づくりの API(route_path.api: state/puzzle/eval/result/seen/reset)。
                                               進み具合は topologies/_state/route_path.json(git 除外)。
   GET  /_games/lib/<名前>.js               … ゲームの共通部品(games/_lib/*.js)
+  GET  /_tools/<名前>/                     … 計算ツール(BL-302)= tools/<名前>/index.html。一覧は tools/tools.yml(ホームの Tools)。
+                                              計算はページの中だけで、API は無い。
   ★HTML は全部 theme.inject を通して返す(BL-280 ダークモード)= 暗色の CSS と切替のボタンを差し込む。
     切替の状態は Cookie(ポートを区別しない)なので、ワークスペース(lab_console.py)と共有される。
   GET  /_learn?id=<問題 ID>                … 学習モードのワークスペース(lab_console.py の /lab?learn=…)へ転送。
@@ -214,6 +216,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self._file(os.path.join(self.repo, "games", "route-path", "index.html"), "text/html; charset=utf-8")
         if u.path.startswith("/_api/route_path/"):
             return self._stp("GET", u, route_path, "/_api/route_path/")
+        if u.path.startswith("/_tools/"):
+            m = re.match(r"^/_tools/([a-z0-9-]{1,40})(/?)$", u.path)
+            if not m or not os.path.isfile(os.path.join(self.repo, "tools", m.group(1), "index.html")):
+                return self._json(404, "not found")
+            if not m.group(2):
+                self.send_response(302)
+                self.send_header("Location", f"/_tools/{m.group(1)}/" + (f"?{u.query}" if u.query else ""))
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+            return self._file(os.path.join(self.repo, "tools", m.group(1), "index.html"), "text/html; charset=utf-8")
         if u.path.startswith("/_games/lib/"):
             name = u.path[len("/_games/lib/"):]
             if not re.match(r"^[a-z0-9_-]{1,40}\.js$", name):
