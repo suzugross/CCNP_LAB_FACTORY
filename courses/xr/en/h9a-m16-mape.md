@@ -54,6 +54,8 @@ The provider gives every home the same rule. On this board:
 | PSID offset | 4 bits |
 | Border relay | 2001:db8:ff::1 |
 
+The length /40 follows from three things the provider decided: 256 shared addresses, 256 homes per address, and a /56 for each home. How they lead to it is at the start of [Sharing addresses, section 2.2](h4-m16-map-t.html#s2-2).
+
 What makes the rule yours is the prefix delegated to your home, 2001:db8:40c8:1200::/56. The 16 bits after the rule's /40 are the
 **EA bits**: the end of the IPv4 address, then the **PSID** (port set identifier).
 

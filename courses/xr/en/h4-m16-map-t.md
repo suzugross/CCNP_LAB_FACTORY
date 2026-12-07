@@ -162,7 +162,53 @@ one. There is no table to fall out of step with, since there is no table.
 
 ### 2.2 The arithmetic
 
-This section works through, by hand, the calculation the border relay made in the return figure of section 2.1. It needs only division,
+Before following the border relay's arithmetic, look at the rule from the side that writes it. Its values follow from three things the provider decides.
+
+#### The side that writes the rule: what the provider decides
+
+The provider decides three things.
+
+- **How many addresses are shared.** These are the public addresses on hand; on this board, the 16 of 198.51.100.32/28.
+- **How many homes split one address (the share ratio).** On this board, 16. A home's ports are one address's ports divided by this number (leaving out row 0 at the front; see step 1 and "Ports per home" at the end of this section).
+- **How long an IPv6 prefix each home gets.** This sets how many LANs a home can have. An IPv6 LAN takes one /64, so a /64 means one LAN and a /56 means 256. On this board it is a /64.
+
+The first two lay the homes out in a grid: the shared addresses down the side, the shares of one address across the top. One cell is one home.
+
+| | 0 | 1 | 2 | … | 14 | 15 |
+|---|---|---|---|---|---|---|
+| .32 (0) | 00 | 01 | 02 | … | 0e | 0f |
+| .33 (1) | 10 | 11 | 12 | … | 1e | **1f** |
+| .34 (2) | 20 | 21 | 22 | … | 2e | 2f |
+| … | … | … | … | … | … | … |
+| .47 (15) | f0 | f1 | f2 | … | fe | ff |
+
+The two digits in a cell are the home's number: the address's number and the share's number, one hexadecimal digit each (10 to 15 are a
+to f). The home of section 2.1 is at .33, share 15, so it is **1f**. Step 1 calls the share's number the PSID, and step 2 calls the two digits the EA bits.
+
+The third gives the length of the rule's IPv6 prefix. A home's prefix is the rule's prefix with the home's number written after it. The
+number is two hexadecimal digits (8 bits), so the rule is a /64 less 8 bits: a /56. The rule's /56 is the whole grid, and a home's /64 is one cell.
+A /56 holds exactly 256 /64s, as many as there are cells.
+
+Here are the decisions and what follows from them, next to the MAP-E board (XRT-20).
+
+| | This board (XRT-19) | MAP-E in XRT-20 |
+|---|---|---|
+| Decided: shared addresses | 16 (/28) | 256 (/24) |
+| Decided: homes per address | 16 | 256 |
+| Decided: each home gets | /64 (one LAN) | /56 (256 LANs) |
+| Follows: homes it can serve | 16 × 16 = 256 | 256 × 256 = 65,536 |
+| Follows: the home's number (EA bits) | 2 hex digits = 8 bits | 4 hex digits = 16 bits |
+| Follows: the rule's IPv6 | 64 − 8 = /56 | 56 − 16 = /40 |
+| Follows: ports per home | (65,536 − 1,024) ÷ 16 = 4,032 | (65,536 − 4,096) ÷ 256 = 240 |
+
+Of the three, only the first two pull against each other. With the same number of addresses, the only way to serve more homes is more homes
+per address, and each home's ports shrink to match. The third only moves the length of the rule and touches neither. The one thing in short supply was always IPv4.
+
+The Design card of the [MAP Calculator](/_tools/map-calc/?preset=xrt19&lang=en) lets you move these three and watch the rule's length, the homes it can serve, and the ports per home follow.
+
+#### The border relay's arithmetic
+
+From here, this section works through, by hand, the calculation the border relay made in the return figure of section 2.1. It needs only division,
 multiplication, and reading numbers in hexadecimal. Binary stays out of it until the end, where the numbers are tied to the bit counts in
 the configuration and the display.
 
@@ -721,7 +767,7 @@ address (203.0.113.1). The CE of XRT-20 (Catalyst 8000V) showed `Contiguous-port
 home 1 was 4384 (PSID 18). The length of the EA bits and its four cases are in RFC 7597 section 5.2, and prefixes longer than /64 in section 6.
 Sources: RFC 7597 (MAP-E; the algorithm, the interface identifier and the examples in appendices A and B), RFC 7599 (MAP-T; translation,
 DMR, ICMP, CE and BR behavior), RFC 6333 (DS-Lite; sections 4.2, 5.3, 5.7, 6.3, 6.5, 6.6, 8.4, 11 and appendices B.1.2 and B.2.2), RFC 7598 (DHCPv6
-options for MAP), RFC 6052 (embedded addresses), RFC 7915 and RFC 6145 (stateless translation), RFC 4443 (ICMPv6, code 5). Cisco IOS XE 17.x IP Addressing: NAT Configuration Guide, "Mapping of Address and Port Using Translation"
+options for MAP), RFC 6052 (embedded addresses), RFC 7915 and RFC 6145 (stateless translation), RFC 4443 (ICMPv6, code 5), RFC 4291 (section 2.5.1; interface identifiers are 64 bits, so one LAN is a /64). Cisco IOS XE 17.x IP Addressing: NAT Configuration Guide, "Mapping of Address and Port Using Translation"
 (BR and CE, DMR before BMR, FMR not supported) and "Mapping of Address and Port Using Encapsulation" (MAP-E CE); ASR 9000 CGv6
 Configuration Guide 26.x; data sheets of XRv 9000 and XRd. All read in November 2026.
 v6プラス: Yamaha, "v6プラス対応機能" (technical documents of the RT series, $Date 2026/11/17). transix: Internet Multifeed,

@@ -10,6 +10,10 @@
   ★文字は最小限にし、理由は色をそろえた式と図で見せる(2026-12-06 ユーザ指示「文字はできるだけ少なく。UI で語って」)。
     色の約束: 段(A)= 橙・自分の区画(PSID)= 青・区画の幅(j)= 緑・アドレスの番号= 紫・段 0 = 灰・IPv4 = 青緑。
     −/+ の下の小さな数は、押したときの 1 軒のポート。
+  家のマス目(2026-12-07): 行 = 共有アドレス・列 = PSID・1 マス = 1 軒・マスの中 = EA ビット。ルールの IPv6 プレフィックスがマス目全体、
+    選んだマスのプレフィックスを桁ごとに塗る。マスを押すとその家を選ぶ。パケットの宛先の家に赤い点。
+  設計(2026-12-07・BL-303): 家に配る長さ・共有するアドレス・共有比・オフセットのつまみ。家の長さを保ち、ルールの長さが後からついてくる
+    (/64 − EA = /56)。ルールのカードはルールの長さを保つ(/56 + EA = /64)。つまみで動いた値の札を一度光らせる。
   教材へのリンク(📖)は読み物 M16 の MAP-T・MAP-E の 2.2 節。押すと、いまの言語を ccnp-lang に書いて同じ言語で開く。
 
   URL 引数: ?preset=xrt19|xrt19r1|xrt20|rfc(初期値)・?lang=ja|en・?selftest=1(計算の試験。結果はページ末の pre 要素 #selftest)
@@ -72,6 +76,11 @@ input:disabled{opacity:.4}
 .kn .kc b{min-width:2.3rem;text-align:center;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
 .kn .kp{display:flex;justify-content:space-between;font-size:.68rem;min-height:1rem;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
 .kn .kp .up{color:var(--ok)} .kn .kp .dn{color:var(--ng)} .kn .kp .eq{color:var(--sub)}
+.knobs.k4{grid-template-columns:repeat(4,auto)}
+@media (max-width:30rem){ .knobs.k4{grid-template-columns:repeat(2,auto)} }
+/* 設計のカード: つまみで動いた値の札を一度光らせる */
+@keyframes chg{0%{box-shadow:0 0 0 3px #f59a1b}100%{box-shadow:0 0 0 0 rgba(245,154,27,0)}}
+.chg{animation:chg 1.4s ease-out}
 
 /* 色の約束 */
 .cA{background:#ffe1b8;color:#4a2a00}
@@ -138,6 +147,26 @@ input:disabled{opacity:.4}
 .bytes div{text-align:center;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:.8rem;padding:.1rem 0;border-radius:3px}
 .bytes small{display:block;font-size:.58rem;opacity:.7}
 
+/* 家のマス目: 行 = 共有アドレス(紫)・列 = PSID(青)・1 マス = 1 軒(黄)・パケットの宛先 = 赤い点 */
+.cX{background:#f6f7f9;color:#8a9099}
+.hgw{overflow-x:auto;margin:.45rem 0 .25rem}
+table.hg{border-collapse:separate;border-spacing:1px;font-size:.66rem;font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace}
+table.hg.wide{width:100%;max-width:30rem}
+table.hg td.hc{min-width:2rem}
+table.hg.wide td.hc{min-width:0}
+table.hg th{font-weight:700;padding:.05rem .15rem;line-height:1.15;border-radius:3px;white-space:nowrap;text-align:center}
+table.hg th small{display:block;font-size:.85em;font-weight:400;opacity:.75}
+table.hg th.cn{background:none;color:var(--sub);font-weight:400;font-size:.56rem;text-align:left;padding:0}
+table.hg th.gp,table.hg td.gp{background:none;color:var(--sub);font-weight:400}
+table.hg th.on{outline:2px solid #15171a;outline-offset:-2px}
+table.hg td.hc{background:#eef0f3;color:#8a9099;text-align:center;padding:.22rem 0;border-radius:3px;cursor:pointer;position:relative}
+table.hg td.rs{background:#ebe3ff;color:#331b6b}
+table.hg td.cs{background:#dce9ff;color:#0b2a5c}
+table.hg td.sel{background:#ffd24d;color:#15171a;font-weight:800;outline:2px solid #15171a;outline-offset:-2px}
+table.hg td.pk::after{content:"";position:absolute;top:2px;right:2px;width:.34rem;height:.34rem;border-radius:50%;background:#c62828}
+.pkl{display:flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--sub);font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace;margin:0 0 .3rem}
+.pkl i{display:inline-block;width:.45rem;height:.45rem;border-radius:50%;background:#c62828}
+
 details{margin:.6rem 0 0}
 details summary{cursor:pointer;font-size:.82rem;color:var(--pri)}
 .gridwrap{overflow-x:auto;margin:.4rem 0 0}
@@ -160,7 +189,19 @@ pre.cfg{background:#f6f7f9;border:1px solid var(--line);border-radius:8px;paddin
   <div class="presets" id="presets"></div>
   <nav class="reads"><a data-read href="/_read/xr/h4-m16-map-t.html#s2-2">📖 M16 MAP-T 2.2</a><a data-read href="/_read/xr/h9a-m16-mape.html#s2-2">📖 M16 MAP-E 2.2</a></nav>
 
+  <section class="card" id="c-design">
+    <h2 data-t="h_design"></h2>
+    <div class="knobs k4">
+      <div class="kn"><div class="kl" data-t="d_L"></div><div class="kc"><button id="dL-dn" aria-label="−">−</button><b id="dL-v"></b><button id="dL-up" aria-label="+">+</button></div><div class="kp"><span id="dL-pm"></span><span id="dL-pp"></span></div></div>
+      <div class="kn"><div class="kl" data-t="d_A"></div><div class="kc"><button id="dA-dn" aria-label="−">−</button><b id="dA-v"></b><button id="dA-up" aria-label="+">+</button></div><div class="kp"><span id="dA-pm"></span><span id="dA-pp"></span></div></div>
+      <div class="kn"><div class="kl" data-t="k"></div><div class="kc"><button id="dK-dn" aria-label="−">−</button><b id="dK-v"></b><button id="dK-up" aria-label="+">+</button></div><div class="kp"><span id="dK-pm"></span><span id="dK-pp"></span></div></div>
+      <div class="kn"><div class="kl" data-t="a"></div><div class="kc"><button id="dO-dn" aria-label="−">−</button><b id="dO-v"></b><button id="dO-up" aria-label="+">+</button></div><div class="kp"><span id="dO-pm"></span><span id="dO-pp"></span></div></div>
+    </div>
+    <div id="design-out"></div>
+  </section>
+
   <section class="card" id="c-rule">
+    <h2 data-t="h_rule"></h2>
     <div class="fields">
       <label>IPv6<input id="i-v6" spellcheck="false" autocomplete="off"></label>
       <label>IPv4<input id="i-v4" spellcheck="false" autocomplete="off" inputmode="decimal"></label>
@@ -173,6 +214,11 @@ pre.cfg{background:#f6f7f9;border:1px solid var(--line);border-radius:8px;paddin
     <div class="err" id="rule-err"></div>
     <div class="warn" id="rule-warn"></div>
     <div id="rule-out"></div>
+  </section>
+
+  <section class="card" id="c-grid">
+    <h2 data-t="h_grid"></h2>
+    <div id="grid-out"></div>
   </section>
 
   <section class="card" id="c-ports">
@@ -358,7 +404,8 @@ ja: {
   other: 'English', portal: '← ポータル', title: 'MAP 計算機',
   presets: {xrt19: 'XRT-19 MAP-T', xrt19r1: 'XRT-19 共有比 1', xrt20: 'XRT-20 MAP-E', rfc: 'RFC 7597'},
   k: '共有比', a: 'オフセット', o: 'EA ビット',
-  h_ports: '1 軒のポート',
+  h_ports: '1 軒のポート', h_grid: '家のマス目', own: '家が使う',
+  h_design: '設計', h_rule: 'ルール', d_L: '家に配る', d_A: 'アドレス',
   row0: '段 0', ratio: '共有比', rows: '段', width: '幅', all: '全部', noshare: '共有なし',
   addr: 'アドレス', homes: '家', home: '家', rule: 'ルール', no: '番号', excl: '配らない',
   h_ce: '家 → アドレスとポート', h_br: 'パケット → 家', f_brA: '宛先', f_brP: 'ポート', f_out: '外の IPv4',
@@ -375,7 +422,8 @@ en: {
   other: '日本語', portal: '← Portal', title: 'MAP Calculator',
   presets: {xrt19: 'XRT-19 MAP-T', xrt19r1: 'XRT-19 ratio 1', xrt20: 'XRT-20 MAP-E', rfc: 'RFC 7597'},
   k: 'Ratio', a: 'Offset', o: 'EA bits',
-  h_ports: 'Ports per home',
+  h_ports: 'Ports per home', h_grid: 'Homes grid', own: 'home\'s own',
+  h_design: 'Design', h_rule: 'Rule', d_L: 'Each home', d_A: 'Addresses',
   row0: 'row 0', ratio: 'ratio', rows: 'rows', width: 'width', all: 'All', noshare: 'no sharing',
   addr: 'addresses', homes: 'homes', home: 'home', rule: 'rule', no: 'No.', excl: 'unused',
   h_ce: 'Home → address and ports', h_br: 'Packet → home', f_brA: 'Destination', f_brP: 'Port', f_out: 'Outside IPv4',
@@ -408,11 +456,14 @@ var PRESETS = {
   rfc:     {v6: '2001:db8::/40', v4: '192.0.2.0/24', o: 16, a: 6, dmr: '', ce: '2001:db8:12:3400::/56', brA: '192.0.2.18', brP: '1232', out: ''}
 };
 var S = {}, R = null, CUR = {idx: 0, psid: 0}, PRESET = null, gridOpen = false, xeOpen = false, rgOpen = false;
+var BASE = {v6: 0n, v4: 0}, DPREV = null;   // 設計のつまみが使う欄の元の値・前回の設計の値(光らせる札を決める)
+function setBase(){ var x6 = parse6(S.v6), x4 = parse4(S.v4); if(x6) BASE.v6 = x6.v; if(x4) BASE.v4 = x4.v; }
 
 function loadPreset(name){
   var p = PRESETS[name] || PRESETS.xrt19;
   PRESET = PRESETS[name] ? name : 'xrt19';
   S = {v6: p.v6, v4: p.v4, o: p.o, a: p.a};
+  setBase(); DPREV = null;
   $('i-v6').value = p.v6; $('i-v4').value = p.v4; $('i-ce').value = p.ce;
   $('i-brA').value = p.brA; $('i-brP').value = p.brP; $('i-dmr').value = p.dmr; $('i-out').value = p.out;
   R = mkRule(S);
@@ -454,7 +505,7 @@ function render(){
   Object.keys(PRESETS).forEach(function(k){ ph += '<button data-p="' + k + '"' + (PRESET === k ? ' class="on"' : '') + '>' + esc(t('presets')[k]) + '</button>'; });
   $('presets').innerHTML = ph;
   R = mkRule(S);
-  renderRule(); renderPorts(); renderCE(); renderBR(); renderDMR();
+  renderDesign(); renderRule(); renderPorts(); renderCE(); renderBR(); renderDMR(); renderGrid();
 }
 
 function renderRule(){
@@ -483,12 +534,144 @@ function renderRule(){
   });
   var o = $('rule-out');
   if(!ok){ o.innerHTML = ''; return; }
+  o.innerHTML = eq([ch('cR', '/' + R.n, t('rule')), op('+'), eaChip(R, ''), op('='), ch('cH', '/' + R.L, t('home'))]);
+}
+/* EA ビットの札: アドレスの番号のビット(紫)と PSID のビット(青) */
+function eaChip(R, cls){
   var ea = R.shared ? '<span class="ea">' + (R.p ? '<span class="cV">' + R.p + '</span>' : '') + '<span class="cP">' + R.k + '</span></span>'
                     : (R.o ? '<span class="ea"><span class="cV">' + R.o + '</span></span>' : '<span class="ea"><span class="cR">0</span></span>');
-  var h = eq([ch('cR', '/' + R.n, t('rule')), op('+'), '<span class="ch" style="padding:0">' + ea + '<small>EA</small></span>', op('='), ch('cH', '/' + R.L, t('home'))]);
-  if(R.pd) h += eq([ch('cH', fmt(R.houses), t('homes')), op('×'), ch('cV', 'IPv4 /' + (R.r + R.o), '')]);
-  else h += eq([ch('cV', fmt(R.addrs), t('addr')), op('×'), ch('cP', fmt(R.per), t('ratio')), op('='), ch('cH', fmt(R.houses), t('homes'))]);
+  return '<span class="ch' + cls + '" style="padding:0">' + ea + '<small>EA</small></span>';
+}
+
+/* 設計: プロバイダーが決める 3 つ(家に配る長さ・共有するアドレス・共有比)とオフセットを動かす。
+   ルールのカードのつまみはルールの長さを保つ(機器の向き: /56 + EA = /64)が、こちらは家の長さを保ち、
+   ルールの長さが後からついてくる(設計の向き: /64 − EA = /56)。欄の元の値(BASE)を長さで切って使うので、
+   短くして削れたビットは、長く戻すと戻る。IPv4 プレフィックスを配る形(EA < アドレスのビット)では長さとオフセットだけ */
+function dRule(n, r, o, a){
+  if(n < 0 || r < 0 || r > 32) return null;
+  var v6 = n ? (BASE.v6 >> B(128 - n)) << B(128 - n) : 0n, v4 = r ? Math.floor(BASE.v4 / P2(32 - r)) * P2(32 - r) : 0;
+  var st = {v6: format6(v6) + '/' + n, v4: format4(v4) + '/' + r, o: o, a: a}, R2 = mkRule(st);
+  return R2.err.length ? null : {st: st, R: R2};
+}
+function dVariant(kind){
+  if(R.err.length) return null;
+  var d = kind.slice(-2) === 'up' ? 1 : -1, w = kind[0], kk = R.shared ? R.k : 0, r = R.r;
+  if(w === 'L') return dRule(R.n + d, R.r, R.o, S.a);
+  if(w === 'O') return dRule(R.n, R.r, R.o, S.a + d);
+  if(R.pd) return null;
+  if(w === 'A') r -= d; else kk += d;
+  if(kk < 0) return null;
+  var o = (32 - r) + kk;
+  return dRule(R.L - o, r, o, S.a);
+}
+function renderDesign(){
+  var o = $('design-out'), ok = !R.err.length;
+  $('dL-v').textContent = ok ? '/' + R.L : '–';
+  $('dA-v').textContent = ok ? fmt(R.addrs) : '–';
+  $('dK-v').textContent = ok ? (R.shared ? fmt(R.per) : '1') : '–';
+  $('dO-v').textContent = S.a;
+  var cur = ok ? portsOf(R) : 0;
+  ['L', 'A', 'K', 'O'].forEach(function(w){
+    [['dn', 'pm', 'pm'], ['up', 'pp', 'pp']].forEach(function(y){
+      var v = ok ? dVariant(w + y[0]) : null, el = $('d' + w + '-' + y[1]);
+      $('d' + w + '-' + y[0]).disabled = !v;
+      if(!v){ el.textContent = ''; el.className = ''; return; }
+      var n = portsOf(v.R);
+      el.textContent = v.R.shared ? fmt(n) : t('all');
+      el.className = n > cur ? 'up' : n < cur ? 'dn' : 'eq';
+      el.title = t(y[2]);
+    });
+  });
+  if(!ok){ o.innerHTML = ''; DPREV = null; return; }
+  var now = {n: R.n, o: R.o, h: R.houses, pt: portsOf(R)}, pv = DPREV;
+  function f(k){ return pv && pv[k] !== now[k] ? ' chg' : ''; }
+  DPREV = now;
+  var h = eq([ch('cH', '/' + R.L, t('home')), op('−'), eaChip(R, f('o')), op('='), ch('cR' + f('n'), '/' + R.n, t('rule'))]);
+  h += R.pd ? eq([ch('cH' + f('h'), fmt(R.houses), t('homes')), op('×'), ch('cV', 'IPv4 /' + (R.r + R.o), '')])
+            : eq([ch('cV', fmt(R.addrs), t('addr')), op('×'), ch('cP', fmt(R.per), t('ratio')), op('='), ch('cH' + f('h'), fmt(R.houses), t('homes'))]);
+  h += eq([ch(f('pt'), R.shared ? fmt(R.ports) : t('all'), t('h_ports'))]);
   o.innerHTML = h;
+}
+
+/* 家のマス目。行 = 共有アドレス(紫)、列 = PSID(青)、1 マス = 1 軒。ルールの IPv6 プレフィックスがマス目全体で、
+   マスの座標(行と列のビットを並べたもの)が EA ビット = 家のプレフィックスの /n の後ろ。
+   マスの中の 16 進は、ルールの長さ・行・列のビットがどれも 4 の倍数のときだけ書く(桁が家のプレフィックスの桁と一致する) */
+function pickIdx(n, keep){
+  var out = [];
+  if(n <= 16){ for(var i = 0; i < n; i++) out.push(i); return out; }
+  var s = {};
+  [0, 1, 2, n - 2, n - 1].concat(keep).forEach(function(x){ if(x >= 0 && x < n) s[x] = 1; });
+  var list = Object.keys(s).map(Number).sort(function(x, y){ return x - y; });
+  list.forEach(function(x, j){ if(j && x !== list[j - 1] + 1) out.push(-1); out.push(x); });
+  return out;
+}
+function rowLabel(R, i){
+  var v = ceV4(R, i), s = R.r >= 24 ? '.' + (v % 256) : format4(v);
+  return R.pd ? s + '/' + (R.r + R.o) : s;
+}
+/* 選んだマスの家のプレフィックス。桁ごとにルール(灰)・番号(紫)・PSID(青)・家が使う(薄)に塗る */
+function gridPrefix(R, idx, psid, aligned){
+  var ib = R.shared ? R.p : R.o, pv = cePrefix(R, eaOf(R, idx, psid)), L = R.L;
+  var home = ch('cH', format6(pv) + '/' + L, t('home'));
+  if(!aligned){
+    var box = '<span class="ch" style="padding:0"><span class="ea">' + (ib ? '<span class="cV">' + bin(idx, ib) + '</span>' : '') +
+              (R.k ? '<span class="cP">' + bin(psid, R.k) + '</span>' : '') + '</span><small>EA</small></span>';
+    return eq([ch('cR', format6(R.v6) + '/' + R.n, t('rule')), op('+'), box, op('='), home]);
+  }
+  var nd = Math.ceil(L / 16) * 4, sub = {cR: t('rule') + ' /' + R.n, cV: t('no'), cP: 'PSID', cX: t('own')};
+  var parts = [], run = '', rc = null;
+  for(var d = 0; d < nd; d++){
+    var bit = d * 4, c = bit < R.n ? 'cR' : bit < R.n + ib ? 'cV' : bit < L ? 'cP' : 'cX';
+    if(c !== rc){
+      if(run) parts.push(ch(rc, run, sub[rc]));
+      run = ''; rc = c;
+      if(d && d % 4 === 0) parts.push(op(':'));
+    } else if(d % 4 === 0) run += ':';
+    run += Number((pv >> B(124 - bit)) & 0xfn).toString(16);
+  }
+  if(run) parts.push(ch(rc, run, sub[rc]));
+  parts.push(op((nd < 32 ? '::' : '') + '/' + L), op('='), home);
+  return eq(parts);
+}
+function renderGrid(){
+  var o = $('grid-out');
+  if(R.err.length){ o.innerHTML = ''; return; }
+  var ib = R.shared ? R.p : R.o, nR = P2(ib), nC = R.shared ? R.per : 1;
+  var aligned = R.n % 4 === 0 && ib % 4 === 0 && R.k % 4 === 0;
+  var sel = {i: Math.min(CUR.idx, nR - 1), p: R.shared ? Math.min(CUR.psid, nC - 1) : 0};
+  var b = fromBR(R, $('i-brA').value, $('i-brP').value), pk = (!b.err && !b.excluded) ? {i: b.idx, p: b.psid} : null;
+  var h = eq([ch('cR', format6(R.v6) + '/' + R.n, t('rule')), op('=')].concat(R.pd
+        ? [ch('cH', fmt(R.houses), t('homes')), op('×'), ch('cV', 'IPv4 /' + (R.r + R.o), '')]
+        : [ch('cV', fmt(R.addrs), t('addr')), op('×'), ch('cP', fmt(R.per), t('ratio')), op('='), ch('cH', fmt(R.houses), t('homes'))]));
+  if(!R.o){ o.innerHTML = h; return; }
+  var rows = pickIdx(nR, [sel.i - 1, sel.i, sel.i + 1].concat(pk ? [pk.i] : [])),
+      cols = pickIdx(nC, [sel.p - 1, sel.p, sel.p + 1].concat(pk ? [pk.p] : []));
+  var tb = '<tr><th class="cn">' + (R.shared ? 'PSID →<br>' : '') + 'IPv4 ↓</th>';
+  cols.forEach(function(c){
+    if(c < 0) tb += '<th class="gp">…</th>';
+    else if(!R.shared) tb += '<th></th>';
+    else tb += '<th class="cP' + (c === sel.p ? ' on' : '') + '">' + c + (aligned ? '<small>' + hexd(c, R.k) + '</small>' : '') + '</th>';
+  });
+  tb += '</tr>';
+  rows.forEach(function(r){
+    if(r < 0){ tb += '<tr><th class="gp">⋮</th>' + cols.map(function(){ return '<td class="gp"></td>'; }).join('') + '</tr>'; return; }
+    tb += '<tr><th class="cV' + (r === sel.i ? ' on' : '') + '">' + esc(rowLabel(R, r)) + (aligned ? '<small>' + hexd(r, ib) + '</small>' : '') + '</th>';
+    cols.forEach(function(c){
+      if(c < 0){ tb += '<td class="gp"></td>'; return; }
+      var cl = 'hc' + (r === sel.i && c === sel.p ? ' sel' : r === sel.i ? ' rs' : (R.shared && c === sel.p) ? ' cs' : '') + (pk && r === pk.i && c === pk.p ? ' pk' : '');
+      tb += '<td class="' + cl + '" data-hx="' + r + '" data-hp="' + c + '">' + (aligned ? hexd(eaOf(R, r, c), R.o) : '') + '</td>';
+    });
+    tb += '</tr>';
+  });
+  h += '<div class="hgw"><table class="hg' + (cols.length >= 8 ? ' wide' : '') + '">' + tb + '</table></div>';
+  if(pk) h += '<div class="pkl"><i></i>' + esc($('i-brA').value.trim()) + (R.shared ? ' : ' + esc($('i-brP').value.trim()) : '') + '</div>';
+  o.innerHTML = h + gridPrefix(R, sel.i, sel.p, aligned);
+}
+function selectHouse(idx, psid){
+  CUR.idx = idx; CUR.psid = R.shared ? psid : 0;
+  $('i-ce').value = format6(cePrefix(R, eaOf(R, CUR.idx, CUR.psid))) + '/' + R.L;
+  PRESET = null;
+  renderCE(); renderPorts(); renderGrid();
 }
 
 function portBar(R, b){
@@ -636,7 +819,7 @@ function stepHouse(dIdx, dPsid){
   if(R.shared) CUR.psid = Math.max(0, Math.min(R.per - 1, CUR.psid + dPsid));
   $('i-ce').value = format6(cePrefix(R, eaOf(R, CUR.idx, CUR.psid))) + '/' + R.L;
   PRESET = null;
-  renderCE(); renderPorts();
+  renderCE(); renderPorts(); renderGrid();
 }
 
 function renderBR(){
@@ -681,16 +864,19 @@ function renderDMR(){
 
 /* ---------------------------------------------------------------- 操作 */
 var KN = {'k-up': 'kup', 'k-dn': 'kdn', 'a-up': 'aup', 'a-dn': 'adn', 'o-up': 'oup', 'o-dn': 'odn'};
+var DK = {'dL-up': 'Lup', 'dL-dn': 'Ldn', 'dA-up': 'Aup', 'dA-dn': 'Adn', 'dK-up': 'Kup', 'dK-dn': 'Kdn', 'dO-up': 'Oup', 'dO-dn': 'Odn'};
 document.addEventListener('click', function(ev){
-  var el = ev.target.closest('button, td.can');
+  var el = ev.target.closest('button, td.can, td.hc');
   if(!el) return;
   if(el.dataset.p){ loadPreset(el.dataset.p); return; }
+  if(el.dataset.hx !== undefined){ if(!R.err.length) selectHouse(+el.dataset.hx, +el.dataset.hp); return; }
   if(el.dataset.ga !== undefined){
     var x4 = parse4(S.v4);
     if(!R.err.length && x4){ S.a = +el.dataset.ga; S.o = R.p + (+el.dataset.gk); ruleChanged(); }
     return;
   }
   if(KN[el.id]){ var v = variant(KN[el.id]); if(v){ S = v.st; ruleChanged(); } return; }
+  if(DK[el.id]){ var dv = dVariant(DK[el.id]); if(dv){ S = dv.st; $('i-v6').value = S.v6; $('i-v4').value = S.v4; ruleChanged(); } return; }
   switch(el.id){
     case 'b-lang': LANG = LANG === 'ja' ? 'en' : 'ja'; store('mapcalc.lang', LANG); render(); break;
     case 'x-up': stepHouse(1, 0); break;
@@ -699,7 +885,7 @@ document.addEventListener('click', function(ev){
     case 'p-dn': stepHouse(0, -1); break;
     case 'br-go':
       var b = fromBR(R, $('i-brA').value, $('i-brP').value);
-      if(!b.err){ $('i-ce').value = format6(b.pv) + '/' + R.L; PRESET = null; renderCE(); renderPorts(); $('c-ce').scrollIntoView({behavior: 'smooth'}); }
+      if(!b.err){ $('i-ce').value = format6(b.pv) + '/' + R.L; PRESET = null; renderCE(); renderPorts(); renderGrid(); $('c-ce').scrollIntoView({behavior: 'smooth'}); }
       break;
   }
 });
@@ -712,6 +898,7 @@ document.addEventListener('toggle', function(ev){
 function onRuleText(){
   var before = mkRule(S), keepK = !before.err.length && before.shared ? before.k : null;
   S.v6 = $('i-v6').value; S.v4 = $('i-v4').value;
+  setBase();
   var x4 = parse4(S.v4);
   if(keepK !== null && x4 && x4.len !== null) S.o = (32 - x4.len) + keepK;
   ruleChanged();
@@ -720,9 +907,9 @@ function onRuleText(){
 document.querySelectorAll('a[data-read]').forEach(function(a){ a.addEventListener('click', function(){ store('ccnp-lang', LANG); }); });
 $('i-v6').addEventListener('input', onRuleText);
 $('i-v4').addEventListener('input', onRuleText);
-$('i-ce').addEventListener('input', function(){ PRESET = null; renderCE(); renderPorts(); });
-$('i-brA').addEventListener('input', renderBR);
-$('i-brP').addEventListener('input', renderBR);
+$('i-ce').addEventListener('input', function(){ PRESET = null; renderCE(); renderPorts(); renderGrid(); });
+$('i-brA').addEventListener('input', function(){ renderBR(); renderGrid(); });
+$('i-brP').addEventListener('input', function(){ renderBR(); renderGrid(); });
 $('i-dmr').addEventListener('input', renderDMR);
 $('i-out').addEventListener('input', renderDMR);
 
@@ -799,7 +986,7 @@ function selftest(){
       LANG = lg;
       Object.keys(PRESETS).forEach(function(p){ loadPreset(p); });
       loadPreset('xrt19');
-      ['k-up', 'k-dn', 'o-dn', 'a-up', 'a-dn', 'o-up'].forEach(function(id){ for(var i = 0; i < 50; i++){ if($(id).disabled) break; $(id).click(); } });
+      ['k-up', 'k-dn', 'o-dn', 'a-up', 'a-dn', 'o-up', 'dL-up', 'dL-dn', 'dA-up', 'dA-dn', 'dK-up', 'dK-dn', 'dO-up', 'dO-dn'].forEach(function(id){ for(var i = 0; i < 50; i++){ if($(id).disabled) break; $(id).click(); } });
       loadPreset('xrt20'); $('p-up').click(); $('x-up').click(); $('br-go').click();
       document.querySelectorAll('td.can').forEach(function(td, i){ if(i % 7 === 0) td.click(); });
     });
@@ -808,6 +995,41 @@ function selftest(){
     eq('ui preview a+', $('a-pp').textContent, '4,064'); eq('ui preview a-', $('a-pm').textContent, '3,968');
     eq('ui hero', document.querySelector('.hero').textContent, '4,032');
     $('k-up').click(); eq('ui k-up', document.querySelector('.hero').textContent, '2,016'); eq('ui k-up ce', $('i-ce').value, '2001:db8:100:17:8000::/65');
+    // 家のマス目: XRT-19 は 16 × 16 = 256 マス。選んだ家と、パケット(.33 のポート 2000)の行き先はどちらもマス 1f
+    function chipText(sel){ var el = document.querySelector('#grid-out .eq:last-child ' + sel); return el ? el.firstChild.nodeValue : ''; }
+    loadPreset('xrt19');
+    eq('grid x19 cells', document.querySelectorAll('td.hc').length, 256);
+    eq('grid x19 sel', document.querySelector('td.hc.sel').textContent, '1f');
+    eq('grid x19 pkt', document.querySelector('td.hc.pk').textContent, '1f');
+    eq('grid x19 pfx', [chipText('.cR'), chipText('.cV'), chipText('.cP'), chipText('.cH')].join(' '), '2001:0db8:0100:00 1 f 2001:db8:100:1f::/64');
+    document.querySelector('td.hc[data-hx="2"][data-hp="3"]').click();
+    eq('grid x19 click', $('i-ce').value + ' ' + $('x-v').textContent + ' ' + $('p-v').textContent, '2001:db8:100:23::/64 2 3');
+    // XRT-20: 256 × 256 は端と選んだ所の近くだけを描く。選んだマスは c812、/56 の残りの 2 桁は家が使う
+    loadPreset('xrt20');
+    eq('grid x20 sel', document.querySelector('td.hc.sel').textContent, 'c812');
+    eq('grid x20 pkt', document.querySelector('td.hc.pk').textContent, 'c812');
+    eq('grid x20 pfx', [chipText('.cR'), chipText('.cV'), chipText('.cP'), chipText('.cX')].join(' '), '2001:0db8:40 c8 12 00');
+    // 共有比 1: 列は 1 本、マスは 16、座標は番号だけ(/60)
+    loadPreset('xrt19r1');
+    eq('grid r1 cells', document.querySelectorAll('td.hc').length, 16);
+    eq('grid r1 sel', document.querySelector('td.hc.sel').textContent, '1');
+    // 設計: 家の長さを保ったまま、つまみでルールの長さが動く
+    loadPreset('xrt20');
+    eq('design x20', [$('dL-v').textContent, $('dA-v').textContent, $('dK-v').textContent, $('dO-v').textContent].join(' '), '/56 256 256 4');
+    $('dK-dn').click();
+    eq('design x20 k-', [S.v6, R.L, R.ports, $('i-ce').value.split('/')[1]].join(' '), '2001:db8:4000::/41 56 480 56');
+    eq('design x20 k- flash', document.querySelectorAll('#design-out .chg').length, 4);   // ルールの長さ・EA・家の数・ポート
+    loadPreset('xrt19');
+    eq('design x19 preview', $('dK-pp').textContent + ' ' + $('dA-pp').textContent + ' ' + $('dL-pp').textContent, '2,016 4,032 4,032');
+    $('dA-up').click();
+    eq('design x19 a+', [S.v4, S.v6, R.houses, R.ports, $('i-v4').value].join(' '), '198.51.100.32/27 2001:db8:100::/55 512 4032 198.51.100.32/27');
+    $('dA-dn').click();
+    eq('design x19 a- back', [S.v4, S.v6].join(' '), '198.51.100.32/28 2001:db8:100::/56');
+    for(var i = 0; i < 20; i++) $('dL-dn').click();
+    for(i = 0; i < 20; i++) $('dL-up').click();
+    eq('design x19 L round trip', [S.v6, R.L].join(' '), '2001:db8:100::/56 64');
+    $('dL-dn').click();
+    eq('design x19 L-', [S.v6, R.L].join(' '), '2001:db8:100::/55 63');
     ok++; log.push('ok  ui');
   }catch(e){ ng++; log.push('NG  ui ' + e); }
   LANG = 'ja'; loadPreset('xrt19');
