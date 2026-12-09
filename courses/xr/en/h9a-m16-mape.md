@@ -232,6 +232,27 @@ tcp  198.51.100.200:4384   192.168.1.10:53242    203.0.113.1:80        203.0.113
 tcp  198.51.100.200:4385   192.168.1.10:52874    203.0.113.1:80        203.0.113.1:80
 ```
 
+#### How a real home router differs
+
+On this board, everything is written into CE1's configuration by hand. In a real home, the user writes none of it: the home router receives the
+values from the network, or calculates them from what it receives.
+
+| CE1's configuration | In a real home |
+|---|---|
+| The WAN's IPv6 address and the delegated /56 | Received from the access network automatically (DHCPv6 prefix delegation or RA) |
+| The rule (`basic-mapping-rule`) and `border-relay-address` | Received in DHCPv6 options (RFC 7598). With v6プラス, the router fetches it from a rule server |
+| Its own IPv4 address (198.51.100.200 in the pool), `port-set-id 18`, and the MAP address | Not handed out at all. The router applies the rule to the prefix it received and calculates them (the arithmetic of sections 2.1 and 2.2) |
+
+This board is a lab for learning by configuring the CE, and it has neither a DHCPv6 server nor a rule server. In exchange, what a CE needs in
+order to work shows up one configuration line at a time.
+
+That the third row is never handed out is the design of MAP itself ([Sharing addresses, section 1.3](h4-m16-map-t.html#s1-3)). The provider
+already hands every home an IPv6 prefix, so writing the home's number into it does away with a separate way to hand out IPv4 and with a ledger
+of who got what. The rule is the same for every home, so it can be handed out from one place. The only thing that differs from home to home is the prefix it received.
+
+The rule is applied to the prefix received directly from the access network. Yamaha's document says that a router receiving a /60 by DHCPv6-PD
+from behind a home gateway cannot have the rule applied.
+
 ### 3.2 Packets that grow by 40 bytes
 
 Wrapping adds an IPv6 header of 40 bytes. On this board, downloads from SRV to H1 go through at full size, and uploads from H1 to SRV
@@ -294,9 +315,10 @@ Ubuntu 24.04 as H1, CE2 and SRV. The connection of section 2.3 was captured with
 being measured; the MSS does not change the path. The ports chosen by NAT44 are those of one run. CE2 is a Linux customer edge (an ip6tnl
 tunnel and NAPT44 with the ports 4400 to 4415) standing in for the neighbor.
 BR1 plays the border relay with `nat64 settings map-e br`. IOS XE documents MAP-E only for the customer edge, and on a test board this
-border relay did not check the source port of a wrapped packet, which RFC 7597 section 8.1 requires. It stands here only for the provider's side.
-Sources: RFC 7597 (MAP-E; sections 5, 6 and 8.1), Cisco IP Addressing Configuration Guide, Cisco IOS XE 17.x, "Mapping of Address and Port
+border relay did not check the source port of a wrapped packet, which RFC 7597 section 8.1 requires. It stands here only for the provider's side. The IOS XE command reference has
+`nat64 provisioning mode jp01`, which fetches the rule from a server for Japan; it was not tried on this board.
+Sources: RFC 7597 (MAP-E; sections 5, 6 and 8.1), RFC 7598 (DHCPv6 options for MAP), Cisco IP Addressing Configuration Guide, Cisco IOS XE 17.x, "Mapping of Address and Port
 Using Encapsulation" (restrictions, port parameters, the configuration example), Yamaha "v6プラス対応機能" (technical documents of the RT
-series, $Date 2026/11/17: the rule is fetched from a server, the tunnel MTU 1460, the port limits, reaching a home server from the WAN).
-Read in December 2026.
+series, $Date 2026/11/17: the rule is fetched from a server, the tunnel MTU 1460, the port limits, reaching a home server from the WAN, a /60 behind a home gateway),
+Cisco Catalyst SD-WAN Qualified Command Reference, "NAT Commands" (`nat64 provisioning mode jp01`). Read in December 2026.
 :::
