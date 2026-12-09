@@ -7,6 +7,8 @@
 ## M16 — MAP-E
 
 ### 課題 M16E-1
+<p class="tolab"><a href="/_learn?id=XRT-20&amp;step=m16e1">ワークスペースで開く</a> — 読み物: <a href="h9a-m16-mape.html#s2-1">2.1 ルールがアドレスを自分のものにする</a> · <a href="h9a-m16-mape.html#s2-2">2.2 自分のポート</a></p>
+
 
 家 1 の MAP-E の値を求め、CE1 にその MAP アドレスで届くようにしてください。
 
@@ -14,6 +16,8 @@
 - 家 1 の共有 IPv4 アドレス、PSID、ポートを控えておいてください。次の課題で使います。
 
 ### 課題 M16E-2
+<p class="tolab"><a href="/_learn?id=XRT-20&amp;step=m16e2">ワークスペースで開く</a> — 読み物: <a href="h9a-m16-mape.html#s2-2">2.2 自分のポート</a> · <a href="h9a-m16-mape.html#s3-1">3.1 家のルータ</a></p>
+
 
 CE1 を MAP-E のカスタマー エッジにして、家 1 の PC が IPv4 の宛先に届くようにしてください。
 
@@ -22,6 +26,8 @@ CE1 を MAP-E のカスタマー エッジにして、家 1 の PC が IPv4 の�
 - 家 2 は引き続き動作する必要があります。
 
 ### 課題 M16E-3
+<p class="tolab"><a href="/_learn?id=XRT-20&amp;step=m16e3">ワークスペースで開く</a> — 読み物: <a href="h9a-m16-mape.html#s3-2">3.2 40 バイト大きくなるパケット</a></p>
+
 
 SRV から H1 への IPv4 のダウンロードは通りますが、大きいアップロードが通りません。H1 は、`http://203.0.113.1/upload` へ、IPv4 で 1 MiB の
 ファイルを最後までアップロードできる必要があります。H1 と SRV は変更しないでください。

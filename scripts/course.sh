@@ -82,7 +82,7 @@ def task_links(problem, lang, text):
             parts.append(f"{WORD[lang][1]} " + " · ".join(refs))
         return m.group(0) + '\n<p class="tolab">' + " — ".join(parts) + "</p>\n"
 
-    return re.sub(r"(?m)^### (?:Task|課題) ((?:[A-Z]\d+|[A-Z])-\d+)\b.*$", rep, text)
+    return re.sub(r"(?m)^### (?:Task|課題) ((?:[A-Z]\d+[A-Z]?|[A-Z])-\d+)\b.*$", rep, text)
 
 
 for lang, head in spec["intro"].items():
@@ -104,7 +104,7 @@ for lang, head in spec["intro"].items():
             def pick(sec):
                 out = []
                 for chunk in re.split(r"(?m)^(?=### )", sec):
-                    m = re.match(r"### (?:Task|課題) ((?:[A-Z]\d+|[A-Z])-\d+)\b", chunk)
+                    m = re.match(r"### (?:Task|課題) ((?:[A-Z]\d+[A-Z]?|[A-Z])-\d+)\b", chunk)
                     if m and m.group(1) not in keep:
                         continue
                     if m:

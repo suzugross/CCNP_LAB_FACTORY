@@ -916,14 +916,15 @@ def _learn_reset_nodes(app):
 
 
 # 課題の番号= 英大文字 1 字＋単元の番号＋課題の番号(XR の M2-1・Junos の J0-1・BL-275)か、単元の番号の無い「S-1」(BL-261)
-_TASK_HEAD = re.compile(r"^### (?:Task|課題) ((?:[A-Z]\d+|[A-Z])-\d+)\b.*$", re.M)
+_TASK_HEAD = re.compile(r"^### (?:Task|課題) ((?:[A-Z]\d+[A-Z]?|[A-Z])-\d+)\b.*$", re.M)
 _UNIT_HEAD = re.compile(r"^## (([A-Z])(\d+)\b.*)$", re.M)
 _ANY_HEAD = re.compile(r"^## (.+)$", re.M)
 
 
 def _task_sid(tid, by_title):
     """課題の見出しの番号 → learn.yml の課題 ID。「M2-1」は規約どおり m2t1(Junos の「J0-1」は j0t1)。単元の番号を持たない課題
-    (「S-1」など・BL-261)は learn.yml の title.en の頭(「S-1  …」)で引く。"""
+    (「S-1」など・BL-261)と、単元の番号の後ろに文字が付く追補の課題(「M16E-1」・XRT-20)は、learn.yml の title.en の頭
+    (「S-1  …」「M16E-1  …」)で引く。"""
     m = re.match(r"([A-Z])(\d+)-(\d+)$", tid)
     return f"{m.group(1).lower()}{m.group(2)}t{m.group(3)}" if m else by_title.get(tid, "")
 
