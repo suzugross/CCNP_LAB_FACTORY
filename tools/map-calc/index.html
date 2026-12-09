@@ -15,8 +15,13 @@
   設計(2026-12-07・BL-303): 家に配る長さ・共有するアドレス・共有比・オフセットのつまみ。家の長さを保ち、ルールの長さが後からついてくる
     (/64 − EA = /56)。ルールのカードはルールの長さを保つ(/56 + EA = /64)。つまみで動いた値の札を一度光らせる。
   教材へのリンク(📖)は読み物 M16 の MAP-T・MAP-E の 2.2 節。押すと、いまの言語を ccnp-lang に書いて同じ言語で開く。
+  練習(2026-12-09・BL-304): 上の「計算 / 練習」で切り替える(#practice)。ルールを毎回変えて 1 問ずつ 4 択で出し、答え合わせで
+    2 本の棒(① 家の IPv6 プレフィックス = ルール|番号|PSID、② ポート = A|PSID|j)を見せる。種類は 設計(EA の長さ・ルールの長さ・
+    1 軒のポート・つまみを 1 つ回す)・家から(IPv4・PSID・MAP アドレス・最初のポートの範囲)・パケットから(PSID・家)。
+    誤りの札はよくある取り違えから作り、間違えた種類は 2 問あとに数を変えてもう一度出す。区切り= 16 進の桁で切れる/ビットで切れる。
 
   URL 引数: ?preset=xrt19|xrt19r1|xrt20|rfc(初期値)・?lang=ja|en・?selftest=1(計算の試験。結果はページ末の pre 要素 #selftest)
+            練習: ?mode=practice(か #practice)・&seed=<数>・&plvl=hex|bit・&pkind=<種類>&ppick=<0〜3>(画面を撮るとき用)
   試験: python3 topologies/tool_selftest.py map-calc
 
   計算の決まり(出典):
@@ -180,12 +185,44 @@ table.grid td.can{cursor:pointer}
 .h4{background:#ffc75e;color:#3d2a00}.h5{background:#ffb03b;color:#3d2400}.h6{background:#f59a1b;color:#2e1a00}
 pre.cfg{background:#f6f7f9;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;font-size:.78rem;overflow-x:auto;margin:.35rem 0}
 .src{font-size:.72rem;color:var(--sub);text-align:center;margin:.8rem 0 0}
+
+/* 計算 / 練習 の切替 */
+.modes{display:flex;gap:0;margin:0 0 .7rem}
+.modes button{border:1px solid var(--line);background:#fff;padding:.25rem 1rem;font-size:.88rem}
+.modes button:first-child{border-radius:8px 0 0 8px}
+.modes button:last-child{border-radius:0 8px 8px 0;border-left:0}
+.modes button.on{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
+/* 練習(BL-304): 絞り込み・問い・4 つの札・答え合わせ(2 本の棒) */
+.pfl{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:0 0 .6rem;font-size:.8rem}
+.pfl button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:.1rem .6rem}
+.pfl button.on{border-color:var(--pri);color:var(--pri);font-weight:600}
+.pfl .sp{flex:1}
+.pfl .sc{color:var(--sub);font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace;white-space:nowrap}
+.pq{font-weight:700;margin:.6rem 0 .45rem}
+.chs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
+.chs.long{grid-template-columns:1fr}
+.chs button{position:relative;border:1px solid var(--line);background:#fff;border-radius:8px;padding:.5rem 1.1rem;min-height:2.6rem;
+  font-family:Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:.92rem;font-weight:600;overflow-wrap:anywhere}
+.chs button .kb{position:absolute;left:.35rem;top:.2rem;font-size:.62rem;font-weight:400;color:var(--sub)}
+@media (hover:none){ .chs button .kb{display:none} }
+.chs button:disabled{cursor:default;color:var(--ink)}
+.chs.done button{opacity:.45}
+.chs button.ok{opacity:1;background:#d6f0d2;border-color:var(--ok);color:#16401a}
+.chs button.ng{opacity:1;background:#ffd9d6;border-color:var(--ng);color:#5c1410}
+.pv{display:flex;align-items:center;gap:.7rem;margin:.6rem 0 .1rem}
+.pv .mk{font-size:1.5rem;font-weight:800;line-height:1}
+.pv .mk.ok{color:var(--ok)} .pv .mk.ng{color:var(--ng)}
+.pv .nx{border:1px solid var(--pri);background:var(--pri);color:#fff;border-radius:8px;padding:.3rem 1rem;font-weight:600}
+.bn{font-size:.72rem;color:var(--sub);font-weight:700;margin:.7rem 0 .1rem;border-top:1px solid var(--line);padding-top:.4rem}
+.tg{outline:2px solid var(--ink);outline-offset:1px}
 [hidden]{display:none !important}
 </style>
 </head>
 <body>
 <header class="bar"><a class="home" href="/" id="b-home"></a><span class="ttl" id="ttl"></span><button id="b-lang"></button></header>
 <main>
+  <nav class="modes"><button data-mode="calc" data-t="m_calc"></button><button data-mode="prac" data-t="m_prac"></button></nav>
+  <div id="calc">
   <div class="presets" id="presets"></div>
   <nav class="reads"><a data-read href="/_read/xr/h4-m16-map-t.html#s2-2">📖 M16 MAP-T 2.2</a><a data-read href="/_read/xr/h9a-m16-mape.html#s2-2">📖 M16 MAP-E 2.2</a></nav>
 
@@ -253,6 +290,12 @@ pre.cfg{background:#f6f7f9;border:1px solid var(--line);border-radius:8px;paddin
     </div>
     <div id="dmr-out"></div>
   </section>
+  </div>
+
+  <div id="prac" hidden>
+    <div class="pfl" id="p-fl"></div>
+    <section class="card" id="c-prac"><div id="prac-out"></div></section>
+  </div>
 
   <div class="src">RFC 7597 · RFC 7599 · RFC 6052</div>
 </main>
@@ -411,6 +454,12 @@ ja: {
   h_ce: '家 → アドレスとポート', h_br: 'パケット → 家', f_brA: '宛先', f_brP: 'ポート', f_out: '外の IPv4',
   row0_none: '段 0: 誰のものでもない', go: '↑ この家', grid: 'a × 共有比', all_ranges: '全部',
   pm: '− を押すと', pp: '+ を押すと',
+  m_calc: '計算', m_prac: '練習', next: '次へ', bar1: '家の IPv6 プレフィックス', bar2: 'ポート番号',
+  cats: {all: '全部', design: '設計', ce: '家から', br: 'パケットから'}, lvls: {hex: '桁で切れる', bit: 'ビットで切れる'},
+  q: {v4: 'この家の IPv4 アドレスは？', psid: 'この家の PSID は？(10 進)', mapaddr: 'この家の MAP アドレスは？',
+      first: 'この家が使う、最初のポートの範囲は？', brpsid: 'このポートは、どの PSID の家のもの？(10 進)',
+      brhome: 'このパケットが届く家のプレフィックスは？', ealen: 'EA ビットの長さは？', rulelen: 'ルールの IPv6 プレフィックスの長さは？',
+      ports: '1 軒のポートの数は？', knob: '1 つ変えると、? はいくつ？'},
   e: {v6: 'IPv6 プレフィックスの形', v4: 'IPv4 プレフィックスの形', o: 'EA は 0〜48', a: 'オフセットは 0〜16',
       no: function(n, o){ return '/' + n + ' + EA ' + o + ' > 128'; }, ak: function(a, k){ return a + ' + ' + k + ' > 16'; },
       ce_parse: '形が違う', ce_short: function(R){ return '/' + R.L + ' 以上'; }, ce_out: 'ルールの外',
@@ -429,6 +478,12 @@ en: {
   h_ce: 'Home → address and ports', h_br: 'Packet → home', f_brA: 'Destination', f_brP: 'Port', f_out: 'Outside IPv4',
   row0_none: 'row 0: nobody\'s', go: '↑ This home', grid: 'a × ratio', all_ranges: 'All',
   pm: 'after −', pp: 'after +',
+  m_calc: 'Calculator', m_prac: 'Practice', next: 'Next', bar1: 'Home\'s IPv6 prefix', bar2: 'Port number',
+  cats: {all: 'All', design: 'Design', ce: 'From the home', br: 'From a packet'}, lvls: {hex: 'Hex digits', bit: 'Any bits'},
+  q: {v4: 'This home\'s IPv4 address?', psid: 'This home\'s PSID? (decimal)', mapaddr: 'This home\'s MAP address?',
+      first: 'This home\'s first port range?', brpsid: 'Which PSID owns this port? (decimal)',
+      brhome: 'Which home prefix does this packet go to?', ealen: 'EA-bits length?', rulelen: 'Rule IPv6 prefix length?',
+      ports: 'Ports per home?', knob: 'One thing changes. What is the "?" now?'},
   e: {v6: 'IPv6 prefix format', v4: 'IPv4 prefix format', o: 'EA is 0–48', a: 'Offset is 0–16',
       no: function(n, o){ return '/' + n + ' + EA ' + o + ' > 128'; }, ak: function(a, k){ return a + ' + ' + k + ' > 16'; },
       ce_parse: 'Check the format', ce_short: function(R){ return '/' + R.L + ' or longer'; }, ce_out: 'Outside the rule',
@@ -506,6 +561,9 @@ function render(){
   $('presets').innerHTML = ph;
   R = mkRule(S);
   renderDesign(); renderRule(); renderPorts(); renderCE(); renderBR(); renderDMR(); renderGrid();
+  document.querySelectorAll('[data-mode]').forEach(function(b){ b.classList.toggle('on', b.dataset.mode === MODE); });
+  $('calc').hidden = MODE !== 'calc'; $('prac').hidden = MODE !== 'prac';
+  if(MODE === 'prac') renderPrac();
 }
 
 function renderRule(){
@@ -767,13 +825,13 @@ function addrHtml(addr, L){
   return '<div class="ad">' + g.map(function(x, j){ return '<span class="' + cls[j] + '">' + x + '</span>'; }).join('<span class="c">:</span>') + '</div>' +
          (canon !== plain ? '<div class="adc">= ' + esc(canon) + '</div>' : '');
 }
-/* EA ビット → アドレス(紫)と PSID(青) */
-function eaFlow(R, idx, psid, ea, v4txt){
+/* EA ビット → アドレス(紫)と PSID(青)。tg = 'v4' か 'psid' で、その箱を枠で囲む(練習の答え合わせ) */
+function eaFlow(R, idx, psid, ea, v4txt, tg){
   var h = '<div class="flow">';
   if(R.shared){
-    if(R.p) h += '<div class="stk cV"><div class="bits">' + bin(idx, R.p) + '</div><div class="ar">↓</div><div class="v">' + esc(v4txt) + '</div><small>' + esc(t('no')) + ' ' + fmt(idx) + '</small></div>';
+    if(R.p) h += '<div class="stk cV' + (tg === 'v4' ? ' tg' : '') + '"><div class="bits">' + bin(idx, R.p) + '</div><div class="ar">↓</div><div class="v">' + esc(v4txt) + '</div><small>' + esc(t('no')) + ' ' + fmt(idx) + '</small></div>';
     else h += '<div class="stk cR"><div class="bits">–</div><div class="ar">↓</div><div class="v">' + esc(v4txt) + '</div></div>';
-    h += '<div class="stk cP"><div class="bits">' + bin(psid, R.k) + '</div><div class="ar">↓</div><div class="v">PSID ' + fmt(psid) + '</div><small>0x' + psid.toString(16) + '</small></div>';
+    h += '<div class="stk cP' + (tg === 'psid' ? ' tg' : '') + '"><div class="bits">' + bin(psid, R.k) + '</div><div class="ar">↓</div><div class="v">PSID ' + fmt(psid) + '</div><small>0x' + psid.toString(16) + '</small></div>';
   } else if(R.o){
     h += '<div class="stk cV"><div class="bits">' + bin(ea, R.o) + '</div><div class="ar">↓</div><div class="v">' + esc(v4txt) + '</div><small>' + esc(t('no')) + ' ' + fmt(idx) + '</small></div>';
   } else h += '<div class="stk cV"><div class="bits">–</div><div class="ar">↓</div><div class="v">' + esc(v4txt) + '</div></div>';
@@ -862,6 +920,259 @@ function renderDMR(){
   o.innerHTML = '<div class="bytes">' + cells + '</div><div class="ad">' + esc(format6(a)) + '</div>';
 }
 
+/* ============================================================ 練習(BL-304) */
+/* ルールを毎回変えて 1 問ずつ出し、答え合わせで 2 本の棒を見せる。PSID は両方の棒に出てくる。
+     ① 家の IPv6 プレフィックス = ルール | アドレスの番号 | PSID      ② ポート番号 = A | PSID | j
+   答えは上の計算(mkRule・cePrefix・mapAddr…)で出し、試験は別の道(fromCE・fromBR・RFC 7597 §5.1 の式)で確かめる。
+   誤りの選択肢は、よくある取り違えから作る(番号と PSID の取り違え・16 進を 10 進と読む・段 0 を忘れる・
+   IPv4 プレフィックスの長さを末尾のビットの数と取り違える・PSID を左に寄せる・家でなくルールのプレフィックスを使う…)。
+   間違えた種類は、2 問あとに数を変えてもう一度出す。
+   区切り: hex = ルールの長さ・番号・PSID のビットがどれも 4 の倍数(16 進の桁で読める)、bit = そうでないもの。
+   値は文書用のアドレス(2001:db8::/32・192.0.2.0/24・198.51.100.0/24・203.0.113.0/24)の中で作る */
+var PK = {design: ['ealen', 'rulelen', 'ports', 'knob'], ce: ['v4', 'psid', 'mapaddr', 'first'], br: ['brpsid', 'brhome']};
+var PS = {cat: store('mapcalc.pcat') || 'all', lvl: Q.get('plvl') || store('mapcalc.plvl') || 'hex', q: null, picked: null, n: 0, ok: 0, last: null, retry: []};
+if(PS.cat !== 'all' && !PK[PS.cat]) PS.cat = 'all';
+if(PS.lvl !== 'hex' && PS.lvl !== 'bit') PS.lvl = 'hex';
+var MODE = (location.hash === '#practice' || Q.get('mode') === 'practice') ? 'prac' : 'calc';
+function mulberry(seed){
+  var s = seed >>> 0;
+  return function(){ s = (s + 0x6D2B79F5) >>> 0; var x = s; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+}
+var RND = mulberry(Q.get('seed') ? +Q.get('seed') : Math.floor(Math.random() * 4294967296));
+function ri(lo, hi){ return lo + Math.floor(RND() * (hi - lo + 1)); }
+function pick(a){ return a[Math.floor(RND() * a.length)]; }
+function shuffle(a){ for(var i = a.length - 1; i > 0; i--){ var j = Math.floor(RND() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
+
+/* 決める値: 家に配る長さ L・アドレスのビット p・共有比のビット k・オフセット a(どれも共有する形。j は 1 ビット以上) */
+function pDesign(lvl){
+  for(var g = 0; g < 500; g++){
+    var d = lvl === 'hex' ? {p: pick([4, 8]), k: pick([4, 8]), a: pick([4, 6, 6]), L: pick([48, 56, 60, 64])}
+                          : {p: ri(2, 8), k: ri(2, 8), a: ri(2, 8), L: pick([48, 52, 56, 60, 62, 64])};
+    var n = d.L - d.p - d.k;
+    if(16 - d.a - d.k < 1 || n < 32) continue;
+    if(lvl === 'bit' && n % 4 === 0 && d.p % 4 === 0 && d.k % 4 === 0) continue;
+    return d;
+  }
+}
+var V4BASE = [3221225984, 3325256704, 3405803776];   // 192.0.2.0・198.51.100.0・203.0.113.0
+function pRule(d){
+  var n = d.L - d.p - d.k, nb = n - 32, rnd = (B(ri(0, 65535)) << 16n) | B(ri(0, 65535));
+  var v6 = (0x20010db8n << 96n) | (nb ? (rnd >> B(32 - nb)) << B(128 - n) : 0n);
+  var v4 = pick(V4BASE) + ri(0, P2(8 - d.p) - 1) * P2(d.p);
+  return mkRule({v6: format6(v6) + '/' + n, v4: format4(v4) + '/' + (32 - d.p), o: d.p + d.k, a: d.a});
+}
+function pHome(R){
+  var idx = ri(0, R.addrs - 1), psid = ri(0, R.per - 1), ea = eaOf(R, idx, psid), pv = cePrefix(R, ea);
+  return {idx: idx, psid: psid, ea: ea, pv: pv, home: format6(pv) + '/' + R.L};
+}
+/* 4 つの札: 答え・必ず入れる取り違え・残りは取り違えの候補からくじ・足りなければ fill */
+function opts(ans, must, maybe, fill){
+  var out = [ans], seen = {};
+  seen[ans] = 1;
+  function add(v){ if(out.length < 4 && v !== null && v !== undefined && !seen[v]){ seen[v] = 1; out.push(v); } }
+  must.forEach(add);
+  shuffle(maybe.slice()).forEach(add);
+  for(var g = 0; out.length < 4 && g < 300; g++) add(fill());
+  return shuffle(out);
+}
+function hexDec(n){ var s = n.toString(16); return /^\d+$/.test(s) ? parseInt(s, 10) : -1; }   // 16 進の数字を 10 進と読んだ値
+var PB = {
+  v4: function(lvl){
+    var R = pRule(pDesign(lvl)), x = pHome(R);
+    function v(i){ return i >= 0 && i < R.addrs ? format4(R.v4 + i) : null; }
+    return {R: R, x: x, ans: v(x.idx), ch: opts(v(x.idx), [v(x.psid)], [v(x.ea % R.addrs), v(hexDec(x.idx)), v(x.idx + 1), v(x.idx - 1)], function(){ return v(ri(0, R.addrs - 1)); })};
+  },
+  psid: function(lvl){
+    var R = pRule(pDesign(lvl)), x = pHome(R);
+    function v(i){ return i >= 0 && i < R.per ? String(i) : null; }
+    return {R: R, x: x, ans: v(x.psid), ch: opts(v(x.psid), [v(hexDec(x.psid))], [v(x.idx), String(x.ea), v(x.ea % P2(R.k + 1)), v(x.ea % P2(R.k - 1))], function(){ return v(ri(0, R.per - 1)); })};
+  },
+  mapaddr: function(lvl){
+    var R = pRule(pDesign(lvl)), x = pHome(R), v4 = R.v4 + x.idx;
+    function a(pv, ps){ return format6(mapAddr(pv, R.L, v4, ps)); }
+    var ans = a(x.pv, x.psid);
+    return {R: R, x: x, ans: ans, ch: opts(ans, [a(x.pv, parseInt(String(x.psid), 16))],
+      [a(x.pv, x.psid << (16 - R.k)), format6(x.pv | (B(v4) << 32n) | (B(x.psid) << 16n)), a(R.v6, x.psid), a(x.pv, 0)],
+      function(){ return a(x.pv, ri(0, R.per - 1)); })};
+  },
+  first: function(lvl){
+    var R = pRule(pDesign(lvl)), x = pHome(R);
+    function rg(A, ps){ var s = A * R.W + ps * R.M; return s >= 0 && s + R.M - 1 <= 65535 ? s + '–' + (s + R.M - 1) : null; }
+    var ans = rg(1, x.psid);
+    return {R: R, x: x, ans: ans, ch: opts(ans, [rg(0, x.psid)], [x.idx < R.per ? rg(1, x.idx) : null, rg(1, x.psid + 1), rg(2, x.psid), rg(1, x.psid - 1)], function(){ return rg(1, ri(0, R.per - 1)); })};
+  },
+  brpsid: function(lvl){
+    var R = pRule(pDesign(lvl)), x = pHome(R), A = RND() < 0.15 ? 0 : ri(1, P2(R.a) - 1), j = ri(0, R.M - 1), port = A * R.W + x.psid * R.M + j;
+    function v(i){ return i >= 0 && i < R.per ? String(i) : null; }
+    var ans = A ? v(x.psid) : '#row0';
+    return {R: R, x: x, A: A, j: j, port: port, ip: R.v4 + x.idx, ans: ans,
+      ch: opts(ans, [A ? '#row0' : v(x.psid)], [v(port >> (16 - R.k)), v(port & (R.per - 1)), v(A), v(hexDec(x.psid))], function(){ return v(ri(0, R.per - 1)); })};
+  },
+  brhome: function(lvl){
+    var R = pRule(pDesign(lvl)), x = pHome(R), A = ri(1, P2(R.a) - 1), j = ri(0, R.M - 1), port = A * R.W + x.psid * R.M + j, ip = R.v4 + x.idx;
+    function h(i, ps){ return i >= 0 && i < R.addrs && ps >= 0 && ps < R.per ? format6(cePrefix(R, eaOf(R, i, ps))) + '/' + R.L : null; }
+    var ans = h(x.idx, x.psid);
+    return {R: R, x: x, A: A, j: j, port: port, ip: ip, ans: ans,
+      ch: opts(ans, [h(x.psid, x.idx)], [h(x.idx, port >> (16 - R.k)), h(x.idx, port & (R.per - 1)), h(ip % 256, x.psid), h(x.idx + 1, x.psid), h(x.idx, x.psid + 1)],
+               function(){ return h(ri(0, R.addrs - 1), ri(0, R.per - 1)); })};
+  },
+  ealen: function(lvl){
+    var d = pDesign(lvl), R = pRule(d), ans = String(d.p + d.k);
+    return {R: R, d: d, ans: ans, ch: opts(ans, [String(32 - d.p + d.k)], [String(d.p), String(d.k), String(d.p + d.k + 1), String(d.p + d.k - 1)], function(){ return String(ri(2, 24)); })};
+  },
+  rulelen: function(lvl){
+    var d = pDesign(lvl), R = pRule(d), o = d.p + d.k, ans = '/' + (d.L - o);
+    return {R: R, d: d, ans: ans, ch: opts(ans, [d.L + o <= 128 ? '/' + (d.L + o) : null],
+      ['/' + (d.L - d.p), '/' + (d.L - d.k), d.L !== 64 ? '/' + (64 - o) : null, '/' + (d.L - o + 1), '/' + (d.L - o - 1)],
+      function(){ return '/' + (d.L - o + ri(-4, 4)); })};
+  },
+  ports: function(lvl){
+    var d = pDesign(lvl), R = pRule(d), ans = fmt(R.ports);
+    return {R: R, d: d, ans: ans, ch: opts(ans, [fmt(65536 / R.per)], [fmt((65536 - 1024) / R.per), fmt(R.M), fmt(R.nRanges), fmt(R.ports * 2), fmt(R.ports / 2)],
+      function(){ return fmt((P2(ri(2, 8)) - 1) * P2(ri(1, 8))); })};
+  },
+  /* つまみを 1 つ回す(アドレス・共有比・家に配る長さ・オフセットのどれかを ±1 ビット)。聞くのはルールの長さ・家の数・1 軒のポートのどれか */
+  knob: function(lvl){
+    for(var g = 0; g < 500; g++){
+      var d = pDesign(lvl), kn = pick(['p', 'k', 'L', 'a']), s = RND() < 0.5 ? 1 : -1, d2 = {p: d.p, k: d.k, a: d.a, L: d.L};
+      d2[kn] += s;
+      if(d2.p < 1 || d2.p > 8 || d2.k < 1 || d2.a < 1 || d2.L > 64 || 16 - d2.a - d2.k < 1 || d2.L - d2.p - d2.k < 32) continue;
+      var R = pRule(d), R2 = pRule(d2), what = pick(['n', 'h', 'pt']);
+      var b = {n: R.n, h: R.houses, pt: R.ports}[what], a = {n: R2.n, h: R2.houses, pt: R2.ports}[what];
+      var f = what === 'n' ? function(v){ return v >= 1 && v <= 128 && v === Math.floor(v) ? '/' + v : null; }
+                           : function(v){ return v >= 1 && v === Math.floor(v) ? fmt(v) : null; };
+      var maybe = what === 'n' ? [f(b - 1), f(b + 1), f(b - 2), f(b + 2)] : [f(b * 2), f(b / 2), f(b * 4), f(b / 4)];
+      return {R: R, R2: R2, d: d, d2: d2, what: what, ans: f(a), ch: opts(f(a), [f(b)], maybe, function(){ return f(what === 'n' ? b + ri(-4, 4) : b * pick([0.125, 8, 16])); })};
+    }
+  }
+};
+function pNext(){
+  var ks = PS.cat === 'all' ? PK.design.concat(PK.ce, PK.br) : PK[PS.cat], kind = null;
+  for(var i = 0; i < PS.retry.length; i++){
+    if(PS.retry[i].due <= PS.n && ks.indexOf(PS.retry[i].kind) >= 0){ kind = PS.retry.splice(i, 1)[0].kind; break; }
+  }
+  if(!kind){ var c = ks.filter(function(k){ return k !== PS.last; }); kind = pick(c.length ? c : ks); }
+  PS.q = PB[kind](PS.lvl); PS.q.kind = kind; PS.q.lvl = PS.lvl;
+  PS.picked = null; PS.last = kind;
+}
+function pAnswer(i){
+  if(!PS.q || PS.picked !== null || i < 0 || i >= PS.q.ch.length) return;
+  PS.picked = i; PS.n++;
+  if(PS.q.ch[i] === PS.q.ans) PS.ok++; else PS.retry.push({kind: PS.q.kind, due: PS.n + 2});
+  renderPrac();
+}
+function setMode(m){
+  MODE = m === 'prac' ? 'prac' : 'calc';
+  try{ history.replaceState(null, '', location.pathname + location.search + (MODE === 'prac' ? '#practice' : '')); }catch(e){}
+  render();
+  window.scrollTo(0, 0);
+}
+function pBn(i){ return '<div class="bn">' + (i === 1 ? '① ' + esc(t('bar1')) : '② ' + esc(t('bar2'))) + '</div>'; }
+function pRuleChips(R){ return eq([ch('cR', format6(R.v6) + '/' + R.n, t('rule')), ch('cI', format4(R.v4) + '/' + R.r, 'IPv4'), ch('cR', R.o, 'EA'), ch('cA', R.a, t('a'))]); }
+function pAddrChip(R){ return ch('cV', format4(R.v4) + '/' + R.r, fmt(R.addrs) + ' ' + t('addr')); }
+/* 問い: 与えるもの */
+function pGiven(q){
+  var R = q.R, R2 = q.R2;
+  function kc(cls, a, b, sub){ return ch(cls, a === b ? a : a + ' → ' + b, sub); }
+  switch(q.kind){
+    case 'ealen': return eq([pAddrChip(R), ch('cP', fmt(R.per), t('ratio'))]);
+    case 'rulelen': return eq([ch('cH', '/' + R.L, t('home')), pAddrChip(R), ch('cP', fmt(R.per), t('ratio'))]);
+    case 'ports': return eq([ch('cP', fmt(R.per), t('ratio')), ch('cA', R.a, t('a'))]);
+    case 'knob':
+      var dv = {n: ['cR', '/' + R.n, t('rule')], h: ['cH', fmt(R.houses), t('homes')], pt: ['', fmt(R.ports), t('h_ports')]};
+      return eq([kc('cH', '/' + R.L, '/' + R2.L, t('home')), kc('cV', fmt(R.addrs), fmt(R2.addrs), t('addr')), kc('cP', fmt(R.per), fmt(R2.per), t('ratio')), kc('cA', String(R.a), String(R2.a), t('a'))]) +
+             eq(['n', 'h', 'pt'].map(function(k){ var v = dv[k]; return k === q.what ? ch(v[0] + ' tg', v[1] + ' → ?', v[2]) : ch(v[0], v[1], v[2]); }));
+    case 'brpsid': return pRuleChips(R) + eq([ch('', q.port, t('f_brP'))]);
+    case 'brhome': return pRuleChips(R) + eq([ch('cI', format4(q.ip), t('f_brA')), op(':'), ch('', q.port, t('f_brP'))]);
+    default: return pRuleChips(R) + eq([ch('cH', q.x.home, t('home'))]);
+  }
+}
+/* 答え合わせ(設計): 2 本の棒を長さで。mk の札を枠で囲む */
+function pLenBars(R, mk){
+  function c(cls, v, sub, key){ return ch(cls + (mk[key] ? ' tg' : ''), v, sub); }
+  var h = pBn(1) + eq([c('cR', '/' + R.n, t('rule'), 'n'), op('+'), eaChip(R, mk.o ? ' tg' : ''), op('='), c('cH', '/' + R.L, t('home'), 'L')]);
+  h += eq([c('cV', fmt(R.addrs), t('addr'), 'A'), op('×'), c('cP', fmt(R.per), t('ratio'), 'K'), op('='), c('cH', fmt(R.houses), t('homes'), 'h')]);
+  h += pBn(2) + eq([c('cA', R.a, 'A', 'a'), op('+'), c('cP', R.k, 'PSID', 'K'), op('+'), c('cJ', R.m, 'j', 'm'), op('='), ch('', '16', '')]);
+  h += eq([op('('), ch('', '65,536', ''), op('−'), c('c0', fmt(R.W), t('row0'), 'W'), op(')'), op('÷'), c('cP', fmt(R.per), t('ratio'), 'K'), op('='),
+           c('cA', fmt(R.nRanges), t('rows'), 'r'), op('×'), c('cJ', fmt(R.M), t('width'), 'M'), op('='), c('', fmt(R.ports), t('h_ports'), 'pt')]);
+  return h;
+}
+/* 答え合わせ(家・パケット): ① 家のプレフィックスを桁ごとに塗り、EA ビットを番号と PSID に分ける(up = パケットから組み立てる向き) */
+function pHomeBars(q, up){
+  var R = q.R, x = q.x, al = R.n % 4 === 0 && R.p % 4 === 0 && R.k % 4 === 0;
+  var fl = eaFlow(R, x.idx, x.psid, x.ea, format4(R.v4 + x.idx), q.kind === 'v4' ? 'v4' : q.kind === 'psid' ? 'psid' : '');
+  if(up) fl = fl.replace(/<div class="ar">↓<\/div>/g, '<div class="ar">↑</div>');
+  var gp = gridPrefix(R, x.idx, x.psid, al);
+  if(q.kind === 'brhome') gp = gp.replace('class="ch cH"', 'class="ch cH tg"');
+  return pBn(1) + (up ? fl + gp : gp + fl);
+}
+/* ② 家のポート: A は 1〜、PSID は家の値、j は全部 */
+function pPortBar(R, psid){
+  var h = '', bits = bin(psid, R.k);
+  h += '<div class="gl cA" style="grid-column:span ' + R.a + '">A ' + R.a + '</div><div class="gl cP" style="grid-column:span ' + R.k + '">PSID ' + R.k + '</div>';
+  h += '<div class="gl cJ" style="grid-column:span ' + R.m + '">j ' + R.m + '</div>';
+  for(var i = 0; i < 16; i++) h += '<div class="bt ' + (i < R.a ? 'cA' : i < R.a + R.k ? 'cP' : 'cJ') + '">' + (i >= R.a && i < R.a + R.k ? bits[i - R.a] : '') + '</div>';
+  h += '<div class="gv cA" style="grid-column:span ' + R.a + '">1–' + (P2(R.a) - 1) + '</div><div class="gv cP" style="grid-column:span ' + R.k + '">' + psid + '</div>';
+  h += '<div class="gv cJ" style="grid-column:span ' + R.m + '">0–' + (R.M - 1) + '</div>';
+  return '<div class="pbar">' + h + '</div>';
+}
+function pExplain(q){
+  var R = q.R, x = q.x, h = '';
+  switch(q.kind){
+    case 'ealen': case 'rulelen':
+      h += eq([ch('cV', 'IPv4 /' + R.r, ''), op('→'), ch('cV', '32 − ' + R.r + ' = ' + R.p, t('no')), op(' '), ch('cP', fmt(R.per) + ' = 2^' + R.k, t('ratio')), op('→'), ch('cP', R.k, 'PSID')]);
+      return h + pLenBars(R, q.kind === 'ealen' ? {o: 1} : {n: 1});
+    case 'ports':
+      return pLenBars(R, {pt: 1}) + '<div class="rows">' + rowsSvg(R, 0) + '</div>';
+    case 'knob':
+      var R2 = q.R2, dv = {n: ['cR', '/' + R.n, '/' + R2.n, t('rule')], h: ['cH', fmt(R.houses), fmt(R2.houses), t('homes')], pt: ['', fmt(R.ports), fmt(R2.ports), t('h_ports')]}[q.what];
+      h += eq([ch(dv[0] + ' tg', dv[1] + ' → ' + dv[2], dv[3])]);
+      return h + pLenBars(R2, {n: R.n !== R2.n, o: R.o !== R2.o, L: R.L !== R2.L, A: R.addrs !== R2.addrs, K: R.per !== R2.per, h: R.houses !== R2.houses,
+                               a: R.a !== R2.a, m: R.m !== R2.m, pt: R.ports !== R2.ports, W: R.W !== R2.W, r: R.nRanges !== R2.nRanges, M: R.M !== R2.M});
+    case 'brpsid': case 'brhome':
+      h += pBn(2) + portBar(R, {port: q.port, A: q.A, psid: x.psid, j: q.j});
+      h += '<div class="fx">' + ch('', q.port, '') + op('=') + ch('cA', q.A, '') + op('× ' + fmt(R.W) + ' +') + ch('cP' + (q.kind === 'brpsid' && q.A ? ' tg' : ''), x.psid, '') +
+           op('× ' + fmt(R.M) + ' +') + ch('cJ', q.j, '') + '</div>';
+      if(!q.A) return h + '<span class="badge cU tg">' + esc(t('row0_none')) + '</span>';
+      return h + pHomeBars(q, true);
+    default:
+      h += pHomeBars(q, false);
+      if(q.kind === 'mapaddr'){
+        var v4 = R.v4 + x.idx;
+        h += eq([ch('cI', format4(v4), 'IPv4'), op('→'), ch('cI', Math.floor(v4 / 65536).toString(16) + ':' + (v4 % 65536).toString(16), ''), op(' '),
+                 ch('cP', x.psid, 'PSID'), op('→'), ch('cP', x.psid.toString(16), '')]);
+        h += addrHtml(mapAddr(x.pv, R.L, v4, x.psid), R.L);
+      }
+      h += pBn(2) + pPortBar(R, x.psid);
+      if(q.kind === 'first') h += '<div class="fx">' + ch('cA', '1', '') + op('× ' + fmt(R.W) + ' +') + ch('cP', x.psid, '') + op('× ' + fmt(R.M) + ' +') +
+                                  ch('cJ', '0–' + (R.M - 1), '') + op('=') + ch('tg', q.ans, '') + '</div>';
+      else h += eq([ch('cA', fmt(R.nRanges), t('rows')), op('×'), ch('cJ', fmt(R.M), t('width')), op('='), ch('', fmt(R.ports), t('h_ports'))]);
+      return h;
+  }
+}
+function renderPrac(){
+  var f = '';
+  ['all', 'design', 'ce', 'br'].forEach(function(c){ f += '<button data-cat="' + c + '"' + (PS.cat === c ? ' class="on"' : '') + '>' + esc(t('cats')[c]) + '</button>'; });
+  f += '<span class="sp"></span>';
+  ['hex', 'bit'].forEach(function(l){ f += '<button data-lvl="' + l + '"' + (PS.lvl === l ? ' class="on"' : '') + '>' + esc(t('lvls')[l]) + '</button>'; });
+  f += '<span class="sc">✓ ' + PS.ok + ' / ' + PS.n + '</span>';
+  $('p-fl').innerHTML = f;
+  if(!PS.q) pNext();
+  var q = PS.q, done = PS.picked !== null, o = pGiven(q) + '<div class="pq">' + esc(t('q')[q.kind]) + '</div>';
+  o += '<div class="chs' + (q.ch.some(function(c){ return c.length > 18; }) ? ' long' : '') + (done ? ' done' : '') + '">';
+  q.ch.forEach(function(c, i){
+    var cl = !done ? '' : c === q.ans ? ' class="ok"' : i === PS.picked ? ' class="ng"' : '';
+    o += '<button data-ci="' + i + '"' + cl + (done ? ' disabled' : '') + '><span class="kb">' + (i + 1) + '</span>' + esc(c === '#row0' ? t('row0_none') : c) + '</button>';
+  });
+  o += '</div>';
+  if(done){
+    var good = q.ch[PS.picked] === q.ans;
+    o += '<div class="pv"><span class="mk ' + (good ? 'ok' : 'ng') + '">' + (good ? '✓' : '✗') + '</span><button class="nx" id="pq-next">' + esc(t('next')) + ' →</button></div>';
+    o += pExplain(q);
+  }
+  $('prac-out').innerHTML = o;
+}
+
 /* ---------------------------------------------------------------- 操作 */
 var KN = {'k-up': 'kup', 'k-dn': 'kdn', 'a-up': 'aup', 'a-dn': 'adn', 'o-up': 'oup', 'o-dn': 'odn'};
 var DK = {'dL-up': 'Lup', 'dL-dn': 'Ldn', 'dA-up': 'Aup', 'dA-dn': 'Adn', 'dK-up': 'Kup', 'dK-dn': 'Kdn', 'dO-up': 'Oup', 'dO-dn': 'Odn'};
@@ -869,6 +1180,11 @@ document.addEventListener('click', function(ev){
   var el = ev.target.closest('button, td.can, td.hc');
   if(!el) return;
   if(el.dataset.p){ loadPreset(el.dataset.p); return; }
+  if(el.dataset.mode){ setMode(el.dataset.mode); return; }
+  if(el.dataset.cat){ PS.cat = el.dataset.cat; store('mapcalc.pcat', PS.cat); pNext(); renderPrac(); return; }
+  if(el.dataset.lvl){ PS.lvl = el.dataset.lvl; store('mapcalc.plvl', PS.lvl); pNext(); renderPrac(); return; }
+  if(el.dataset.ci !== undefined){ pAnswer(+el.dataset.ci); return; }
+  if(el.id === 'pq-next'){ pNext(); renderPrac(); $('c-prac').scrollIntoView({block: 'nearest'}); return; }
   if(el.dataset.hx !== undefined){ if(!R.err.length) selectHouse(+el.dataset.hx, +el.dataset.hp); return; }
   if(el.dataset.ga !== undefined){
     var x4 = parse4(S.v4);
@@ -888,6 +1204,13 @@ document.addEventListener('click', function(ev){
       if(!b.err){ $('i-ce').value = format6(b.pv) + '/' + R.L; PRESET = null; renderCE(); renderPorts(); renderGrid(); $('c-ce').scrollIntoView({behavior: 'smooth'}); }
       break;
   }
+});
+/* 練習: 1〜4 で答え、Enter・Space・→ で次へ(欄の入力中とボタンの上の Enter は除く) */
+document.addEventListener('keydown', function(ev){
+  var tag = ev.target && ev.target.tagName;
+  if(MODE !== 'prac' || !PS.q || tag === 'INPUT' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if(PS.picked === null && /^[1-4]$/.test(ev.key)){ pAnswer(+ev.key - 1); ev.preventDefault(); }
+  else if(PS.picked !== null && tag !== 'BUTTON' && (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowRight')){ pNext(); renderPrac(); ev.preventDefault(); }
 });
 document.addEventListener('toggle', function(ev){
   if(ev.target.id === 'grid-d') gridOpen = ev.target.open;
@@ -980,6 +1303,51 @@ function selftest(){
   eq('err ce_out', fromCE(mkRule({v6: '2001:db8:100::/56', v4: '198.51.100.32/28', o: 8, a: 6}), '2001:db8:200:1f::/64').err, 'ce_out');
   eq('err br_out', fromBR(mkRule({v6: '2001:db8:100::/56', v4: '198.51.100.32/28', o: 8, a: 6}), '198.51.100.48', '2000').err, 'br_out');
   eq('fmt6', format6(parse6('2001:0db8:0000:0000:0001:0000:0000:0001').v), '2001:db8::1:0:0:1');
+  // 練習(BL-304): 種類 × 区切りごとに 300 問を作り、答えを別の道(fromCE・fromBR・RFC 7597 §5.1 の式)で確かめる。
+  // 札は 4 つで重なりなし・答えはちょうど 1 つ・区切りの約束(hex = 4 の倍数だけ)を守る
+  function pCheck(q){
+    var R = q.R, why = [], want, c = q.x ? fromCE(R, q.x.home) : null, b = q.port !== undefined ? fromBR(R, format4(q.ip), String(q.port)) : null;
+    if(q.ch.length !== 4) why.push('n=' + q.ch.length);
+    if(new Set(q.ch).size !== q.ch.length) why.push('dup');
+    if(q.ch.filter(function(x){ return x === q.ans; }).length !== 1) why.push('ans');
+    if(q.ch.some(function(x){ return typeof x !== 'string' || /NaN|undefined|null|Infinity/.test(x) || (q.kind !== 'v4' && /\d\.\d/.test(x)); })) why.push('form ' + q.ch.join('|'));
+    if((q.lvl === 'hex') !== (R.n % 4 === 0 && R.p % 4 === 0 && R.k % 4 === 0)) why.push('lvl /' + R.n + ' ' + R.p + ' ' + R.k);
+    if(!R.shared || R.m < 1 || R.n < 32 || R.L > 64) why.push('rule');
+    switch(q.kind){
+      case 'v4': want = format4(c.v4); break;
+      case 'psid': want = String(c.psid); break;
+      case 'mapaddr': want = format6(c.addr); break;
+      case 'first': var r0 = ranges(R, c.psid, 1)[0]; want = r0[0] + '–' + r0[1]; break;
+      case 'brpsid': want = b.excluded ? '#row0' : String(b.psid); break;
+      case 'brhome': want = b.excluded ? 'row0?' : format6(b.pv) + '/' + R.L; break;
+      case 'ealen': want = String((32 - R.r) + R.k); break;
+      case 'rulelen': want = '/' + (q.d.L - (32 - R.r) - R.k); break;
+      case 'ports': want = fmt(P2(16 - R.k) - P2(16 - R.a - R.k)); break;
+      case 'knob':
+        var d2 = q.d2, v = {n: '/' + (d2.L - d2.p - d2.k), h: fmt(P2(d2.p + d2.k)), pt: fmt(P2(16 - d2.k) - P2(16 - d2.a - d2.k))};
+        want = v[q.what];
+        if(q.R2.L !== d2.L || q.R2.ports !== P2(16 - d2.k) - P2(16 - d2.a - d2.k)) why.push('R2');
+        break;
+    }
+    if(want !== q.ans) why.push('want ' + want + ' got ' + q.ans);
+    return why.join(',');
+  }
+  RND = mulberry(304);
+  var PKALL = PK.design.concat(PK.ce, PK.br), pbad = [], pseen = {};
+  ['hex', 'bit'].forEach(function(lv){
+    PKALL.forEach(function(kd){
+      for(var i = 0; i < 300; i++){
+        var q = PB[kd](lv); q.kind = kd; q.lvl = lv;
+        var w = pCheck(q);
+        if(w){ pbad.push(kd + '/' + lv + ': ' + w); break; }
+        if(kd === 'brpsid') pseen[q.ans === '#row0' ? 'row0' : 'psid'] = 1;
+        if(kd === 'knob') pseen['knob ' + q.what] = 1;
+      }
+    });
+  });
+  eq('practice 300 × ' + PKALL.length + ' kinds × 2', pbad.join(' ; '), '');
+  eq('practice covers', Object.keys(pseen).sort().join(' '), 'knob h knob n knob pt psid row0');
+  eq('practice hexDec', hexDec(18) + ' ' + hexDec(0xc8) + ' ' + hexDec(5), '12 -1 5');
   // 画面: 例を全部、両方の言葉で描いて落ちないこと。つまみ・表・家の上下を端まで動かして落ちないこと
   try{
     ['ja', 'en'].forEach(function(lg){
@@ -1030,6 +1398,35 @@ function selftest(){
     eq('design x19 L round trip', [S.v6, R.L].join(' '), '2001:db8:100::/56 64');
     $('dL-dn').click();
     eq('design x19 L-', [S.v6, R.L].join(' '), '2001:db8:100::/55 63');
+    // 練習の画面: 両方の言葉で全部の種類を 1 問ずつ描いて正しい札を押す。誤った札・もう一度・キー・絞り込み
+    function pOk(){ document.querySelector('#prac-out [data-ci="' + PS.q.ch.indexOf(PS.q.ans) + '"]').click(); }
+    setMode('prac'); PS.cat = 'all'; PS.n = 0; PS.ok = 0; PS.retry = [];
+    eq('practice mode', $('calc').hidden + ' ' + $('prac').hidden + ' ' + location.hash, 'true false #practice');
+    ['ja', 'en'].forEach(function(lg){
+      LANG = lg;
+      PKALL.forEach(function(kd){
+        PS.q = PB[kd](lg === 'ja' ? 'hex' : 'bit'); PS.q.kind = kd; PS.picked = null; renderPrac(); pOk();
+        if(!document.querySelector('#prac-out .mk.ok') || !$('pq-next') || !document.querySelector('#prac-out .bn')) throw new Error('practice ' + lg + ' ' + kd);
+      });
+    });
+    eq('practice all kinds', PS.ok + '/' + PS.n, '20/20');
+    $('pq-next').click();
+    var rk = PS.q.kind;
+    document.querySelector('#prac-out [data-ci="' + PS.q.ch.findIndex(function(x){ return x !== PS.q.ans; }) + '"]').click();
+    eq('practice wrong', [PS.ok + '/' + PS.n, !!document.querySelector('.chs .ng'), !!document.querySelector('.chs .ok'), PS.retry.length, document.querySelector('.pfl .sc').textContent].join(' '), '20/21 true true 1 ✓ 20 / 21');
+    $('pq-next').click(); pOk(); $('pq-next').click(); pOk(); $('pq-next').click();
+    eq('practice retry', PS.q.kind + ' ' + PS.retry.length, rk + ' 0');
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: '2'}));
+    var pk1 = PS.picked;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+    eq('practice keys', pk1 + ' ' + PS.picked, '1 null');
+    document.querySelector('[data-cat="br"]').click();
+    eq('practice cat br', PK.br.indexOf(PS.q.kind) >= 0, true);
+    document.querySelector('[data-lvl="bit"]').click();
+    eq('practice lvl bit', PS.q.lvl + ' ' + (PS.q.R.n % 4 === 0 && PS.q.R.p % 4 === 0 && PS.q.R.k % 4 === 0), 'bit false');
+    document.querySelector('[data-cat="all"]').click(); document.querySelector('[data-lvl="hex"]').click();
+    LANG = 'ja'; setMode('calc');
+    eq('practice back', $('calc').hidden + ' ' + $('prac').hidden + ' ' + location.hash, 'false true ');
     ok++; log.push('ok  ui');
   }catch(e){ ng++; log.push('NG  ui ' + e); }
   LANG = 'ja'; loadPreset('xrt19');
@@ -1038,6 +1435,9 @@ function selftest(){
 }
 
 loadPreset(Q.get('preset') || 'xrt19');
+/* 練習の画面を撮るとき用: ?mode=practice&seed=…&plvl=hex|bit&pkind=<種類>&ppick=<0〜3> */
+if(MODE === 'prac' && PB[Q.get('pkind')]){ PS.q = PB[Q.get('pkind')](PS.lvl); PS.q.kind = Q.get('pkind'); PS.q.lvl = PS.lvl; renderPrac(); }
+if(MODE === 'prac' && /^[0-3]$/.test(Q.get('ppick') || '')) pAnswer(+Q.get('ppick'));
 if(Q.get('selftest')) selftest();
 </script>
 </body>
