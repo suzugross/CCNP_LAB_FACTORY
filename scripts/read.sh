@@ -12,6 +12,8 @@
 #   同期:   scripts/read.sh sync <ソースディレクトリ> [--dry-run]
 #           → 章ごとにビルドし、クラウドへ **作成・改訂・削除をまとめて反映**（rclone sync）。
 #             宛先は book.yml の drive:（例 "gdrive:…/ja"）。初回だけ `rclone config` が要る。
+#             book.yml の tools: に書いた計算ツール(tools/<名前>/)も、持ち出し版(暗色を焼き込んだ 1 枚)を宛先の直下に置く。
+#             ツールの持ち出し版は file:// で開いて試験を通した物だけ置く(通らなければ同期しない)。
 #
 # ソース(訳文 Markdown)の置き場と記法は topologies/gen_reading.py の docstring を参照。
 # 出力 reading/ は .gitignore 済（ソースが非公開なら成果物も非公開）。
@@ -35,6 +37,16 @@ case "$cmd" in
     key=$("$PY" -c "import sys,yaml;print((yaml.safe_load(open(sys.argv[1]+'/book.yml'))or{}).get('key',''))" "$src")
     dest=$("$PY" -c "import sys,yaml;print((yaml.safe_load(open(sys.argv[1]+'/book.yml'))or{}).get('drive',''))" "$src")
     [ -n "$dest" ] || { echo "book.yml に drive: が無い（同期先を書いてください）"; exit 2; }
+    # 1b) 計算ツールの持ち出し版(book.yml の tools:)。宛先の直下に <名前>.html
+    tools=$("$PY" -c "import sys,yaml;print(' '.join((yaml.safe_load(open(sys.argv[1]+'/book.yml'))or{}).get('tools') or []))" "$src")
+    for t in $tools; do
+      out="$REPO/reading/_offline/$key/$t.html"; log=$(mktemp)
+      if ! "$PY" "$REPO/topologies/tool_selftest.py" "$t" --offline "$out" >"$log" 2>&1; then
+        grep -v '^ok ' "$log" | tail -8; rm -f "$log" "$out"
+        echo "ツール $t の持ち出し版が試験を通らない（同期しない）"; exit 2
+      fi
+      rm -f "$log"; echo "ツール: $t → $out"
+    done
     command -v rclone >/dev/null || { echo "rclone が無い。~/.local/bin/rclone を確認"; exit 2; }
     # 2) 作成・改訂・削除をそのまま反映（source に無い物は宛先から消える）
     echo "同期: reading/_offline/$key/ → $dest"

@@ -94,6 +94,7 @@
   <src>/book.yml     … {key, title, subtitle, pages:[{file,title}...]} （無ければ NN-*.md を名前順）
                        `lang: en` で画面の決まり文句(目次・訳注など)と <html lang> を英語にする(既定 ja)
                        `shelf:` ポータルでの棚の名前／`order:` 棚の中の並び(小さい順・既定 50)／`labs: [問題 ID]` 学習モードで開くラボ
+                       `tools: [ツールの名前]` 持ち出し(read.sh sync)に計算ツール(tools/<名前>/)の 1 枚を添える。宛先の直下に <名前>.html
                        `alt_lang:` もう一方の言語。lang と合わせて en/ja の 2 言語の本になる(BL-248):
                          ページは <src>/<lang>/<file> と <src>/<alt_lang>/<file>。2 版を 1 ページに持ち、ボタンで切り替わる。
                          title・subtitle・chapters の値は {en: …, ja: …} で書ける。bundle は言語ごとに別の 1 枚を作る
